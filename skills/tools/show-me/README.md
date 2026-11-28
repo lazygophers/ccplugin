@@ -1,0 +1,79 @@
+# show-me
+
+> 把给人读的产物（调研报告、技术方案、对比选型、评审结论、原理图解、进度报告、规格说明）排成一页离线 HTML 阅读页。
+
+模型只写一份内容 JSON，`show-me render` 把它注入预编译渲染器，写出单文件 HTML（离线可开、≤1.5MB）。排版、配色、图表、页脚与水印由渲染器负责，不在现场构建前端、不手写 HTML/CSS。
+
+项目主页：[lazygophers/ccplugin](https://github.com/lazygophers/ccplugin/blob/master/README.md)
+
+## 安装
+
+```bash
+npx skills add lazygophers/ccplugin/skills/tools/show-me
+```
+
+需要 Node.js；渲染器已预编译在 `assets/renderer.html`，安装后无需构建。
+
+## 用法
+
+在对话里让 Claude 写报告、讲原理或画图时自动触发；也可手动渲染：
+
+```bash
+node scripts/show-me.mjs render .scratch/<topic>/content.json
+# stdout: {"path": "<绝对路径>", "style": "paper", "version": 1}
+```
+
+内容 JSON 必填 `topic`、`type`、`title`、`summary`、`blocks`、`references`，字段见 [references/content-schema.md](references/content-schema.md)。同一 topic 再次渲染写成 `<topic>-v2.html`…，旧版保留。
+
+### 三种风格
+
+| 风格 | 取值 | 适合 |
+|---|---|---|
+| 科研风 | `paper` | 调研、规格、评审 |
+| 手绘风 | `sketch` | 原理讲解、复盘 |
+| 程序员风 | `terminal` | 技术方案、代码相关进度 |
+
+决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。
+
+## 配置
+
+| 层 | 位置 |
+|---|---|
+| 项目级 | `<项目根>/.claude/.show-me/config.json` |
+| 系统级 | `~/.claude/.show-me/config.json`（环境变量 `SHOW_ME_HOME` 可覆盖目录） |
+
+项目级优先于系统级，两份都可不存在。默认配置模板见 [assets/config.template.json](assets/config.template.json)，配置项、合并与校验规则见 [references/config.md](references/config.md)。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `render <content.json> [--out <file>] [--no-open] [--style paper\|sketch\|terminal]` | 渲染页面 |
+| `decode <file \| ->` | 从 HTML、粘贴文本（`-` 读 stdin）或 PNG 读出隐水印载荷 |
+| `config [show]` | 打印合并后的配置与每个键的来源 |
+| `config get <key>` | 读取单个键（点路径，如 `author.url`） |
+| `config set <key> <value> [--project]` | 写入系统级（默认）或项目级配置 |
+| `config unset <key> [--project]` | 删除该层的该键 |
+
+退出码：0 成功，2 输入或配置错误，1 内部错误。
+
+## 目录结构
+
+```text
+show-me/
+├── SKILL.md              # skill 入口（触发条件与主流程）
+├── scripts/              # show-me.mjs CLI 与 self-test.mjs 自测
+├── assets/               # 预编译渲染器 renderer.html、默认配置模板
+├── references/           # 内容 schema、块清单、配置、水印、维护说明
+├── renderer/             # 渲染器源码（React + Vite），改样式时重建
+└── evals/                # 评测用例
+```
+
+## 文档
+
+- [SKILL.md](SKILL.md)：触发条件、主流程、写内容的规则
+- [references/content-schema.md](references/content-schema.md)：内容 JSON schema 与示例
+- [references/blocks.md](references/blocks.md)：内容块清单与三种风格下的样子
+- [references/config.md](references/config.md)：配置
+- [references/watermark.md](references/watermark.md)：水印与 decode
+- [references/maintenance.md](references/maintenance.md)：重建渲染器
