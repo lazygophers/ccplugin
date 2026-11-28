@@ -51,35 +51,18 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 示例
 
+最小合法示例；块字段按上表增补。
+
 ```json
 {
   "topic": "cache-choice",
   "type": "compare",
   "title": "会话缓存选型",
-  "subtitle": "Redis 与进程内 LRU 的取舍",
-  "meta": { "status": "草稿" },
-  "summary": {
-    "point": "选 Redis",
-    "text": "多实例部署要求共享会话，进程内 LRU 无法满足；Redis 的 P99 延迟在预算内。",
-    "points": ["多实例共享是硬约束", "P99 1.8 ms，预算 5 ms", "运维成本可接受"]
-  },
-  "kpis": [
-    { "label": "P99 延迟", "value": "1.8", "unit": "ms", "note": "压测 10k QPS" },
-    { "label": "候选方案", "value": "2", "note": "Redis / LRU" }
-  ],
+  "summary": { "point": "选 Redis", "text": "多实例部署要求共享会话，进程内 LRU 做不到。", "points": ["多实例共享是硬约束"] },
   "blocks": [
     { "type": "heading", "text": "对比" },
-    { "type": "table", "caption": "两种方案", "point": "共享会话是分水岭",
-      "columns": ["维度", "Redis", "进程内 LRU"],
-      "rows": [["多实例共享", "支持", "不支持"], ["P99", "1.8 ms", "0.1 ms"]] },
-    { "type": "heading", "text": "延迟" },
-    { "type": "chart", "caption": "各操作延迟", "unit": "ms", "note": "压测环境 4C8G",
-      "series": [{ "key": "p50", "label": "P50" }, { "key": "p99", "label": "P99" }],
-      "data": [{ "stage": "get", "p50": 0.4, "p99": 1.8 }, { "stage": "set", "p50": 0.5, "p99": 2.1 }] },
-    { "type": "heading", "text": "需要你做的事" },
-    { "type": "steps", "items": [{ "title": "确认预算", "detail": "批准 Redis 实例费用。" }] }
+    { "type": "table", "caption": "两种方案", "columns": ["维度", "Redis", "LRU"], "rows": [["多实例共享", "支持", "不支持"]] }
   ],
-  "conclusion": "采用 Redis 作为会话缓存。",
   "references": [{ "text": "压测记录", "source": ".scratch/cache-choice/bench.log" }]
 }
 ```

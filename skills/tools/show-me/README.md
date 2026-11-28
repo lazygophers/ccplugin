@@ -64,7 +64,7 @@ show-me/
 ├── SKILL.md              # skill 入口（触发条件与主流程）
 ├── scripts/              # show-me.mjs CLI 与 self-test.mjs 自测
 ├── assets/               # 预编译渲染器 renderer-<风格>.html、默认配置模板
-├── references/           # 内容 schema、块清单、配置、水印、维护说明
+├── references/           # 内容 schema、块清单、各风格说明、配置、水印、维护说明
 ├── renderer/             # 渲染器源码（React + Vite），改样式时重建
 └── evals/                # 评测用例
 ```
@@ -73,7 +73,8 @@ show-me/
 
 - [SKILL.md](SKILL.md)：触发条件、主流程、写内容的规则
 - [references/content-schema.md](references/content-schema.md)：内容 JSON schema 与示例
-- [references/blocks.md](references/blocks.md)：内容块清单与三种风格下的样子
+- [references/blocks.md](references/blocks.md)：内容块清单（块 → 用途 → 必填字段）
+- [references/styles/](references/styles/)：各风格下各块的样子（`paper.md` / `sketch.md` / `terminal.md`）
 - [references/config.md](references/config.md)：配置
 - [references/watermark.md](references/watermark.md)：水印与 decode
 - [references/maintenance.md](references/maintenance.md)：重建渲染器

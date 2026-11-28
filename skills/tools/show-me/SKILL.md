@@ -34,15 +34,16 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
    | `report` | 进度报告、复盘 |
    | `spec` | 规格说明 |
 
-2. **写内容 JSON**，放在项目 `.scratch/<topic>/` 下（如 `.scratch/<topic>/content.json`）。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
-3. **渲染**：
+2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `node <本 SKILL.md 所在目录>/scripts/show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `paper`）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份不读。
+3. **写内容 JSON**，写到项目 `.scratch/<topic>/content.json`。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
+4. **渲染**：
 
    ```bash
    node <本 SKILL.md 所在目录>/scripts/show-me.mjs render .scratch/<topic>/content.json
    ```
 
    stdout 一行 JSON：`{"path": "<绝对路径>", "style": "paper", "version": 1}`。退出码 0 成功，2 为输入或配置错误（stderr 列出文件、键名、期望类型），1 为内部错误。
-4. **回复用户**：一句结论 + 产物文件的绝对路径链接（取 stdout 的 `path`）。不在回复里复述页面内容。
+5. **回复用户**：一句结论 + 产物文件的绝对路径链接（取 stdout 的 `path`）。不在回复里复述页面内容。
 
 同一 topic 再次渲染时自动写成下一版（`<topic>-v2.html`…），旧版保留；v≥2 时页头链接上一版。内容里写 `changes`（字符串数组）会在正文前显示「与上一版的变更」。
 
@@ -55,19 +56,12 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 - 需要用户做的事放 `steps` 块，置于末尾一节，标题写「需要你做的事」。
 - 事实性结论在 `references` 给出处，一条 `source` 只写一种：URL、`file::symbol`（代码不只写文件）或命令原文，且只列本轮实际读过的；凭记忆的知识不列为出处，确需提及时在该条 `text` 末尾标「未核对」。
 - 图片只用本地文件路径（相对内容 JSON 所在目录）或 `data:` URI；远程 URL 会被拒绝，页面必须离线。
+- 篇幅上限：全页面板（`heading`）≤ 8 个，每面板 ≤ 3 块；`summary.text` ≤ 150 字；每段 ≤ 3 句、≤ 120 字；`list` / `steps` ≤ 5 项、每项 ≤ 70 字；`table` / `kv` ≤ 8 行；`flow` / `graph` ≤ 8 节点、节点 `detail` ≤ 40 字；`code` ≤ 15 行；`references` ≤ 10 条。超出就删次要内容。
 - 不写样式、颜色、字号；不写页脚、水印、署名、生成时间，这些由 CLI 按配置填写。
 
 ## 风格选择
 
-| 风格 | 取值 | 适合 |
-|---|---|---|
-| 科研风 | `paper` | 调研、规格、评审：期刊式标题横幅、指标卡、摘要框、旁注、三线表、编号参考文献 |
-| 手绘风 | `sketch` | 原理讲解、复盘：白板点阵、马克笔手绘框与箭头、hachure 柱状图、便利贴 |
-| 程序员风 | `terminal` | 技术方案、代码相关进度：深色终端配色、编辑器窗口卡片、框线流程图、代码高亮 |
-
-页面不打包字体：科研风用 `serif` 通用族，程序员风与代码用 `monospace`，手绘风沿用浏览器默认字体。
-
-决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。用户在对话里点名风格时写进内容 JSON 的 `style`；未点名时不写，交给配置。每种风格单独打包一份渲染器模板，页面只带选中的那一种，没有风格切换；换风格要重新渲染（`--style`）。
+`paper` 科研风 / `sketch` 手绘风 / `terminal` 程序员风。决定顺序：`--style` > 内容 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。每页只打包一种，换风格用 `--style` 重渲染。
 
 ## 命令
 
@@ -96,7 +90,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 ## 参考
 
 - 内容 JSON schema 与示例：见 [references/content-schema.md](references/content-schema.md)
-- 内容块清单（块 → 用途 → 三种风格下的样子）：见 [references/blocks.md](references/blocks.md)
+- 内容块清单（块 → 用途 → 必填字段）：见 [references/blocks.md](references/blocks.md)
 - 配置（两层、配置项、合并与校验）：见 [references/config.md](references/config.md)
 - 水印与 decode：见 [references/watermark.md](references/watermark.md)
 
