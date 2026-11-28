@@ -1,9 +1,6 @@
 export type Style = "paper" | "sketch" | "terminal"
-export const STYLES: { value: Style; label: string }[] = [
-  { value: "paper", label: "科研风" },
-  { value: "sketch", label: "手绘风" },
-  { value: "terminal", label: "程序员风" },
-]
+// 构建期常量：每种风格单独打包一份模板（VITE_STYLE=paper|sketch|terminal），常量分支让另外两种风格被 tree-shake 掉
+export const STYLE = (import.meta.env.VITE_STYLE ?? "paper") as Style
 export type FlowNode = { id: string; label: string; detail: string }
 // 有向图：支持分叉与合并，自动分层；direction 缺省 LR（左→右），TB 为上→下
 export type GraphBlock = {
@@ -59,7 +56,7 @@ export type Page = {
 }
 export type ShowMe = {
   version: string                            // SKILL.md 的 version，页脚左段
-  style: Style; switcher: boolean
+  style: Style
   prev?: string                              // 上一版文件名
   watermarkOpacity: number
   payload?: string                           // 隐水印载荷 JSON；缺省表示四种隐水印均不在渲染期写入

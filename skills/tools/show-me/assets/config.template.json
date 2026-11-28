@@ -3,7 +3,6 @@
   "byType": {},
   "outDir": ".scratch/{topic}/reports",
   "open": true,
-  "switcher": true,
   "author": {
     "name": "lazygophers/ccplugin",
     "url": "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md"

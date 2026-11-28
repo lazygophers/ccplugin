@@ -2,7 +2,7 @@
 name: show-me
 version: 0.1.0
 argument-hint: "[config [show | get <key> | set <key> <value> | unset <key>] [--project]]"
-description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲解、画图讲解也用它：用户要求讲清楚、画出来、用图讲某样东西怎么工作时（架构图、依赖图、调用链、原理图解，"讲讲原理", "画个图"），以及调研报告、技术方案、对比选型、评审与审计结论、进度报告、复盘、规格说明（research report, proposal, comparison, review, status report, retrospective, spec, "write it up", "给我一份报告"）。凡是要交给人阅读的成品都用它，用户没点名也用。模型只写内容 JSON，预编译渲染器负责排版、配色、图表、页脚与水印，三种风格（科研风 paper / 手绘风 sketch / 程序员风 terminal）。不用于：闲聊、一两句能答完的问题、原样转述命令输出、commit message / 邮件 / Slack 消息等指定格式成品、派给 agent 的内部回报。
+description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲解、画图讲解也用它：用户要求讲清楚、画出来、用图讲某样东西怎么工作时（架构图、依赖图、调用链、原理图解，"讲讲原理", "画个图"），以及调研报告、技术方案、对比选型、评审与审计结论、进度报告、复盘、规格说明（research report, proposal, comparison, review, status report, retrospective, spec, "write it up", "给我一份报告"）。凡是要交给人阅读的成品都用它，用户没点名也用。模型只写内容 JSON，预编译渲染器负责排版、配色、图表、页脚与水印，每页取三种风格（科研风 paper / 手绘风 sketch / 程序员风 terminal）之一，页面只打包这一种。不用于：闲聊、一两句能答完的问题、原样转述命令输出、commit message / 邮件 / Slack 消息等指定格式成品、派给 agent 的内部回报。
 ---
 
 # show-me
@@ -67,7 +67,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 
 页面不打包字体：科研风用 `serif` 通用族，程序员风与代码用 `monospace`，手绘风沿用浏览器默认字体。
 
-决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。用户在对话里点名风格时写进内容 JSON 的 `style`；未点名时不写，交给配置。页面顶部默认有三种风格切换（配置 `switcher`）。
+决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。用户在对话里点名风格时写进内容 JSON 的 `style`；未点名时不写，交给配置。每种风格单独打包一份渲染器模板，页面只带选中的那一种，没有风格切换；换风格要重新渲染（`--style`）。
 
 ## 命令
 

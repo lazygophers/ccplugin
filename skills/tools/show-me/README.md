@@ -12,7 +12,7 @@
 npx skills add lazygophers/ccplugin/skills/tools/show-me
 ```
 
-需要 Node.js；渲染器已预编译在 `assets/renderer.html`，安装后无需构建。
+需要 Node.js；渲染器已按风格预编译为 `assets/renderer-paper.html` / `renderer-sketch.html` / `renderer-terminal.html`，安装后无需构建。
 
 ## 用法
 
@@ -33,7 +33,7 @@ node scripts/show-me.mjs render .scratch/<topic>/content.json
 | 手绘风 | `sketch` | 原理讲解、复盘 |
 | 程序员风 | `terminal` | 技术方案、代码相关进度 |
 
-决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。
+决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。页面只打包选中的那一种风格，没有风格切换；换风格要重新渲染。
 
 ## 配置
 
@@ -63,7 +63,7 @@ node scripts/show-me.mjs render .scratch/<topic>/content.json
 show-me/
 ├── SKILL.md              # skill 入口（触发条件与主流程）
 ├── scripts/              # show-me.mjs CLI 与 self-test.mjs 自测
-├── assets/               # 预编译渲染器 renderer.html、默认配置模板
+├── assets/               # 预编译渲染器 renderer-<风格>.html、默认配置模板
 ├── references/           # 内容 schema、块清单、配置、水印、维护说明
 ├── renderer/             # 渲染器源码（React + Vite），改样式时重建
 └── evals/                # 评测用例

@@ -1,21 +1,14 @@
-import { useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Code, CodePanes, DataChart, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
 import { measure, sections, SectionGrid, spanCls, type Item } from "@/layout"
-import { STYLES, type ChartBlock, type Page, type Style } from "@/types"
-
-function readStyle(fallback: Style): Style {
-  const m = /style=(paper|sketch|terminal)/.exec(location.hash)
-  return (m?.[1] as Style) ?? fallback
-}
+import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
 function withChanges(page: Page): Page {
@@ -175,30 +168,14 @@ function DevPage({ page }: { page: Page }) {
 
 export default function App({ page: raw }: { page: Page }) {
   const page = withChanges(raw)
-  const fallback = page.showme?.style ?? "paper"
-  const [style, setStyle] = useState<Style>(() => readStyle(fallback))
-  useEffect(() => {
-    document.documentElement.dataset.style = style
-    history.replaceState(null, "", `#style=${style}`)
-  }, [style])
-  useEffect(() => {
-    const onHash = () => setStyle(readStyle(fallback))
-    addEventListener("hashchange", onHash)
-    return () => removeEventListener("hashchange", onHash)
-  }, [fallback])
   return (
     <div className="min-h-svh bg-background font-sans text-foreground">
-      {page.showme?.switcher !== false && <nav className="sticky top-0 z-10 flex justify-center border-b bg-background/90 py-2 backdrop-blur">
-        <ToggleGroup variant="outline" size="sm" value={[style]} onValueChange={v => v[0] && setStyle(v[0] as Style)} aria-label="页面风格">
-          {STYLES.map(s => <ToggleGroupItem key={s.value} value={s.value}>{s.label}</ToggleGroupItem>)}
-        </ToggleGroup>
-      </nav>}
-      {style === "paper" && <PaperPage page={page} />}
-      {style === "sketch" && <SketchPage page={page} />}
-      {style === "terminal" && <DevPage page={page} />}
+      {STYLE === "paper" && <PaperPage page={page} />}
+      {STYLE === "sketch" && <SketchPage page={page} />}
+      {STYLE === "terminal" && <DevPage page={page} />}
       <PageFooter page={page} />
-      <PatternMark page={page} style={style} />
-      <Watermark page={page} style={style} />
+      <PatternMark page={page} style={STYLE} />
+      <Watermark page={page} style={STYLE} />
     </div>
   )
 }

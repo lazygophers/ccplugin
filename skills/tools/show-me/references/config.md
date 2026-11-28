@@ -29,7 +29,6 @@
 | `byType` | 对象：产物类型 → 风格 | `{}` | 按 `type` 指定风格，键限 `research plan compare review explain report spec` |
 | `outDir` | 路径模板 | `.scratch/{topic}/reports` | 输出目录，相对项目根；`{topic}` 替换为内容 `topic` |
 | `open` | boolean | `true` | 生成后用 `open`（macOS）/ `xdg-open` 打开；`--no-open` 优先 |
-| `switcher` | boolean | `true` | 页面顶部是否显示三种风格切换 |
 | `author.name` | string | `lazygophers/ccplugin` | 署名文字，也是水印载荷的 `author` |
 | `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md` | 署名链接 |
 | `logo` | 文件路径或 `null` | `null` | 页头 logo，`.png` / `.svg`，渲染时内联为 data URI。项目级相对项目根解析，系统级相对系统级配置目录解析 |
@@ -46,6 +45,7 @@
 ## 校验
 
 - 未知键、类型不符：渲染失败，退出码 2，stderr 每行一条：`<文件路径>: <键名>: 未知键（可用：…）` 或 `<文件路径>: <键名>: 期望 <类型>，实际 <类型>`。
+- 已移除的 `switcher`（旧版风格切换开关）：配置文件里仍写着时忽略，stderr 提示 `<文件路径>: switcher 已移除…，已忽略`，不报错；`config set/get switcher` 按未知键报错。
 - 项目级配置按不可信输入处理：`logo` 必须存在且解析后（含符号链接）位于项目根内；`outDir` 不得指向项目根之外。
 - JSON 语法错误：`<文件路径>: JSON 解析失败：…`。
 
