@@ -1,4 +1,8 @@
-# 浏览器验证不可用：node --check + 结构配平 + 用户肉眼，不下载 chromium
+# 浏览器验证不可用：先换系统 Chrome，再 node --check + 结构配平 + 用户肉眼，不下载 chromium
+
+playwright 未装（如 darwin `scripts/screenshot.mjs` 报 `playwright/playwright-core 未找到`）时，截图改用本机系统 Chrome：
+`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --screenshot=<png> --window-size=W,H <url>`，
+高度按页面内容实际高度给，截完 Read PNG 核对没截断、底部没多余空白。
 
 design_lint / headless Chrome 截图链路跑不了时：不重试下载、不绕路硬装。降级验证链：
 
