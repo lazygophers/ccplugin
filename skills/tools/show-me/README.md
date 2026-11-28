@@ -9,7 +9,7 @@
 ## 安装
 
 ```bash
-npx skills add lazygophers/ccplugin/skills/tools/show-me
+npx skills add lazygophers/ccplugin --skill show-me -g
 ```
 
 需要 Node.js；渲染器已按风格预编译为 `assets/renderer-paper.html` / `renderer-sketch.html` / `renderer-terminal.html`，安装后无需构建。
