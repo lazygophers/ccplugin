@@ -100,14 +100,4 @@ description: 把给人读的产物排成一页离线 HTML 阅读页：模型只�
 - 配置（两层、配置项、合并与校验）：见 [references/config.md](references/config.md)
 - 水印与 decode：见 [references/watermark.md](references/watermark.md)
 
-## 维护：重建渲染器
-
-渲染器源码在 `renderer/`（Vite + React + Tailwind + shadcn，单文件输出）。改源码后：
-
-```bash
-pnpm -C <本目录>/renderer install --frozen-lockfile
-pnpm -C <本目录>/renderer build   # 产物复制为 assets/renderer.html
-node <本目录>/scripts/self-test.mjs
-```
-
-CLI 只依赖 Node 内置模块；`renderer/` 的 npm 依赖只用于构建模板，运行时不需要。
+维护：重建渲染器：见 [references/maintenance.md](references/maintenance.md)

@@ -1,0 +1,69 @@
+[
+  {
+    "id": "dev-1",
+    "split": "dev",
+    "source": "real",
+    "overlaps": "evals.json id 3（codemap-askme-terminal）；iteration-1 fig.2 节点副标题溢出重叠、iteration-2 fig.2 副标题约 8px",
+    "prompt": "用程序员风帮我梳理一下这个仓库 skills/tools/ask-me 的代码结构，以及一次 ask 命令从启动到返回答案的调用链，整理成文档给我看。",
+    "files": [],
+    "checks": [
+      "outputs 目录下恰有一个给用户阅读的 HTML 文件，且含 <script type=\"application/json\" id=\"page-data\">（show-me 渲染器产物标记）",
+      "HTML 文件字节数 ≤ 512000（wc -c）",
+      "HTML 页脚含 \"show-me v\" 与 \"github.com/lazygophers/ccplugin\"",
+      "HTML 根元素 data-style=\"terminal\"",
+      "调用链图至少 6 个节点，每个节点文字元素在 1920 宽视口下 scrollWidth ≤ clientWidth 且 scrollHeight ≤ clientHeight（无溢出）",
+      "调用链图节点副标题的 getComputedStyle fontSize ≥ 12px（1920 宽视口）",
+      "页面出现的每个 skills/tools/ask-me/ 下的文件路径在仓库中真实存在（ls 逐个核对）"
+    ]
+  },
+  {
+    "id": "dev-2",
+    "split": "dev",
+    "source": "real",
+    "overlaps": "evals.json id 2（explain-rebase-sketch）；iteration-1 分叉画成两条独立直链、多列未读的 git-rebase 手册页",
+    "prompt": "用手绘风给我讲讲 git rebase 到底是怎么回事，我完全不懂 git，越简单越好，最好有图。",
+    "files": [],
+    "checks": [
+      "outputs 目录下恰有一个给用户阅读的 HTML 文件，且含 <script type=\"application/json\" id=\"page-data\">（show-me 渲染器产物标记）",
+      "HTML 文件字节数 ≤ 512000（wc -c）",
+      "HTML 页脚含 \"show-me v\" 与 \"github.com/lazygophers/ccplugin\"",
+      "HTML 根元素 data-style=\"sketch\"",
+      "page-data 中表示 rebase 之前的图里至少有一个节点是 ≥2 条边的起点（画出从同一提交分叉，而不是两条独立直链）",
+      "page-data 中表示 rebase 之后的图节点构成一条直链（每个节点出度 ≤1）",
+      "references 每条 source 都能在执行记录里找到对应的 WebFetch/Read/命令调用；找不到的条数为 0"
+    ]
+  },
+  {
+    "id": "holdout-1",
+    "split": "holdout",
+    "source": "real",
+    "overlaps": "evals.json id 1（research-db-paper）；iteration-1 产物 805–810 KiB 超 500 KiB 目标；iteration-2 「只列读过的来源」无法核实",
+    "prompt": "我们组要选一个本地分析用的数据库，帮我调研一下 SQLite、DuckDB、PostgreSQL 三个在「单机跑几十 GB 日志分析」场景下的取舍，出一份报告给我看，最后给推荐。",
+    "files": [],
+    "checks": [
+      "outputs 目录下恰有一个给用户阅读的 HTML 文件，且含 <script type=\"application/json\" id=\"page-data\">（show-me 渲染器产物标记）",
+      "HTML 文件字节数 ≤ 512000（wc -c）",
+      "HTML 页脚含 \"show-me v\" 与 \"github.com/lazygophers/ccplugin\"",
+      "HTML 根元素 data-style=\"paper\"",
+      "references 条数 ≥3，且每条 source 的 URL 都能在执行记录里找到对应的 WebFetch/WebSearch 结果；找不到的条数为 0",
+      "page-data 的 blocks 中至少一个 table 块同时含 SQLite、DuckDB、PostgreSQL 三列或三行",
+      "summary.point 含 SQLite/DuckDB/PostgreSQL 之一作为明确推荐"
+    ]
+  },
+  {
+    "id": "holdout-2",
+    "split": "holdout",
+    "source": "real",
+    "overlaps": "无重合；场景新拟，考点取自 iteration-2 notes「出处只列本轮读过的来源无法核实」与体积超标",
+    "prompt": "把这个仓库 skills/tools/ask-me 最近 5 个提交做个复盘，每个提交改了什么、为什么改，给我一页看看。",
+    "files": [],
+    "checks": [
+      "outputs 目录下恰有一个给用户阅读的 HTML 文件，且含 <script type=\"application/json\" id=\"page-data\">",
+      "HTML 文件字节数 ≤ 512000（wc -c）",
+      "HTML 页脚含 \"show-me v\" 与 \"github.com/lazygophers/ccplugin\"",
+      "页面列出的提交 hash 恰为 git log -5 --format=%h -- skills/tools/ask-me 的 5 个（集合相等）",
+      "references 每条 source 都能在执行记录里找到对应的命令或文件读取；找不到的条数为 0",
+      "HTML 外部资源加载为 0（<link>、<script src>、src=/url(/@import 后接 http(s) 均为 0）"
+    ]
+  }
+]
