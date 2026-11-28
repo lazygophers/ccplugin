@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && for s in paper sketch terminal; do VITE_STYLE=$s vite build --outDir dist/$s --emptyOutDir && cp dist/$s/index.html ../assets/renderer-$s.html || exit 1; done"
+    "build": "tsc -b && node scripts/build.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
