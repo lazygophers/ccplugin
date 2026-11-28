@@ -6,7 +6,7 @@ import type { Page, Style } from "@/types"
 /* 三种风格共用的页面外壳：页头元信息行、固定页脚、显性水印 */
 
 // 页脚左段锁定：名称与仓库地址写死，版本取 CLI 注入的 SKILL.md version；配置无对应键，无法移除
-const SKILL = { name: "show-me", repo: "github.com/lazygophers/ccplugin", url: "https://github.com/lazygophers/ccplugin" }
+const SKILL = { name: "show-me", repo: "github.com/lazygophers/ccplugin", url: "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md" }
 const DEFAULT_BYLINE = { name: "lazygophers/ccplugin", url: SKILL.url }
 export const byline = (page: Page) => page.meta.byline ?? DEFAULT_BYLINE
 

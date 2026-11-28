@@ -31,7 +31,7 @@
 | `open` | boolean | `true` | 生成后用 `open`（macOS）/ `xdg-open` 打开；`--no-open` 优先 |
 | `switcher` | boolean | `true` | 页面顶部是否显示三种风格切换 |
 | `author.name` | string | `lazygophers/ccplugin` | 署名文字，也是水印载荷的 `author` |
-| `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin` | 署名链接 |
+| `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md` | 署名链接 |
 | `logo` | 文件路径或 `null` | `null` | 页头 logo，`.png` / `.svg`，渲染时内联为 data URI。项目级相对项目根解析，系统级相对系统级配置目录解析 |
 | `watermark.visible.enabled` | boolean | `true` | 显性水印开关 |
 | `watermark.visible.text` | 模板字符串 | `{author} · {date}` | 显性水印文字，`{author}` = `author.name`，`{date}` = 生成日期 |
