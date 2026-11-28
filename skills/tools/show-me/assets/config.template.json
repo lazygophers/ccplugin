@@ -1,0 +1,25 @@
+{
+  "style": "paper",
+  "byType": {},
+  "outDir": ".scratch/{topic}/reports",
+  "open": true,
+  "switcher": true,
+  "author": {
+    "name": "lazygophers/ccplugin",
+    "url": "https://github.com/lazygophers/ccplugin"
+  },
+  "logo": null,
+  "watermark": {
+    "visible": {
+      "enabled": true,
+      "text": "{author} · {date}",
+      "opacity": 0.06
+    },
+    "hidden": {
+      "zeroWidth": true,
+      "meta": true,
+      "pattern": true,
+      "images": true
+    }
+  }
+}

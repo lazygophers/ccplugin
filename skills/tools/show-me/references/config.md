@@ -12,6 +12,7 @@
 - 项目根 = `git rev-parse --show-toplevel`；不在 git 仓库内时取当前工作目录。
 - 环境变量 `SHOW_ME_HOME` 覆盖系统级配置目录（其下的 `config.json`），用于测试与隔离环境。
 - 两份配置文件都可不存在。
+- 模板：[../assets/config.template.json](../assets/config.template.json) 列出全部可配置键，值为内置默认（自测断言与 `DEFAULTS` 一致）。复制到系统级或项目级配置路径后按需删改；只保留要改的键即可，其余沿用下一层。
 
 ## 合并规则
 
