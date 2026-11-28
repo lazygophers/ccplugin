@@ -8,7 +8,7 @@ ask-ui skill 已改名为 ask-me（仓库 lazygophers/ccplugin）。`npx skills 
 ask-ui skill 已改名为 ask-me（来自 lazygophers/ccplugin）。请帮我迁移：
 
 1. 删除旧 skill：npx skills remove ask-ui
-2. 安装新 skill：npx skills add lazygophers/ccplugin/skills/tools/ask-me
+2. 安装新 skill：npx skills add lazygophers/ccplugin --skill ask-me -g
 3. 全局 git 忽略文件（git config --global core.excludesfile 指向的那个）里如有 .ask-ui/ 和 .ask-ui-runs/，改成 .ask-me/ 和 .ask-me-runs/
 4. 我的 CLAUDE.md / 规则文件里所有 ask-ui 字样换成 ask-me：Skill(ask-ui) → Skill(ask-me)，数据目录 .ask-ui → .ask-me，环境变量 ASK_UI_SKILL_DIR → ASK_ME_SKILL_DIR
 5. 删除所有项目里的 .ask-ui 数据目录（旧提问记录）：find ~/persons -maxdepth 6 -name ".ask-ui" -type d 2>/dev/null | xargs rm -rf
