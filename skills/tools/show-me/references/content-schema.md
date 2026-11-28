@@ -17,7 +17,7 @@
 | `blocks` | Block[] | 是 | 正文块，至少 1 个 |
 | `conclusion` | string | 否 | 文末一句话结论 |
 | `changes` | string[] | 否 | 与上一版的变更；仅在 v≥2 时显示于正文前 |
-| `references` | {text, source}[] | 是 | 出处，只列本轮实际读过的来源（读过的网页、文件、命令输出），`source` 写 URL、文件路径或命令；凭记忆的知识不列为出处，确需提及时在 `text` 末尾标「未核对」；可为空数组 |
+| `references` | {text, source}[] | 是 | 出处，只列本轮实际读过的来源（读过的网页、文件、命令输出），一条 `source` 只写一种：URL、`file::symbol`（代码写到符号，不只写文件）或命令原文；凭记忆的知识不列为出处，确需提及时在 `text` 末尾标「未核对」；可为空数组 |
 
 CLI 写入、内容不得提供的字段：`meta.generated`、`meta.version`、`meta.kind`、`meta.byline`、`meta.logo`、`watermark`、`showme`。
 
