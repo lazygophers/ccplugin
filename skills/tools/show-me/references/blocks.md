@@ -28,7 +28,7 @@
 | 与上一版的变更 | 版本差异（v≥2 显示） | `changes` |
 | 结论 | 文末一句话 | `conclusion` |
 | 出处 | 编号参考 | `references`：`text`、`source` |
-| 页脚 | 左：show-me v<版本> · github.com/lazygophers/ccplugin（锁定）；中：文档 v<N> · 生成时间；右：署名链接 | CLI 填写 |
+| 页脚 | 左：show-me v<版本> · github.com/lazygophers/ccplugin（锁定）；中：文档 v<N> · 生成时间；右：署名链接（多位作者逐个显示，用「、」分隔） | CLI 填写 |
 | 显性水印 | 版权标识 | 配置 `watermark.visible` |
 
 其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading`（`level: 1` 分部标题）+ 任意块；风险与限制用 `list`。

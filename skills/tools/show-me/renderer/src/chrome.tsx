@@ -8,14 +8,19 @@ import type { Page, Style } from "@/types"
 // 页脚左段锁定：名称与仓库地址写死，版本取 CLI 注入的 SKILL.md version；配置无对应键，无法移除
 const SKILL = { name: "show-me", repo: "github.com/lazygophers/ccplugin", url: "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md" }
 const DEFAULT_BYLINE = { name: "lazygophers/ccplugin", url: SKILL.url }
-export const byline = (page: Page) => page.meta.byline ?? DEFAULT_BYLINE
+// 多位作者：逐个显示，有 url 的带链接，作者间用「、」
+export const bylines = (page: Page) => [page.meta.byline ?? DEFAULT_BYLINE].flat()
 
 const link = "underline decoration-current/40 underline-offset-2 hover:decoration-current"
 
+function Byline({ page }: { page: Page }) {
+  return bylines(page).map((b, i) => <Fragment key={i}>{i > 0 && "、"}{b.url ? <a href={b.url} className={link}>{b.name}</a> : <span>{b.name}</span>}</Fragment>)
+}
+
 export function MetaLine({ page, className }: { page: Page; className?: string }) {
-  const m = page.meta, by = byline(page)
+  const m = page.meta
   const items = [
-    <a href={by.url} className={link}>{by.name}</a>,
+    <span><Byline page={page} /></span>,
     m.generated && <span>生成于 <time>{m.generated}</time></span>,
     m.version && <span>文档 v{m.version}</span>,
     page.showme?.prev && <a href={page.showme.prev} className={link}>上一版 {page.showme.prev}</a>,
@@ -31,12 +36,12 @@ export function MetaLine({ page, className }: { page: Page; className?: string }
 }
 
 export function PageFooter({ page }: { page: Page }) {
-  const m = page.meta, by = byline(page)
+  const m = page.meta
   return (
     <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-3">
       <span>{SKILL.name} v{page.showme?.version ?? "0.0.0"} · <a href={SKILL.url} className={link}>{SKILL.repo}</a></span>
       <span className="sm:text-center">文档 v{m.version ?? 1} · 生成于 {m.generated ?? m.date}</span>
-      <span className="sm:text-right"><a href={by.url} className={link}>{by.name}</a></span>
+      <span className="sm:text-right"><Byline page={page} /></span>
     </footer>
   )
 }
@@ -62,7 +67,7 @@ export function WmImg({ page, src, alt, className }: { page: Page; src: string; 
 // 全页 -30° 平铺文字，透明度 0.06；不拦截点击与选中；打印保留（print-color-adjust: exact）
 export function Watermark({ page, style }: { page: Page; style: Style }) {
   if (page.watermark === null) return null
-  const text = page.watermark ?? `${byline(page).name} · ${page.meta.date}`
+  const text = page.watermark ?? `${bylines(page).map(b => b.name).join("、")} · ${page.meta.date}`
   const color = style === "terminal" ? "#ffffff" : "#000000"
   const opacity = page.showme?.watermarkOpacity ?? 0.06
   const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;")

@@ -6,7 +6,7 @@
 
 ## 隐水印
 
-载荷为 JSON：`{"id": "<随机 UUID>", "author": "<author.name>", "version": <文档版本>, "time": "<ISO 生成时间>"}`。四种写法各有开关（`watermark.hidden.*`）：
+载荷为 JSON：`{"id": "<随机 UUID>", "author": "<全部作者 name 用「、」连接>", "version": <文档版本>, "time": "<ISO 生成时间>"}`。四种写法各有开关（`watermark.hidden.*`）：
 
 | 写法 | 位置 | 编码 | 写入时机 |
 |---|---|---|---|

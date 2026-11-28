@@ -18,6 +18,7 @@
 
 - 对象按键逐层合并（`author`、`watermark.*`、`byType` 逐键）。
 - 字符串、布尔、数字、数组整体替换。
+- `author` 可写单个对象或数组：数组整体替换；两层都是对象时按键合并；对象与数组混合时上层整体替换下层（盖在数组上的对象须写 `name`，否则报 `author: 下层是作者数组…须写 name`）。
 - 任意键写 `null` 表示「用下一层的值」；全部为 `null` 时取内置默认。
 - 风格决定顺序：`--style` > 内容 `style` > `byType[type]` > `style` > `paper`。
 
@@ -29,11 +30,12 @@
 | `byType` | 对象：产物类型 → 风格 | `{}` | 按 `type` 指定风格，键限 `research plan compare review explain report spec` |
 | `outDir` | 路径模板 | `.scratch/{topic}/reports` | 输出目录，相对项目根；`{topic}` 替换为内容 `topic` |
 | `open` | boolean | `true` | 生成后用 `open`（macOS）/ `xdg-open` 打开；`--no-open` 优先 |
-| `author.name` | string | `lazygophers/ccplugin` | 署名文字，也是水印载荷的 `author` |
-| `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md` | 署名链接 |
+| `author` | 对象 `{name, url}` 或非空数组 `[{name, url?}]` | 单个对象（见下两行） | 署名。数组写多位作者：页脚、页头逐个显示，有 `url` 的带链接，作者间用「、」分隔；数组里每位必填 `name`、`url` 可省 |
+| `author.name` | string | `lazygophers/ccplugin` | 对象写法的署名文字；多位作者时署名文字为全部 `name` 用「、」连接，也是水印载荷的 `author` |
+| `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md` | 对象写法的署名链接 |
 | `logo` | 文件路径或 `null` | `null` | 页头 logo，`.png` / `.svg`，渲染时内联为 data URI。项目级相对项目根解析，系统级相对系统级配置目录解析 |
 | `watermark.visible.enabled` | boolean | `true` | 显性水印开关 |
-| `watermark.visible.text` | 模板字符串 | `{author} · {date}` | 显性水印文字，`{author}` = `author.name`，`{date}` = 生成日期 |
+| `watermark.visible.text` | 模板字符串 | `{author} · {date}` | 显性水印文字，`{author}` = 全部作者 `name` 用「、」连接，`{date}` = 生成日期 |
 | `watermark.visible.opacity` | number 0–1 | `0.06` | 显性水印透明度 |
 | `watermark.hidden.zeroWidth` | boolean | `true` | 正文段落零宽字符 |
 | `watermark.hidden.meta` | boolean | `true` | `<meta name="show-me:*">` 与 HTML 注释 |
@@ -59,7 +61,8 @@ show-me config unset <key> [--project]             # 删除该层的该键
 ```
 
 - `<key>` 为点路径：`style`、`byType.explain`、`author.url`、`watermark.visible.text` 等；不在配置项表内的键报 `<key>: 未知键（可用：…）`，退出码 2。
-- `<value>` 按键的类型解析：布尔只接受 `true` / `false`；数字按十进制解析；对象键（`author`、`byType`、`watermark` 等）接受 JSON；其余按原样字符串；字面量 `null` 写入 null（表示沿用下一层）。
+- `author` 是数组（多位作者）时，`author.name` / `author.url` 点路径的 `get` / `set` / `unset` 报错（`author.name: author 当前是数组（多位作者），不支持点路径…`，退出码 2，文件不变）；用 `config get author` 读、`config set author '<JSON 数组>'` 整体写。
+- `<value>` 按键的类型解析：布尔只接受 `true` / `false`；数字按十进制解析；对象键（`author`、`byType`、`watermark` 等）接受 JSON，`author` 另接受 JSON 数组；其余按原样字符串；字面量 `null` 写入 null（表示沿用下一层）。
 - `set` 写入前用与渲染相同的校验规则检查整份文件（未知键、类型、取值范围；项目级 `logo` 必须在项目根内且存在，`outDir` 不得越出项目根），不通过则不写、退出码 2，报错含键名与期望类型。
 - 写入方式：目录不存在时创建；先写同目录临时文件再 rename，保留文件中其他键。
 - `unset` 删除叶子后自下而上清理变空的对象；键不存在时 `removed: false`，文件不改。
@@ -69,6 +72,8 @@ show-me config unset <key> [--project]             # 删除该层的该键
 ```text
 $ show-me config set author.url https://example.com/me
 {"action":"set","layer":"system","file":"<系统级目录>/config.json","key":"author.url","value":"https://example.com/me"}
+$ show-me config set author '[{"name":"甲","url":"https://example.com/a"},{"name":"乙"}]'
+{"action":"set","layer":"system","file":"<系统级目录>/config.json","key":"author","value":[{"name":"甲","url":"https://example.com/a"},{"name":"乙"}]}
 $ show-me config set byType.explain sketch --project
 {"action":"set","layer":"project","file":"<项目根>/.claude/.show-me/config.json","key":"byType.explain","value":"sketch"}
 $ show-me config get byType
@@ -98,3 +103,11 @@ $ show-me config unset byType.explain --project
 ```json
 { "sources": { "style": "system", "byType.explain": "project", "author.name": "system", "watermark.visible.text": "project", "open": "default" } }
 ```
+
+多位作者（系统级或项目级）：
+
+```json
+{ "author": [{ "name": "张三", "url": "https://github.com/<user>" }, { "name": "李四" }] }
+```
+
+页脚与页头署名「张三、李四」（张三带链接），显性水印 `{author}` 为「张三、李四」，隐水印载荷 `author` 为字符串 `"张三、李四"`。

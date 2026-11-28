@@ -41,7 +41,7 @@ export type Page = {
   title: string; subtitle: string
   meta: {
     author: string; date: string
-    byline?: { name: string; url: string }   // 署名链接，缺省 lazygophers/ccplugin
+    byline?: { name: string; url?: string }[] | { name: string; url?: string }   // 署名（可多位作者），缺省 lazygophers/ccplugin
     logo?: string                            // 已内联的 data: URI
     generated?: string; version?: number; kind?: string; status?: string
   }

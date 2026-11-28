@@ -11,7 +11,7 @@
 | `style` | `paper` \| `sketch` \| `terminal` | 否 | 仅在用户点名风格时写；优先于配置 |
 | `title` | string | 是 | 标题 |
 | `subtitle` | string | 否 | 副标题 |
-| `meta` | object | 否 | `author`（作者块文字，缺省取配置 `author.name`）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`） |
+| `meta` | object | 否 | `author`（作者块文字：string 或 string 数组，数组用「、」连接；缺省取配置全部作者 `name` 用「、」连接）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`） |
 | `summary` | object | 是 | `point`：一句话结论；`text`：摘要段落；`points`：至多 3 条要点 |
 | `kpis` | Kpi[] | 否 | 指标卡（2–4 个），仅科研风显示；缺省或 `[]` 不显示 |
 | `blocks` | Block[] | 是 | 正文块，至少 1 个 |
