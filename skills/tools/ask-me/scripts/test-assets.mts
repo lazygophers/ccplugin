@@ -35,4 +35,14 @@ export async function test() {
   assert.match(app, /const fitLoadedImages = \(\) => \{/, '必须用 fitLoadedImages 统一初始与图片加载后的适配');
   assert.match(app, /if \(manuallyAdjusted \|\| images\.some\(\(image\) => !image\.complete\)\) return;/, 'fitLoadedImages 必须在用户手动操作后或图片未加载完时跳过');
   assert.match(app, /manuallyAdjusted = true;\s*const clamped = Math\.min\(8, Math\.max\(0\.2, next\)\);/, 'zoomTo 必须标记用户已手动缩放');
+
+  // iframe（html 文件预览）里的按键不冒泡到父文档：必须在同源子文档上监听 Esc，
+  // 且导航/重载换掉子文档后经 load 重绑——只绑一次的话切换方案后 Esc 就失效了。
+  assert.match(app, /const frameEsc = \(event\) => \{/, 'iframe 内 Esc 必须经 frameEsc 关弹层');
+  assert.match(app, /frame\.contentDocument\?\.addEventListener\('keydown', frameEsc\)/, '必须把 frameEsc 绑到 iframe 子文档');
+  assert.match(
+    app,
+    /frame\.addEventListener\('load', \(\) => \{\s*try \{\s*frame\.contentDocument\?\.addEventListener\('keydown', frameEsc\);/,
+    'iframe 导航/重载后必须在 load 里重绑 frameEsc',
+  );
 }
