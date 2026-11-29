@@ -14,7 +14,7 @@ CLI 只依赖 Node 内置模块；`renderer/` 的 npm 依赖只用于构建模�
 
 ## 维护：CLI 源码（TypeScript）
 
-CLI 的 TS 源是 `scripts/*.mts`（`show-me.mts`、`self-test.mts`、`test-node-routing.mts`），编译产物 `scripts/*.mjs` 一并进仓库；**改源码后必须重新编译再跑自测**。编译用 `renderer/node_modules` 里的 tsc（配置在 `tsconfig.scripts.json`：ES2022 + NodeNext + strict + noImplicitAny，产出与源同目录）：
+CLI 的 TS 源是 `scripts/*.mts`（`show-me.mts`、`self-test.mts`、`test-node-routing.mts`），编译产物 `scripts/*.mjs` 不入库（.gitignore 已忽略）；**改源码后必须重新编译再跑自测**。入口 `show-me.sh` 检测产物缺失/过期会自动编译（renderer 缺依赖时先 `pnpm/yarn/npm install`）。编译用 `renderer/node_modules` 里的 tsc（配置在 `tsconfig.scripts.json`：ES2022 + NodeNext + strict + noImplicitAny，产出与源同目录）：
 
 ```bash
 <本目录>/renderer/node_modules/.bin/tsc -p <本目录>/tsconfig.scripts.json   # 编译产出 scripts/*.mjs

@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "rootDir": "."
   },
-  "include": ["app/app.ts", "app/conditions.ts", "app/view-state.ts"]
+  "include": ["app/app.ts", "app/conditions.ts", "app/view-state.ts", "app/deps.d.ts"]
 }

@@ -106,3 +106,10 @@ graphify-out/.worktrees/
 
 .claude/skein/
 .claude/agents/skein/
+
+# skills 构建产物（.mts/.ts 编译输出，不入库；入口脚本首跑自动构建）
+skills/tools/ask-me/scripts/**/*.mjs
+skills/tools/ask-me/assets/app/*.js
+skills/tools/ask-me/assets/app/chunks/
+skills/tools/show-me/scripts/**/*.mjs
+skills/tools/show-me/renderer/scripts/*.mjs

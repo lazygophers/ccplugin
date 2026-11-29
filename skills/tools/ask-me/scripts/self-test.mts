@@ -17,13 +17,11 @@ import { test as testQuestionset } from './test-questionset.mjs';
 import { test as testAnswers } from './test-answers.mjs';
 import { test as testStore } from './test-store.mjs';
 import { test as testHttpServer } from './test-http-server.mjs';
-import { test as testVendor } from './test-vendor.mjs';
 import { test as testWake } from './test-wake.mjs';
 import { test as testAdapters } from './test-adapters.mjs';
 import { test as testBrowser } from './test-browser.mjs';
 import { test as testAssets } from './test-assets.mjs';
 import { test as testCli } from './test-cli.mjs';
-import { test as testDeps } from './test-deps.mjs';
 import './test-node-routing.mjs';
 
 const answerSetSchema = JSON.parse(
@@ -35,8 +33,6 @@ const suites: [string, () => Promise<void>][] = [
   ['answers', testAnswers],
   ['store', testStore],
   ['http-server', testHttpServer],
-  ['vendor', testVendor],
-  ['deps', testDeps],
   ['wake', testWake],
   ['adapters', testAdapters],
   ['browser', testBrowser],

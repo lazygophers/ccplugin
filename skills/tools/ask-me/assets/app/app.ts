@@ -1,5 +1,6 @@
-// 表单页前端：渲染、答题交互、预览弹层。本文件是 TS 源码，tsc 编译出同目录同名
-// app.js（assets/tsconfig.json），index.html 与 http-server 只加载编译产物。
+// 表单页前端：渲染、答题交互、预览弹层。app.js 由 esbuild 打包生成。
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 import * as viewState from './view-state.js';
 import { answersForForm, displayAnswer, selectionCount } from './view-state.js';
 import type { ConditionOption, ConditionQuestion } from './conditions.js';
@@ -37,23 +38,18 @@ interface AskBundle {
   draft?: { answers?: DraftAnswer[] } | null;
 }
 
-// vendor 组件按 script 标签注入后挂在 globalThis 上，这里只声明页面用到的表面。
+// mermaid / highlight 体积大，构建时由 esbuild 拆成懒加载 chunk（assets/app/dist/），
+// 页面按需动态 import；这里只声明页面用到的表面。
 interface MermaidApi {
   initialize(config: Record<string, unknown>): void;
   render(id: string, text: string): Promise<{ svg: string }>;
-}
-interface MarkedApi {
-  parse(src: string, options?: { gfm?: boolean; breaks?: boolean }): string;
-}
-interface PurifyApi {
-  sanitize(html: string, options?: { ALLOWED_URI_REGEXP?: RegExp }): string;
 }
 interface HLJSApi {
   getLanguage(name: string): { name: string } | undefined;
   highlight(code: string, options: { language: string }): { value: string };
 }
-// 加载失败要带 vendorName，让出错的地方知道「重试」有没有意义。
-type VendorError = Error & { vendorName?: string };
+// 加载失败要带 component 名，让出错的地方知道「重试」有没有意义。
+type LoadError = Error & { component?: string };
 
 const app = document.querySelector('#app') as HTMLElement;
 const toast = document.querySelector('#toast') as HTMLElement;
@@ -125,9 +121,34 @@ const RICH_TOKENS = [
   '--rich-accent-2-fg',
 ];
 
-const vendorLoaders = new Map<string, Promise<unknown>>();
-// 两次重试的退避间隔，毫秒。
-const VENDOR_RETRY_DELAYS = [300, 900];
+// 动态 import 失败不进模块缓存，重试会重新发起加载；这里缓存进行中的 promise
+// 让并发调用共享同一次加载，失败时清掉以便重试。
+const mermaidLoader: { value: Promise<MermaidApi> | null } = { value: null };
+const highlightLoader: { value: Promise<HLJSApi> | null } = { value: null };
+
+function loadOnce<T>(cache: { value: Promise<T> | null }, component: string, load: () => Promise<T>): Promise<T> {
+  if (!cache.value) {
+    cache.value = load().catch((error: unknown) => {
+      cache.value = null;
+      const annotated: LoadError = error instanceof Error ? error : new Error(String(error));
+      annotated.component = component;
+      reportClientError(`component ${component}`, annotated);
+      throw annotated;
+    });
+  }
+  return cache.value;
+}
+
+function loadMermaid(): Promise<MermaidApi> {
+  return loadOnce(mermaidLoader, 'mermaid', async () =>
+    (await import('mermaid')).default as unknown as MermaidApi);
+}
+
+function loadHighlight(): Promise<HLJSApi> {
+  return loadOnce(highlightLoader, 'highlight', async () =>
+    (await import('@highlightjs/cdn-assets/es/highlight.js')).default as unknown as HLJSApi);
+}
+
 let diagramSequence = 0;
 const pendingRichText = new Set<Promise<unknown>>();
 
@@ -145,62 +166,8 @@ async function richTextSettled(): Promise<void> {
   }
 }
 
-function injectVendorScript(name: string, globalName: string): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = `/vendor/${name}.min.js`;
-    script.onload = () => resolve((globalThis as Record<string, unknown>)[globalName]);
-    script.onerror = () => {
-      script.remove();
-      reject(new Error(`${name} 组件加载失败`));
-    };
-    document.head.append(script);
-  });
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => { setTimeout(resolve, ms); });
-}
-
-// 一次网络抖动不该让这一页的图表和正文全部消失：退避重试两次再认输。
-async function fetchVendor(name: string, globalName: string): Promise<unknown> {
-  for (let attempt = 0; attempt <= VENDOR_RETRY_DELAYS.length; attempt += 1) {
-    if (attempt) await delay(VENDOR_RETRY_DELAYS[attempt - 1]);
-    try {
-      return await injectVendorScript(name, globalName);
-    } catch {
-      // 继续退避重试；全部用完后统一抛下面那个带 vendorName 的错误。
-    }
-  }
-  // script 标签只给 onerror 不给原因；向 /vendor 再取一次 JSON 错误体，把
-  // 服务端的原因（如依赖未安装）带进给用户看的文案。
-  const reason = await fetch(`/vendor/${name}.min.js`)
-    .then((response) => (response.ok ? '' : response.json()))
-    .then((body: unknown) => ((body as { error?: string } | null)?.error ? `：${(body as { error: string }).error}` : ''))
-    .catch(() => '');
-  const error: VendorError = new Error(`${name} 组件加载失败${reason}，点正文里的「重试」可重新加载`);
-  // 有这个字段才说明是「加载不到」，值得给重试按钮；图表语法错误不是。
-  error.vendorName = name;
-  reportClientError(`vendor ${name}`, error);
-  throw error;
-}
-
-function loadVendor<T>(name: string, globalName: string): Promise<T> {
-  // 缓存这一个 promise，重试期间并发的调用共享它，不重复发请求。
-  let loader = vendorLoaders.get(name);
-  if (!loader) {
-    // 失败的 promise 不能留下来，否则一次网络抖动会让这一页永远加载不出。
-    loader = fetchVendor(name, globalName).then((value) => value as T).catch((error: unknown) => {
-      vendorLoaders.delete(name);
-      throw error;
-    });
-    vendorLoaders.set(name, loader);
-  }
-  return loader as Promise<T>;
-}
-
-// 组件彻底下载不到时，除 toast 外在受影响的那段正文里留一个可点的出口。点它只
-// 重跑这一段的渲染，页面不重新加载，用户已填的答案与草稿都留在原处。
+// 组件加载失败时，除 toast 外在受影响的那段正文里留一个可点的出口。点它只
+// 重跑这一段的渲染（重新动态 import），页面不重新加载，用户已填的答案与草稿都留在原处。
 function appendRetry(host: HTMLElement, label: string, rerender: () => Promise<unknown>): void {
   const button = element('button', 'rich-retry', `重试加载${label}`);
   button.type = 'button';
@@ -211,18 +178,6 @@ function appendRetry(host: HTMLElement, label: string, rerender: () => Promise<u
     trackRichText(rerender());
   });
   host.append(button);
-}
-
-function loadMermaid(): Promise<MermaidApi> {
-  return loadVendor<MermaidApi>('mermaid', 'mermaid');
-}
-
-async function loadMarkdown(): Promise<{ marked: MarkedApi; purify: PurifyApi }> {
-  const [marked, purify] = await Promise.all([
-    loadVendor<MarkedApi>('marked', 'marked'),
-    loadVendor<PurifyApi>('purify', 'DOMPurify'),
-  ]);
-  return { marked, purify };
 }
 
 // 图表用它所在底板的配色，不用全局 token：黄色左栏里的图必须是黄色系的，
@@ -331,8 +286,8 @@ async function renderDiagramNow(host: HTMLElement, code: string, loading: Promis
     host.replaceChildren();
     host.dataset.state = 'failed';
     host.append(element('p', 'diagram-error', `图表无法渲染：${messageOf(error)}`));
-    // 只有「组件下载不到」才值得重试；图表语法错误重试多少次都是同一个结果。
-    if ((error as VendorError).vendorName) appendRetry(host, '图表', () => renderDiagram(host, code));
+    // 只有「chunk 加载不到」才值得重试；图表语法错误重试多少次都是同一个结果。
+    if ((error as LoadError).component) appendRetry(host, '图表', () => renderDiagram(host, code));
     host.append(element('pre', 'diagram-source', code));
   }
 }
@@ -346,7 +301,7 @@ async function highlightCode(host: HTMLElement): Promise<void> {
   const blocks = [...host.querySelectorAll('pre code[class*="language-"]')];
   if (!blocks.length) return;
   try {
-    const hljs = await loadVendor<HLJSApi>('highlight', 'hljs');
+    const hljs = await loadHighlight();
     for (const block of blocks) {
       const language = block.className.match(/language-([\w+#.-]+)/)?.[1];
       if (!language || !hljs.getLanguage(language)) continue;
@@ -355,10 +310,10 @@ async function highlightCode(host: HTMLElement): Promise<void> {
     }
   } catch (error) {
     reportClientError('highlight', error);
-    // 高亮组件下载不到时代码块保持素色，正文和答题都不受影响。
+    // 高亮 chunk 加载不到时代码块保持素色，正文和答题都不受影响。
     if (highlightWarned) return;
     highlightWarned = true;
-    showToast('代码高亮组件加载失败，代码块按素色显示');
+    showToast('代码高亮加载失败，代码块按素色显示');
   }
 }
 
@@ -495,9 +450,8 @@ const SANITIZE_URI_REGEXP = /^(?:(?:(?:f|ht)tps?|file|mailto|tel|callto|sms|cid|
 
 async function renderProse(host: HTMLElement, source: string): Promise<void> {
   try {
-    const { marked, purify } = await loadMarkdown();
     // marked 只负责结构，DOMPurify 负责把脚本和事件属性剥干净，两步都不能省。
-    host.innerHTML = purify.sanitize(marked.parse(source, { gfm: true, breaks: true }), { ALLOWED_URI_REGEXP: SANITIZE_URI_REGEXP });
+    host.innerHTML = DOMPurify.sanitize(marked.parse(source, { gfm: true, breaks: true }) as string, { ALLOWED_URI_REGEXP: SANITIZE_URI_REGEXP });
     host.dataset.state = 'ready';
     rewriteLocalLinks(host);
     for (const table of host.querySelectorAll('table')) {
@@ -517,14 +471,14 @@ async function renderProse(host: HTMLElement, source: string): Promise<void> {
     highlightCode(host);
   } catch (error) {
     reportClientError('markdown', error);
-    // 组件下载不到时保持纯文本：内容照样读得懂，答题不受影响。重试按钮是它的
+    // 渲染失败时保持纯文本：内容照样读得懂，答题不受影响。重试按钮是它的
     // 补充，不是替代——按钮没被点之前，正文照样读得到、表单照样能提交。
     host.dataset.state = 'plain';
     host.textContent = source;
-    if ((error as VendorError).vendorName) appendRetry(host, '正文排版', () => renderProse(host, source));
+    appendRetry(host, '正文排版', () => renderProse(host, source));
     if (markdownWarned) return;
     markdownWarned = true;
-    showToast('Markdown 组件加载失败，正文按纯文本显示');
+    showToast('正文排版渲染失败，正文按纯文本显示');
   }
 }
 

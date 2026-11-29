@@ -25,7 +25,6 @@ import {
   type AskBundle,
 } from './store.mjs';
 import { closeBrowserTab, openInBrowser } from './browser.mjs';
-import { vendorFile, VENDOR, type VendorName } from './vendor.mjs';
 import { triggerWake } from './wake.mjs';
 import { log, logError } from './log.mjs';
 
@@ -363,17 +362,16 @@ export async function startHttpServer({
       sendFile(response, path.join(APP_ROOT, 'fallback.css'));
       return;
     }
-    const vendorMatch = requestUrl.pathname.match(/^\/vendor\/([a-z]+)\.min\.js$/);
-    if (request.method === 'GET' && vendorMatch && vendorMatch[1] in VENDOR) {
-      // 只在页面真的用到该组件时才读包文件；缺包时回明确错误，不联网下载。
-      const vendorPath = vendorFile(vendorMatch[1] as VendorName);
-      if (!existsSync(vendorPath)) {
-        const message = `依赖未安装：${vendorMatch[1]}。在 skill 目录运行 npm install 后刷新页面`;
-        logError(`vendor ${vendorMatch[1]}`, new Error(message));
-        sendJson(response, 502, { error: message });
+    // esbuild 拆出的懒加载 chunk（assets/app/chunks/chunk-<hash>.js）。文件名限
+    // 单段字符集，路径段进不来，不存在目录遍历；不认识的路径走下面的 404。
+    const chunkMatch = requestUrl.pathname.match(/^\/chunks\/([A-Za-z0-9._-]+\.js)$/);
+    if (request.method === 'GET' && chunkMatch) {
+      const chunkFile = path.join(APP_ROOT, 'chunks', chunkMatch[1]);
+      if (!existsSync(chunkFile)) {
+        reject(response, 'GET /chunks', 404, `chunk 不存在：${chunkMatch[1]}（先跑 npm run build 生成构建产物）`, chunkMatch[1]);
         return;
       }
-      sendFile(response, vendorPath);
+      sendFile(response, chunkFile);
       return;
     }
 

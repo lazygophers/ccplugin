@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 export async function test() {
-  const app = await fs.readFile(fileURLToPath(new URL('../assets/app/app.js', import.meta.url)), 'utf8');
+  const app = await fs.readFile(fileURLToPath(new URL('../assets/app/app.ts', import.meta.url)), 'utf8');
   const css = await fs.readFile(fileURLToPath(new URL('../assets/app/fallback.css', import.meta.url)), 'utf8');
 
   // 弹层透明修复：canvas 必须挂 .rich-text，token 由 CSS 规则兜底出主题色，
@@ -32,13 +32,13 @@ export async function test() {
   // 缩放会超出屏幕。图片 load 后补适配，用户已手动缩放/拖动（manuallyAdjusted）
   // 时不再覆盖其操作。
   assert.match(app, /image\.addEventListener\('load', fitLoadedImages, \{ once: true \}\)/, '克隆体里的 img 必须挂一次性 load 监听补适配');
-  assert.match(app, /const fitLoadedImages = \(\) => \{/, '必须用 fitLoadedImages 统一初始与图片加载后的适配');
+  assert.match(app, /const fitLoadedImages = \(\): void => \{/, '必须用 fitLoadedImages 统一初始与图片加载后的适配');
   assert.match(app, /if \(manuallyAdjusted \|\| images\.some\(\(image\) => !image\.complete\)\)\s*return;/, 'fitLoadedImages 必须在用户手动操作后或图片未加载完时跳过');
   assert.match(app, /manuallyAdjusted = true;\s*const clamped = Math\.min\(8, Math\.max\(0\.2, next\)\);/, 'zoomTo 必须标记用户已手动缩放');
 
   // iframe（html 文件预览）里的按键不冒泡到父文档：必须在同源子文档上监听 Esc，
   // 且导航/重载换掉子文档后经 load 重绑——只绑一次的话切换方案后 Esc 就失效了。
-  assert.match(app, /const frameEsc = \(event\) => \{/, 'iframe 内 Esc 必须经 frameEsc 关弹层');
+  assert.match(app, /const frameEsc = \(event: KeyboardEvent\) => \{/, 'iframe 内 Esc 必须经 frameEsc 关弹层');
   assert.match(app, /frame\.contentDocument\?\.addEventListener\('keydown', frameEsc\)/, '必须把 frameEsc 绑到 iframe 子文档');
   assert.match(
     app,

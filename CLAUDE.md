@@ -23,7 +23,7 @@
 
 - `git/` — git 相关 skill 模板
 - `project/` — 项目级 skill 模板
-- `tools/` — 交互工具 skill（`ask-me`，源码 `scripts/**/*.mts`，同目录 `.mjs` 是 tsc 编译产物一并进仓库——只改 `.mts`，见该 skill 的 SKILL.md）
+- `tools/` — 交互工具 skill（`ask-me`，源码 `scripts/**/*.mts`，同目录 `.mjs` 是 tsc 编译产物、不入库，入口 `ask-me.sh` 首跑自动构建——只改 `.mts`，见该 skill 的 SKILL.md）
 
 ### 顶层关键文件
 
@@ -60,7 +60,7 @@ diff -rq skills/tools/<name> ~/.agents/skills/<name>
 
 ## 提交前检查
 
-`scripts/hooks/pre-commit`：按暂存区路径前缀触发对应自测——`skills/tools/ask-me/**` 跑 tsc 构建（=类型检查）+ `scripts/self-test.mjs` 并暂存编译产物，`plugins/tools/watchtower/**` 跑 `node --test plugins/tools/watchtower/scripts/*.test.mjs`。每个克隆装一次（graphify 的 post-commit / post-checkout 不受影响）：
+`scripts/hooks/pre-commit`：按暂存区路径前缀触发对应自测——`skills/tools/ask-me/**` 跑 tsc 构建（=类型检查）+ `scripts/self-test.mjs`（编译产物不入库，不暂存），`plugins/tools/watchtower/**` 跑 `node --test plugins/tools/watchtower/scripts/*.test.mjs`。每个克隆装一次（graphify 的 post-commit / post-checkout 不受影响）：
 
 ```bash
 ln -sf ../../scripts/hooks/pre-commit .git/hooks/pre-commit

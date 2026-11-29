@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // CLI 入口：参数解析与命令分发。业务全在 questionset / answers / store /
-// http-server / wake / browser / vendor 这七个 module 里。
+// http-server / wake / browser 这六个 module 里。
 import process from 'node:process';
 import path from 'node:path';
 import { realpathSync } from 'node:fs';
@@ -21,7 +21,6 @@ import {
 import { ensureServer, startHttpServer, stopIdleServer, watchForIdle } from './http-server.mjs';
 import { openBrowser } from './browser.mjs';
 import { log, logError } from './log.mjs';
-import { installCommand, missingVendors } from './deps.mjs';
 
 // 太短会在多轮提问之间反复重启服务、换掉用户手上的链接；答完的表单也要能隔天回去翻。
 const DEFAULT_IDLE_TIMEOUT_MS = 24 * 60 * 60 * 1000;
@@ -80,13 +79,6 @@ function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value)}\n`);
 }
 
-// 缺少渲染依赖时提示安装，表单仍可降级运行。
-function assertVendorsInstalled(args: Args): void {
-  if (args['no-serve'] === true) return;
-  const missing = missingVendors();
-  if (missing.length) process.stderr.write(`依赖未安装：${missing.join('、')}。运行 ${installCommand()}（或在 skill 目录运行 npm install）\n`);
-}
-
 function help(): void {
   process.stdout.write(`Ask Me\n\n`);
   process.stdout.write(`  ask --input <file> [--data-dir <dir>] [--port <number>] [--no-open]\n`);
@@ -105,7 +97,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const dataRoot = await ensureDataRoot(strArg(args['data-dir']));
 
   if (command === 'ask') {
-    assertVendorsInstalled(args);
     const created = await createAsk(await readInput(strArg(args.input)), {
       dataDir: dataRoot,
       cwd: process.cwd(),
@@ -151,7 +142,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   if (command === 'create') {
-    assertVendorsInstalled(args);
     const created = await createAsk(await readInput(strArg(args.input)), {
       dataDir: dataRoot,
       cwd: process.cwd(),
@@ -177,7 +167,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   if (command === 'serve') {
-    assertVendorsInstalled(args);
     const started = await startHttpServer({
       dataRoot,
       port: Number(args.port) || 0,
