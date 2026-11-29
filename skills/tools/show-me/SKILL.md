@@ -54,7 +54,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 - 按读者的问题排节。要读者拍板的文档（方案、评审、选型），第一节写「需要你决定的事」（`steps` 或 `list`，每项写待选项与推荐）；之后依次是推荐方案、依据、代价与风险；规则原文、脚本、完整数据放附录（末尾的 `heading` 写 `appendix: true`，默认折叠，不计信息单元上限）。读者照做、不用拍板的操作步骤放末节，标题写「需要你做的事」。
 - 每件事只写一处：同一事项不在两节重复，别处用名称指过去；`conclusion` 写下一步行动，不复述 `summary.point`。
 - 一个 `heading` 开一个面板，每个面板回答一个子问题；面板内的图、表、代码各带 `caption`。
-- 表 / 图（`table` / `kv` / `chart` / `flow` / `graph`）的 `point`（≤30 字）写读者看完该得出的结论，不复述 `caption`；每节只给最关键的一块写 `point`，最多 1 个，页面只给它和页头结论加强调。`table` / `kv` 需要跨行比较时加 `note` 写表后解读。本节有表 / 图却没有 `point` 时 CLI 在 stderr 警告。
+- 表 / 图（`table` / `kv` / `chart` / `flow` / `graph` / `diff`）的 `point`（≤30 字）写读者看完该得出的结论，不复述 `caption`；每节只给最关键的一块写 `point`，最多 1 个，页面只给它和页头结论加强调。`table` / `kv` 需要跨行比较时加 `note` 写表后解读。本节有表 / 图却没有 `point` 时 CLI 在 stderr 警告。
 - `steps` / `flow` / `stack` / `wireframe` 的子项写 `detail`，不是 `list` 的 `text`；`conclusion` 不写「一句话：」前缀。
 - 数据用结构化块（`table` / `kv` / `chart` / `flow` / `graph` / `steps`），不要把表格写进段落。
 - 画关系图：有分叉或合并（git 分支、调用树、架构依赖）用 `graph`，纯顺序步骤用 `flow`。

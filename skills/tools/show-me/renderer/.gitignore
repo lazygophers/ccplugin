@@ -1,2 +1,5 @@
 node_modules/
 dist/
+.pnp.cjs
+.pnp.loader.mjs
+.yarn/

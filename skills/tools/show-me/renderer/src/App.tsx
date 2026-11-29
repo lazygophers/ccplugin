@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Code, CodePanes, DataChart, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
+import { Code, CodePanes, DataChart, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
@@ -118,6 +118,11 @@ function DevPage({ page }: { page: Page }) {
       case "code": return (
         <Window title={b.filename} badge={b.lang}>
           <Code code={b.code} lang={b.lang} />
+        </Window>)
+      case "diff": return (
+        <Window title={`fig.${n} — ${b.caption}`} badge={b.view === "split" ? "diff split" : "diff"}>
+          <DiffView block={b} />
+          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// {b.note}</p>}
         </Window>)
       case "steps": return (
         <ol data-steps className="flex flex-col gap-1">

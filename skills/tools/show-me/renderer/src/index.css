@@ -75,6 +75,11 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    /* diff 块增删行：浅色底色与文字；深色值在各风格 @variant dark 内覆盖 */
+    --diff-add: oklch(0.45 0.12 150);
+    --diff-add-bg: oklch(0.6 0.13 150 / 0.14);
+    --diff-del: oklch(0.5 0.17 25);
+    --diff-del-bg: oklch(0.55 0.19 25 / 0.12);
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -141,6 +146,10 @@
         --code-com: oklch(0.66 0 0);
         --code-fn: oklch(0.76 0.12 30);
         --code-num: oklch(0.76 0.13 320);
+        --diff-add: oklch(0.78 0.12 150);
+        --diff-add-bg: oklch(0.6 0.13 150 / 0.2);
+        --diff-del: oklch(0.75 0.14 25);
+        --diff-del-bg: oklch(0.55 0.19 25 / 0.18);
     }
 }
 :root[data-style="sketch"] {
@@ -167,6 +176,10 @@
     --code-com: oklch(0.55 0 0);
     --code-fn: #e03131;
     --code-num: #f08c00;
+    --diff-add: #2f9e44;
+    --diff-add-bg: #2f9e4426;
+    --diff-del: #e03131;
+    --diff-del-bg: #e0313126;
     /* 深色：Excalidraw 暗色画布 #121212、浅墨；填充换成同色相的深色块，强调色换成浅色档，浅墨压在深色块上仍可读 */
     @variant dark {
         --background: #121212;
@@ -200,6 +213,10 @@
         --code-com: oklch(0.66 0 0);
         --code-fn: #ff8787;
         --code-num: #ffa94d;
+        --diff-add: #69db7c;
+        --diff-add-bg: #69db7c26;
+        --diff-del: #ff8787;
+        --diff-del-bg: #ff878726;
     }
 }
 /* 点阵只铺在页边（左侧目录栏），正文底下纯色 */
@@ -264,6 +281,10 @@
         --code-com: oklch(0.55 0.02 260);
         --code-fn: oklch(0.78 0.12 230);
         --code-num: oklch(0.8 0.13 60);
+        --diff-add: oklch(0.8 0.16 150);
+        --diff-add-bg: oklch(0.8 0.16 150 / 0.18);
+        --diff-del: oklch(0.75 0.15 25);
+        --diff-del-bg: oklch(0.65 0.19 25 / 0.18);
     }
 }
 

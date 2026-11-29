@@ -38,6 +38,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 | `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形，用于配置项 / 术语表；缺省第 0 列等宽 |
 | `chart` | `caption`、`unit`、`series`、`data` | `point`、`note`、`total` | 分组柱状图。`series: {key, label}[]`；`data` 每行 `stage` 为分类名，其余键与 `series[].key` 对应、值为数字；`note` 为数据说明；`total` 给出时科研风附合计公式 T<sub>total</sub> = Σ 最后一个系列 |
 | `code` | `caption`、`lang`、`filename`、`code` | `point` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别 |
+| `diff` | `caption`、`patch` 或 `before`+`after` | `point`、`note`、`view` | 前后差异，行级增删高亮。`patch` 为 unified diff 文本（如 `git diff` 输出）或 `before` / `after` 两段文本，二选一、都写报错；`view`：`unified`（缺省，单栏）或 `split`（相邻删 / 增行并排两栏）；`note` 为差异解读；patch 头声明的行数与实际不符时整块退回逐行原文显示 |
 | `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |
 | `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`，不是 `list` 的 `text`；缺 `detail` 报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（首节）、「需要你做的事」（末节）与时间线（`title` 写日期） |
 | `stack` | `caption`、`layers` | `point`、`note` | 叠放图，`layers[0]` 为最上层（优先级最高），`layers: {label, detail}[]`；`note` 标在箭头旁 |

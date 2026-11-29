@@ -14,6 +14,11 @@ export type ChartBlock = {
   series: { key: string; label: string }[]
   data: Record<string, string | number>[]
 }
+// diff 块：patch 为 unified diff 文本（如 git diff 输出），或 before + after 两段文本现算差异；两者只给其一
+export type DiffBlock = {
+  type: "diff"; point?: string; caption: string; note?: string
+  patch?: string; before?: string; after?: string; view?: "unified" | "split"
+}
 // 表格与键值配置表同形；kv 默认第 0 列等宽显示，mono 指定等宽列
 // note：表后解读（读者该从表里看出什么），与 chart.note 同名同义
 export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[] }
@@ -27,6 +32,7 @@ export type Block =
   | GraphBlock
   | TableBlock
   | ChartBlock
+  | DiffBlock
   | { type: "code"; point?: string; caption: string; lang: string; filename: string; code: string }
   // 多栏并排代码块
   | { type: "codes"; point?: string; caption: string; panes: CodePane[] }

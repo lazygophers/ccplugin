@@ -3,7 +3,7 @@ import typescript from "highlight.js/lib/languages/typescript"
 import bash from "highlight.js/lib/languages/bash"
 import json from "highlight.js/lib/languages/json"
 import { useLayoutEffect, useRef, useState } from "react"
-import type { ChartBlock, FlowNode, GraphBlock } from "@/types"
+import type { ChartBlock, DiffBlock, FlowNode, GraphBlock } from "@/types"
 
 hljs.registerLanguage("typescript", typescript)
 hljs.registerLanguage("bash", bash)
@@ -354,3 +354,91 @@ export function CodePanes({ panes, wrap }: { panes: { title: string; lang: strin
 
 // 表格单元格：mono 列等宽显示（kv 缺省第 0 列）
 export const cellMono = (b: { type: string; mono?: number[] }) => new Set(b.mono ?? (b.type === "kv" ? [0] : []))
+
+// ---------- diff 块 ----------
+// 行：t 为行型；a / b 为旧 / 新文件行号（该侧无此行时 null）
+export type DiffRow = { t: "ctx" | "add" | "del" | "gap"; a: number | null; b: number | null; text: string }
+
+// jsdiff 不打包进模板：CLI 按需内联官方 dist（window.Diff），未装时降级为无高亮原文
+declare global { interface Window { Diff?: { parsePatch: (s: string) => { hunks: { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] }[] }[]; diffLines: (a: string, b: string) => { value: string; added?: boolean; removed?: boolean }[] } } }
+
+// unified patch 文本或 before/after 现算，产出统一行序列（data-diff 断言用）；patch 解析失败退回逐行原文
+export function diffRows(b: { patch?: string; before?: string; after?: string }): DiffRow[] {
+  const rows: DiffRow[] = []
+  const add = (t: DiffRow["t"], a: number | null, b: number | null, text: string) => rows.push({ t, a, b, text })
+  const D = typeof window === "object" ? window.Diff : undefined
+  if (b.patch != null) {
+    let files: ReturnType<NonNullable<typeof D>["parsePatch"]>
+    try {
+      if (!D) throw new Error("未安装")
+      files = D.parsePatch(b.patch)
+    } catch {
+      b.patch.replace(/\n$/, "").split("\n").forEach(text => add("ctx", null, null, text))
+      return rows
+    }
+    for (const f of files) for (const h of f.hunks) {
+      let a = h.oldStart, n = h.newStart
+      add("gap", null, null, `@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`)
+      for (const l of h.lines) {
+        if (l.startsWith("\\")) continue
+        if (l.startsWith("+")) add("add", null, n++, l.slice(1))
+        else if (l.startsWith("-")) add("del", a++, null, l.slice(1))
+        else add("ctx", a++, n++, l.slice(1))
+      }
+    }
+  } else if (D) {
+    let a = 1, n = 1
+    for (const c of D.diffLines(b.before ?? "", b.after ?? "")) {
+      for (const text of c.value.replace(/\n$/, "").split("\n")) {
+        if (c.added) add("add", null, n++, text)
+        else if (c.removed) add("del", a++, null, text)
+        else add("ctx", a++, n++, text)
+      }
+    }
+  } else {
+    // 降级：无 jsdiff 时不现算差异，before 全记删、after 全记增（不识别共同行）
+    ;(b.before ?? "").replace(/\n$/, "").split("\n").forEach(text => add("del", rows.length ? null : 1, null, text))
+    ;(b.after ?? "").replace(/\n$/, "").split("\n").forEach(text => add("add", null, null, text))
+  }
+  return rows
+}
+
+const SIGN = { add: "+", del: "-", ctx: " ", gap: "" } as const
+
+function DiffCell({ r, side }: { r?: DiffRow; side: "a" | "b" }) {
+  if (!r) return <div data-diff="empty" className="px-2 py-0 [background:var(--code-bg)]" />
+  const no = side === "a" ? r.a : r.b
+  return (
+    <div data-diff={r.t} className={`flex min-w-0 gap-2 px-2 font-mono text-[13px] leading-6 ${r.t === "add" ? "bg-(--diff-add-bg) text-(--diff-add)" : r.t === "del" ? "bg-(--diff-del-bg) text-(--diff-del)" : r.t === "gap" ? "text-muted-foreground" : ""}`}>
+      <span className="w-9 shrink-0 select-none text-right text-muted-foreground tabular-nums">{no ?? ""}</span>
+      <span className="w-2 shrink-0 select-none">{SIGN[r.t]}</span>
+      <span className="whitespace-pre-wrap break-all [overflow-wrap:anywhere]">{r.text || " "}</span>
+    </div>
+  )
+}
+
+// diff 块渲染：view 缺省 unified（单栏行序），split 把相邻删 / 增行并排两栏
+export function DiffView({ block }: { block: DiffBlock }) {
+  const rows = diffRows(block)
+  if (!rows.length) return <div className="bg-(--code-bg) p-4 font-mono text-[13px] text-muted-foreground">（无差异）</div>
+  if (block.view !== "split") return (
+    <div className="overflow-x-auto bg-(--code-bg) p-2 font-mono text-[13px] leading-6">
+      {rows.map((r, i) => <DiffCell key={i} r={r} side="b" />)}
+    </div>
+  )
+  const cells: { a?: DiffRow; b?: DiffRow }[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
+    if (r.t === "del" && rows[i + 1]?.t === "add") cells.push({ a: r, b: rows[++i] })
+    else if (r.t === "add") cells.push({ b: r })
+    else if (r.t === "del") cells.push({ a: r })
+    else cells.push({ a: r, b: r })
+  }
+  return (
+    <div className="overflow-x-auto bg-(--code-bg) p-2 font-mono text-[13px] leading-6">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {cells.map((c, i) => <div key={i} className="flex min-w-0"><div className="min-w-0 flex-1 border-r border-border/40"><DiffCell r={c.a} side="a" /></div><div className="min-w-0 flex-1"><DiffCell r={c.b} side="b" /></div></div>)}
+      </div>
+    </div>
+  )
+}

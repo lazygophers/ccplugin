@@ -18,6 +18,7 @@
 | 对比表 | 方案对比 | `table`：`caption`、`columns`、`rows`，可选 `point`（结论 ≤30 字，每节最多 1 个）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |
 | 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point` |
+| diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
 | 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code` |
 | 并排代码 | 多文件 / 前后对照 | `codes`：`caption`、`panes` |
 | 编号步骤 | 操作步骤、需要你决定 / 做的事、时间线 | `steps`：`items`（每项 `title` + `detail`） |
