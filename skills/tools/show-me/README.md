@@ -2,7 +2,7 @@
 
 > 把给人读的产物（调研报告、技术方案、对比选型、评审结论、原理图解、进度报告、规格说明）排成一页离线 HTML 阅读页。
 
-模型只写一份内容 JSON，`show-me render` 把它注入预编译渲染器，写出单文件 HTML（离线可开、≤1.5MB）。排版、配色、图表、页脚与水印由渲染器负责，不在现场构建前端、不手写 HTML/CSS。
+模型只写一份内容 JSON，`show-me render` 把它注入预编译渲染器，写出单文件 HTML（离线可开、≤1.5MB）。排版、配色、图表、页脚与水印由渲染器负责，不在现场构建前端、不手写 HTML/CSS。三种风格版式统一：宽屏（≥1024px）左侧固定目录（按节标题生成、点击跳转、高亮当前节）+ 右侧单栏正文；窄屏目录收进正文顶部可展开的「目录」。
 
 项目主页：[lazygophers/ccplugin](https://github.com/lazygophers/ccplugin/blob/master/README.md)
 

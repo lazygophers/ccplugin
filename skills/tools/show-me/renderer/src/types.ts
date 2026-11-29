@@ -19,7 +19,7 @@ export type ChartBlock = {
 export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[] }
 export type CodePane = { title: string; lang: string; code: string }
 export type Block =
-  // level 1 为分部标题（横跨整行、不带正文）；num 覆盖自动节号，如 "3.1"；wide 强制横跨两列
+  // level 1 为分部标题（不带正文）；num 覆盖自动节号，如 "3.1"；wide 已无效果（正文改为单栏），保留以兼容旧内容
   | { type: "heading"; text: string; num?: string; level?: 1 | 2; wide?: boolean }
   | { type: "paragraph"; text: string }
   | { type: "list"; ordered?: boolean; items: { title?: string; text: string }[] }
@@ -34,7 +34,7 @@ export type Block =
   | { type: "steps"; point?: string; items: { title: string; detail: string; text?: string }[] }
   // 叠放图：layers[0] 为最上层（优先级最高）
   | { type: "stack"; point?: string; caption: string; note?: string; layers: { label: string; detail: string }[] }
-  // 整页线框示意：regions 依次对应 页头、结论区、指标卡、正文面板网格、需要你做的事、出处、页脚、显性水印
+  // 整页线框示意：regions 依次对应 页头、结论区、指标卡、正文面板、需要你做的事、出处、页脚、显性水印
   | { type: "wireframe"; point?: string; caption: string; regions: { label: string; detail: string }[] }
   // 图片：src 由 CLI 内联为 data: URI；位图在渲染时写入最低位水印
   | { type: "image"; point?: string; caption: string; src: string; alt?: string }

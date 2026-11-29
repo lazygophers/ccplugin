@@ -3,7 +3,7 @@ import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
 import { BoxText, Code, CodePanes, StackFig, Wireframe, cellMono, circled, fitCols, fitGraph, layout, nodeBox, useWidth } from "@/figures"
 import { Authors, MetaLine, WmImg } from "@/chrome"
-import { measure, sections, SectionGrid, spanCls, type Item } from "@/layout"
+import { END_ID, measure, secId, sections, SectionGrid, type Item } from "@/layout"
 import type { ChartBlock, FlowNode, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
@@ -314,16 +314,16 @@ export function SketchPage({ page }: { page: Page }) {
 
       <SectionGrid className="gap-x-12 gap-y-14">
         {secs.map((s, si) => (
-          <section key={si} className={`flex flex-col gap-5 ${spanCls(s)}`}>
+          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-5">
             {s.title && <h2 className="flex items-center gap-3 font-heading text-3xl"><NumCircle n={s.n} seed={90 + si} color={STRONG[si % 4]} size={48} />{s.title}</h2>}
             {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
           </section>
         ))}
       </SectionGrid>
 
-      {page.conclusion && <RoughBox seed={99} fill={FILLS[0]} rotate={-0.6} round={false} className="mx-auto w-full max-w-[60em] px-8 py-6">
+      {page.conclusion && <div id={END_ID} className="scroll-mt-6"><RoughBox seed={99} fill={FILLS[0]} rotate={-0.6} round={false} className="mx-auto w-full max-w-[60em] px-8 py-6">
         <p className="flex items-start gap-3 text-2xl leading-relaxed"><Icon kind="star" seed={98} className="mt-1 size-8" /><span><span className="font-heading">一句话：</span>{page.conclusion.replace(/^一句话[：:]\s*/, "")}</span></p>
-      </RoughBox>}
+      </RoughBox></div>}
 
       <footer className="flex flex-col gap-1 text-sm opacity-70">
         {page.references.map((r, i) => <p key={i}>[{i + 1}] {r.text} — <span className="font-mono">{r.source}</span></p>)}

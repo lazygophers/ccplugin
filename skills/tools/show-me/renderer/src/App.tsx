@@ -7,7 +7,7 @@ import { Code, CodePanes, DataChart, Flow, Graph, StackFig, Wireframe, cellMono,
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
-import { measure, sections, SectionGrid, spanCls, type Item } from "@/layout"
+import { END_ID, measure, secId, sections, SectionGrid, TocLayout, type Item } from "@/layout"
 import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
@@ -149,16 +149,16 @@ function DevPage({ page }: { page: Page }) {
       </Window>
       <SectionGrid>
         {secs.map((s, si) => (
-          <section key={si} className={`flex flex-col gap-4 ${spanCls(s)}`}>
+          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
             {s.title && <h2 className="mt-4 font-heading text-lg font-bold"><span className="text-primary">## </span>{s.title}</h2>}
             {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-bold text-primary"># {it.b.point}</p>}{block(it)}</div>)}
           </section>
         ))}
       </SectionGrid>
-      {page.conclusion && <>
+      {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
         <h2 className="mt-4 font-heading text-lg font-bold"><span className="text-primary">## </span>结论</h2>
         <p className={measure}>{page.conclusion}</p>
-      </>}
+      </section>}
       <Separator />
       <section className="flex flex-col text-xs text-muted-foreground">
         {page.references.map((r, i) => <p key={i}>[{i + 1}] {r.text} — {r.source}</p>)}
@@ -175,9 +175,11 @@ export default function App({ page: raw }: { page: Page }) {
       <PatternMark page={page} />
       <Watermark page={page} />
       <div data-content className="relative z-10">
-        {STYLE === "paper" && <PaperPage page={page} />}
-        {STYLE === "sketch" && <SketchPage page={page} />}
-        {STYLE === "terminal" && <DevPage page={page} />}
+        <TocLayout page={page}>
+          {STYLE === "paper" && <PaperPage page={page} />}
+          {STYLE === "sketch" && <SketchPage page={page} />}
+          {STYLE === "terminal" && <DevPage page={page} />}
+        </TocLayout>
         <PageFooter page={page} />
       </div>
     </div>

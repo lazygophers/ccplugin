@@ -29,25 +29,26 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
-| `heading` | `text` | `num`、`level`、`wide` | 开一个新面板。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（横跨整行、不带正文）；`wide: true` 强制横跨两列 |
+| `heading` | `text` | `num`、`level`、`wide` | 开一个新面板。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
 | `paragraph` | `text` | | 正文段落，行长约 80 字 |
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
-| `flow` | `caption`、`nodes` | `point` | 纯顺序步骤。`nodes: {id, label, detail}[]`，单行从左到右，一行放不下（缩放后说明字号低于 12px）时自动折成蛇形多排；节点按文字加宽、超宽折行；所在面板自动横跨两列 |
-| `graph` | `caption`、`nodes`、`edges` | `point`、`direction` | 有向图，用于有分叉或合并的结构（git 分叉、调用树、架构依赖）。`nodes: {id, label, detail?}[]`；`edges: {from, to, label?}[]`，`from` / `to` 引用节点 `id`，不得成环；`direction`：`LR`（缺省，左→右）或 `TB`（上→下），`LR` 横排放不下（缩放后说明字号低于 12px）时自动改为 `TB`。自动分层：层号为最长前驱链长度，节点优先沿用前驱所在的行（车道），分叉出的节点另起一行；所在面板自动横跨两列 |
+| `flow` | `caption`、`nodes` | `point` | 纯顺序步骤。`nodes: {id, label, detail}[]`，单行从左到右，一行放不下（缩放后说明字号低于 12px）时自动折成蛇形多排；节点按文字加宽、超宽折行 |
+| `graph` | `caption`、`nodes`、`edges` | `point`、`direction` | 有向图，用于有分叉或合并的结构（git 分叉、调用树、架构依赖）。`nodes: {id, label, detail?}[]`；`edges: {from, to, label?}[]`，`from` / `to` 引用节点 `id`，不得成环；`direction`：`LR`（缺省，左→右）或 `TB`（上→下），`LR` 横排放不下（缩放后说明字号低于 12px）时自动改为 `TB`。自动分层：层号为最长前驱链长度，节点优先沿用前驱所在的行（车道），分叉出的节点另起一行 |
 | `table` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | `columns: string[]`，`rows: string[][]`；`mono` 指定等宽显示的列下标；`note` 为表后解读（≤80 字，写跨行比较得出的结论），三种风格都显示在表后 |
 | `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形，用于配置项 / 术语表；缺省第 0 列等宽 |
 | `chart` | `caption`、`unit`、`series`、`data` | `point`、`note`、`total` | 分组柱状图。`series: {key, label}[]`；`data` 每行 `stage` 为分类名，其余键与 `series[].key` 对应、值为数字；`note` 为数据说明；`total` 给出时科研风附合计公式 T<sub>total</sub> = Σ 最后一个系列 |
 | `code` | `caption`、`lang`、`filename`、`code` | `point` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别 |
-| `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]`；所在面板横跨两列 |
+| `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |
 | `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`，不是 `list` 的 `text`；缺 `detail` 报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你做的事」与时间线（`title` 写日期） |
 | `stack` | `caption`、`layers` | `point`、`note` | 叠放图，`layers[0]` 为最上层（优先级最高），`layers: {label, detail}[]`；`note` 标在箭头旁 |
-| `wireframe` | `caption`、`regions` | `point` | 整页线框 ①–⑧，`regions` 依次对应页头、结论区、指标卡、正文网格、需要你做的事、出处、页脚、水印 |
+| `wireframe` | `caption`、`regions` | `point` | 整页线框 ①–⑧，`regions` 依次对应页头、结论区、指标卡、正文面板、需要你做的事、出处、页脚、水印 |
 | `image` | `caption`、`src` | `point`、`alt` | `src` 为本地文件路径（相对内容 JSON 所在目录；png/jpg/gif/webp/svg）或 `data:` URI，CLI 内联；远程 URL 拒绝 |
 
 ## 布局规则
 
-- 按 `heading` 切面板；窗口 ≥1440px 两列，以下单列。
-- 含 `flow`、`graph`、`codes`、`wireframe` 的面板横跨两列；落单的普通面板也横跨整行。
+- 按 `heading` 切面板，面板单栏纵排，阅读顺序即 `blocks` 顺序。
+- 窗口 ≥1024px：左侧固定目录（每个带标题的 `heading` 一条，有 `conclusion` 时末尾加「结论」），点击跳到对应面板，滚动时高亮当前节；右侧正文。
+- 窗口 <1024px：目录收进正文顶部可展开的「目录」，正文全宽。
 
 ## 示例
 

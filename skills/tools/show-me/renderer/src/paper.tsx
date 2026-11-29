@@ -1,7 +1,7 @@
 import { Code, CodePanes, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { kpis, measure, sections, SectionGrid, spanCls, type Item } from "@/layout"
+import { END_ID, kpis, measure, secId, sections, SectionGrid, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
 
 /* 科研风：海报横幅 + Distill 署名块 → 看板 KPI → Nature 摘要 → Tufte 正文与旁注 → Distill 宽图 → 编号参考文献 */
@@ -253,7 +253,7 @@ export function PaperPage({ page }: { page: Page }) {
 
       <SectionGrid className="gap-x-12 gap-y-10">
         {secs.map((s, si) => (
-          <section key={si} className={`flex flex-col gap-4 ${spanCls(s)}`}>
+          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
             {s.title && (
               <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-bold">
                 <span className="text-primary">{s.n}</span>{s.title}
@@ -261,7 +261,7 @@ export function PaperPage({ page }: { page: Page }) {
             {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
           </section>
         ))}
-        {page.conclusion && <section className="flex flex-col gap-4 min-[1440px]:col-span-2">
+        {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
           <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-bold"><span className="text-primary">{secs.length + 1}</span>结论</h2>
           <p className={`indent-8 ${measure}`}>{page.conclusion}</p>
         </section>}

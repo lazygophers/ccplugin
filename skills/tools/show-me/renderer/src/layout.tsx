@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import type { Block, Kpi, Page } from "@/types"
 import { cn } from "@/lib/utils"
 
@@ -12,37 +13,85 @@ export function numbering(blocks: Block[]) {
 }
 
 export type Item = { b: Block; i: number; n: number }
-export type Section = { title?: string; n: number | string; items: Item[]; wide: boolean; part?: boolean }
-const WIDE = new Set<Block["type"]>(["flow", "graph", "codes", "wireframe"])
+export type Section = { title?: string; n: number | string; items: Item[]; part?: boolean }
 
-// 按 heading 切节；含流程图的节横跨整行（宽图），其余节在宽屏两两并排
+// 按 heading 切节；正文单栏，节按顺序纵向排列
 export function sections(blocks: Block[]): Section[] {
   const nums = numbering(blocks)
   const out: Section[] = []
   blocks.forEach((b, i) => {
-    if (b.type === "heading") out.push({ title: b.text, n: b.num ?? nums[i], items: [], wide: !!b.wide || b.level === 1, part: b.level === 1 })
+    if (b.type === "heading") out.push({ title: b.text, n: b.num ?? nums[i], items: [], part: b.level === 1 })
     else {
-      if (!out.length) out.push({ n: 0, items: [], wide: false })
+      if (!out.length) out.push({ n: 0, items: [] })
       out[out.length - 1].items.push({ b, i, n: nums[i] })
     }
   })
-  for (const s of out) s.wide ||= s.items.some(x => WIDE.has(x.b.type))
-  // 落单的普通节（下一节横跨或已到末尾）也横跨整行，避免两列网格留空洞
-  let run = 0
-  out.forEach((s, i) => {
-    if (!s.wide) { run++; return }
-    if (run % 2) out[i - 1].wide = true
-    run = 0
-  })
-  if (run % 2) out[out.length - 1].wide = true
   return out
 }
 
-// 窗口 ≥1440px 两列，窄于 1440px 单列；只限制面板网格的列数，不限制宽度
+// 正文面板单栏纵排（替代原先 ≥1440px 两列网格，阅读顺序唯一）
 export function SectionGrid({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("grid grid-cols-1 gap-8 min-[1440px]:grid-cols-2", className)}>{children}</div>
+  return <div className={cn("flex flex-col gap-8", className)}>{children}</div>
 }
-export const spanCls = (s: Section) => (s.wide ? "min-[1440px]:col-span-2" : "")
+
+// 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
+export const secId = (si: number) => "sec-" + si
+export const END_ID = "sec-end"
+export type TocEntry = { id: string; label: string }
+export const tocEntries = (page: Page): TocEntry[] => [
+  ...sections(page.blocks).flatMap((s, si) => (s.title ? [{ id: secId(si), label: (s.n ? s.n + "　" : "") + s.title }] : [])),
+  ...(page.conclusion ? [{ id: END_ID, label: "结论" }] : []),
+]
+
+// 当前节：视口上部 30% 内最靠上的节
+function useActive(ids: string[]) {
+  const [active, setActive] = useState(ids[0])
+  useEffect(() => {
+    const io = new IntersectionObserver(es => {
+      const v = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+      if (v) setActive(v.target.id)
+    }, { rootMargin: "0px 0px -70% 0px" })
+    ids.forEach(id => { const el = document.getElementById(id); if (el) io.observe(el) })
+    return () => io.disconnect()
+  }, [ids.join()])
+  return active
+}
+
+function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) {
+  return (
+    <ol className="flex flex-col gap-1">
+      {entries.map(e => (
+        <li key={e.id}>
+          <a href={"#" + e.id} aria-current={e.id === active ? "location" : undefined}
+            className="block rounded-sm border-l-2 border-transparent px-2 py-1 leading-5 opacity-75 hover:opacity-100 aria-[current]:border-primary aria-[current]:font-bold aria-[current]:text-primary aria-[current]:opacity-100">{e.label}</a>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+// 左侧目录 + 正文（参考 GitHub Docs / mdBook）：≥1024px 目录固定在左栏、随滚动高亮当前节；窄屏收进正文顶部可展开的「目录」
+export function TocLayout({ page, children }: { page: Page; children: React.ReactNode }) {
+  const entries = tocEntries(page)
+  const active = useActive(entries.map(e => e.id))
+  return (
+    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <aside className="hidden border-r border-current/15 lg:block">
+        <nav data-toc="side" aria-label="目录" className="sticky top-0 max-h-svh overflow-y-auto px-4 py-8 font-heading text-sm">
+          <p className="mb-3 px-2 text-xs tracking-widest opacity-60">目录</p>
+          <TocList entries={entries} active={active} />
+        </nav>
+      </aside>
+      <div className="min-w-0">
+        <details data-toc="top" className="border-b border-current/15 px-8 py-3 font-heading text-sm lg:hidden">
+          <summary className="cursor-pointer">目录</summary>
+          <nav aria-label="目录" className="pt-2"><TocList entries={entries} /></nav>
+        </details>
+        {children}
+      </div>
+    </div>
+  )
+}
 
 // 正文段落行长约 80 个汉字
 export const measure = "max-w-[80em]"
