@@ -34,5 +34,6 @@ Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
 This repo has a GitHub remote (`lazygophers/ccplugin`). Planning work (specs, tickets, wayfinder maps) is tracked locally in `.scratch/`; GitHub Issues carries external bug reports and feature requests.
 
 - When the user passes a GitHub issue URL or number, read it with `gh issue view <N> --json title,body,comments` (see `.claude/rules/tooling/gh-issue-view-json.md`) and work from it directly.
+- Triage state on GitHub issues is recorded with same-named labels (`gh issue edit <N> --add-label`); see `triage-labels.md`. This runs in parallel with the local `Status:` line convention, not instead of it.
 - Reference the issue in the fix commit message (`(#N)`); close it with a comment naming the commit only after the user confirms.
 - Skills that "publish to the issue tracker" still write to `.scratch/`; do not call `gh issue create` from them.

@@ -100,7 +100,7 @@ Planning issues (specs, tickets) live as markdown files under `.scratch/<feature
 
 ### Triage labels
 
-The five canonical triage roles keep their default names, recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
+五个 triage 角色保持默认名：本地 markdown 票面记 `Status:` 行，GitHub issue（外部 bug 报告 / feature 请求）记同名 label。详见 `docs/agents/triage-labels.md`。
 
 ### Domain docs
 

@@ -12,6 +12,12 @@ Because this repo tracks issues as local markdown (see `issue-tracker.md`), a "l
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
+## GitHub Issues for external reports
+
+Per the CLAUDE.md convention, GitHub Issues (`lazygophers/ccplugin`) carries external bug reports and feature requests. On those issues, the five roles are same-named GitHub labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` — `wontfix` is also one of the repo's existing close reasons as a label). When triaging such an issue, apply the matching label directly: `gh issue edit <N> --add-label <role>`.
+
+## When a skill mentions a role
+
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 Edit the right-hand column to match whatever vocabulary you actually use.
