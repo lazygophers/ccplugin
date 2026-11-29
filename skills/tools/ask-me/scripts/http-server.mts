@@ -25,7 +25,7 @@ import {
   type AskBundle,
 } from './store.mjs';
 import { closeBrowserTab, openInBrowser } from './browser.mjs';
-import { ensureVendor, VENDOR, type VendorName } from './vendor.mjs';
+import { vendorFile, VENDOR, type VendorName } from './vendor.mjs';
 import { triggerWake } from './wake.mjs';
 import { log, logError } from './log.mjs';
 
@@ -51,7 +51,7 @@ function addSecurityHeaders(response: ServerResponse): void {
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' https://cdn.bootcdn.net 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
   );
 }
 
@@ -365,13 +365,15 @@ export async function startHttpServer({
     }
     const vendorMatch = requestUrl.pathname.match(/^\/vendor\/([a-z]+)\.min\.js$/);
     if (request.method === 'GET' && vendorMatch && vendorMatch[1] in VENDOR) {
-      // 只在页面真的用到该组件时才被请求，下载成本不会落到用不上的轮次上。
-      try {
-        sendFile(response, await ensureVendor(vendorMatch[1] as VendorName));
-      } catch (error) {
-        logError(`vendor ${vendorMatch[1]}`, error);
-        sendJson(response, 502, { error: (error as Error).message });
+      // 只在页面真的用到该组件时才读包文件；缺包时回明确错误，不联网下载。
+      const vendorPath = vendorFile(vendorMatch[1] as VendorName);
+      if (!existsSync(vendorPath)) {
+        const message = `依赖未安装：${vendorMatch[1]}。在 skill 目录运行 npm install 后刷新页面`;
+        logError(`vendor ${vendorMatch[1]}`, new Error(message));
+        sendJson(response, 502, { error: message });
+        return;
       }
+      sendFile(response, vendorPath);
       return;
     }
 

@@ -1,5 +1,5 @@
 // http-server module 的测试：路由（静态/vendor/local/api）、代码版本换进程、
-// 提交后的生命周期。vendor 的缓存命中与读失败也经 /vendor 路由覆盖。
+// 提交后的生命周期。vendor 的包文件读取、缺包降级与读失败也经 /vendor 路由覆盖。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -188,47 +188,53 @@ export async function test() {
       assert.ok(index.headers.get('content-security-policy'), '表单页自己的响应仍要带 CSP');
     }
 
-    // 渲染组件命中缓存时必须直接回文件，绝不联网：这是离线可用的前提。
-    const vendorDir = path.join(temporaryRoot, 'vendor');
-    await fs.mkdir(vendorDir, { recursive: true });
-    const cachedVendors = {
-      mermaid: 'mermaid-11.16.1.min.js',
-      marked: 'marked-15.0.7.min.js',
-      purify: 'purify-3.2.4.min.js',
-      highlight: 'highlight-11.11.1.min.js',
+    // 渲染组件从安装的包文件直接回内容，绝不联网：这是离线可用的前提。
+    // 测试用夹具目录替代真实 node_modules，断言返回的 JS 来自该目录下的映射路径。
+    const vendorDir = path.join(temporaryRoot, 'node_modules');
+    const vendorFiles: Record<string, string> = {
+      mermaid: 'mermaid/dist/mermaid.min.js',
+      marked: 'marked/marked.min.js',
+      purify: 'dompurify/dist/purify.min.js',
+      highlight: '@highlightjs/cdn-assets/highlight.min.js',
     };
-    for (const [name, file] of Object.entries(cachedVendors)) {
-      await fs.writeFile(path.join(vendorDir, file), `globalThis.${name} = "cached";`);
+    for (const [name, file] of Object.entries(vendorFiles)) {
+      await fs.mkdir(path.dirname(path.join(vendorDir, file)), { recursive: true });
+      await fs.writeFile(path.join(vendorDir, file), `globalThis.${name} = "from-package";`);
     }
-    process.env.ASK_ME_VENDOR_DIR = vendorDir;
-    for (const name of Object.keys(cachedVendors)) {
+    process.env.ASK_ME_VENDOR_LIB_DIR = vendorDir;
+    for (const name of Object.keys(vendorFiles)) {
       const vendorResponse = await fetch(`${base}/vendor/${name}.min.js`);
-      assert.equal(vendorResponse.status, 200, `${name} 应命中缓存`);
+      assert.equal(vendorResponse.status, 200, `${name} 应从包目录读到文件`);
       assert.equal(vendorResponse.headers.get('content-type'), 'text/javascript; charset=utf-8');
-      assert.equal(await vendorResponse.text(), `globalThis.${name} = "cached";`);
+      assert.equal(await vendorResponse.text(), `globalThis.${name} = "from-package";`);
     }
     // 未登记的组件名不得变成任意文件读取。
     assert.equal((await fetch(`${base}/vendor/unknown.min.js`)).status, 404);
 
-    // 缓存文件读不出来（权限不对、被别的东西占了名字）时，服务必须回一个错误状态码
-    // 并继续跑。读文件的错误是异步从流里冒出来的，漏挂监听会让整个进程连同全部活跃
-    // 会话一起退出——页面那边看到的是所有请求突然全部连不上，不只是这一个组件挂了。
-    const brokenVendorDir = path.join(temporaryRoot, 'vendor-broken');
-    await fs.mkdir(path.join(brokenVendorDir, cachedVendors.mermaid), { recursive: true });
-    process.env.ASK_ME_VENDOR_DIR = brokenVendorDir;
-    // 读到一半才失败时头已经发出去了，只能断开连接，所以这里既可能拿到错误状态码，
-    // 也可能是 fetch 直接抛错——两种都算「这一个请求没成」，不影响下面的判据。
+    // 缺包（node_modules 没装）时回 502 和可读错误，服务不能崩。
+    process.env.ASK_ME_VENDOR_LIB_DIR = path.join(temporaryRoot, 'node_modules-empty');
+    const missingVendor = await fetch(`${base}/vendor/mermaid.min.js`);
+    assert.equal(missingVendor.status, 502, '缺包时给明确错误');
+    assert.match(((await missingVendor.json()) as { error: string }).error, /npm install/);
+    // 服务还活着：同一个端口上别的请求照常。
+    assert.equal((await fetch(`${base}/health`)).ok, true, '缺包不该拖垮整个服务');
+    process.env.ASK_ME_VENDOR_LIB_DIR = vendorDir;
+    assert.equal((await fetch(`${base}/vendor/marked.min.js`)).status, 200, '缺包之后包目录恢复照常返回');
+
+    // 包文件读不出来（权限不对、被目录占了名字）时，读文件的错误是异步从流里冒
+    // 出来的，漏挂监听会让整个进程退出——这里断言该请求没成、服务还在。
+    const broken = path.join(vendorDir, vendorFiles.purify);
+    await fs.rm(broken);
+    await fs.mkdir(broken, { recursive: true });
     let brokenVendorOk = false;
     try {
-      brokenVendorOk = (await fetch(`${base}/vendor/mermaid.min.js`)).ok;
+      brokenVendorOk = (await fetch(`${base}/vendor/purify.min.js`)).ok;
     } catch {
       brokenVendorOk = false;
     }
     assert.equal(brokenVendorOk, false, '读不出来的组件文件不该当成功返回');
-    process.env.ASK_ME_VENDOR_DIR = vendorDir;
-    // 服务还活着：同一个端口上别的请求照常。
-    assert.equal((await fetch(`${base}/vendor/marked.min.js`)).status, 200, '一个组件读失败不该拖垮整个服务');
-    delete process.env.ASK_ME_VENDOR_DIR;
+    assert.equal((await fetch(`${base}/health`)).ok, true, '一个组件读失败不该拖垮整个服务');
+    delete process.env.ASK_ME_VENDOR_LIB_DIR;
 
     const bundleResponse = await fetch(`${base}/api/asks/${first.askId}`, { headers });
     assert.equal(bundleResponse.status, 200);
