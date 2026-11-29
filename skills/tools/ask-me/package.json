@@ -13,9 +13,9 @@
   },
   "dependencies": {
     "@highlightjs/cdn-assets": "11.11.1",
-    "dompurify": "3.2.4",
+    "dompurify": "3.4.17",
     "marked": "15.0.7",
-    "mermaid": "11.16.1"
+    "mermaid": "12.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",
