@@ -113,3 +113,4 @@ skills/tools/ask-me/assets/app/*.js
 skills/tools/ask-me/assets/app/chunks/
 skills/tools/show-me/scripts/**/*.mjs
 skills/tools/show-me/renderer/scripts/*.mjs
+skills/tools/show-me/assets/renderer-*.html
