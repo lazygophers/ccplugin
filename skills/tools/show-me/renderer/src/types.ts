@@ -41,7 +41,7 @@ export type Page = {
   title: string; subtitle: string
   meta: {
     author: string; date: string
-    byline?: { name: string; url?: string }[] | { name: string; url?: string }   // 署名（可多位作者），缺省 lazygophers/ccplugin
+    byline?: { name: string; url?: string }[] | { name: string; url?: string }   // 配置作者（可多位）；内容写了 meta.author 时 CLI 不写，页头作者显示 meta.author 文字
     logo?: string                            // 已内联的 data: URI
     generated?: string; version?: number; kind?: string; status?: string
   }

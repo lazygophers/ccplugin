@@ -1,5 +1,5 @@
 import { Code, CodePanes, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
-import { MetaLine, WmImg } from "@/chrome"
+import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { kpis, measure, sections, SectionGrid, spanCls, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
@@ -77,7 +77,6 @@ export function PaperPage({ page }: { page: Page }) {
   const secs = sections(page.blocks)
   const ks = kpis(page)
   let mark = 0
-  const cite = `${page.meta.author}. ${page.title}：${page.subtitle}. ${page.meta.date}.`
 
   const block = ({ b, n }: Item) => {
     switch (b.type) {
@@ -223,12 +222,10 @@ export function PaperPage({ page }: { page: Page }) {
           <p className="text-xl italic text-muted-foreground">{page.subtitle}</p>
           <MetaLine page={page} className="text-sm text-muted-foreground" />
         </div>
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-3 border-t border-foreground/20 py-4 text-sm md:grid-cols-4">
-          <div><dt className="text-xs tracking-widest text-muted-foreground">作者</dt><dd>{page.meta.author}</dd></div>
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-3 border-t border-foreground/20 py-4 text-sm md:grid-cols-3">
+          <div><dt className="text-xs tracking-widest text-muted-foreground">作者</dt><dd><Authors page={page} /></dd></div>
           <div><dt className="text-xs tracking-widest text-muted-foreground">发布日期</dt><dd>{page.meta.date}</dd></div>
-          <div><dt className="text-xs tracking-widest text-muted-foreground">章节</dt><dd>{secs.filter(s => s.title && !s.part).length + (page.conclusion ? 1 : 0)} 节 · 参考文献 {page.references.length} 条</dd></div>
-          <div><dt className="text-xs tracking-widest text-muted-foreground">引用</dt><dd className="leading-5">{cite}</dd></div>
-        </dl>
+          <div><dt className="text-xs tracking-widest text-muted-foreground">章节</dt><dd>{secs.filter(s => s.title && !s.part).length + (page.conclusion ? 1 : 0)} 节 · 参考文献 {page.references.length} 条</dd></div>        </dl>
       </header>
 
       {/* 看板指标卡 */}
@@ -269,7 +266,7 @@ export function PaperPage({ page }: { page: Page }) {
         </section>}
       </SectionGrid>
 
-      <footer className="grid grid-cols-1 gap-8 border-t-2 border-foreground pt-4 text-sm leading-6 md:grid-cols-[minmax(0,1fr)_28em]">
+      <footer className="border-t-2 border-foreground pt-4 text-sm leading-6">
         <section className="flex flex-col gap-1">
           <h2 className="font-heading text-base font-bold">参考文献</h2>
           <ol className="flex flex-col gap-1">
@@ -277,12 +274,7 @@ export function PaperPage({ page }: { page: Page }) {
               <li key={i} className="grid grid-cols-[2em_1fr]"><span>{i + 1}.</span><span>{r.text}. <span className="font-mono text-xs text-muted-foreground">{r.source}</span></span></li>
             ))}
           </ol>
-        </section>
-        <section className="flex flex-col gap-1">
-          <h2 className="font-heading text-base font-bold">引用本文</h2>
-          <p className="text-muted-foreground">{cite}</p>
-        </section>
-      </footer>
+        </section>      </footer>
     </article>
   )
 }

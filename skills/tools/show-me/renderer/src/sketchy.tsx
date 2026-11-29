@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
 import { BoxText, Code, CodePanes, StackFig, Wireframe, cellMono, circled, fitCols, fitGraph, layout, nodeBox, useWidth } from "@/figures"
-import { MetaLine, WmImg } from "@/chrome"
+import { Authors, MetaLine, WmImg } from "@/chrome"
 import { measure, sections, SectionGrid, spanCls, type Item } from "@/layout"
 import type { ChartBlock, FlowNode, GraphBlock, Page } from "@/types"
 
@@ -292,7 +292,7 @@ export function SketchPage({ page }: { page: Page }) {
           <h1 className="font-heading text-5xl leading-tight min-[1440px]:text-6xl"><Mark>{page.title}</Mark></h1>
           <p className="text-2xl opacity-80">{page.subtitle}</p>
           <p className={`${measure} text-lg leading-8`}>{page.summary.text}</p>
-          <p className="text-sm opacity-60">{page.meta.author} · {page.meta.date}</p>
+          <p className="text-sm opacity-60"><Authors page={page} /> · {page.meta.date}</p>
           <MetaLine page={page} className="text-sm opacity-70" />
         </div>
         <div className="flex flex-col gap-5">

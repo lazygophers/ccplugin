@@ -136,7 +136,7 @@ function DevPage({ page }: { page: Page }) {
         <p className="text-muted-foreground">~/docs/{page.topic ?? "show-me"} <span className="text-primary">v{page.meta.version ?? 1}</span> $ cat {page.topic ?? "index"}.md</p>
         <h1 className="font-heading text-2xl font-bold"><span className="text-primary"># </span>{page.title}</h1>
         <p className="text-muted-foreground">{page.subtitle} · {page.meta.date}</p>
-        <MetaLine page={page} className="text-xs text-muted-foreground" />
+        <MetaLine page={page} author className="text-xs text-muted-foreground" />
       </header>
       <Window title="TL;DR" badge="summary">
         <div className="flex flex-col gap-2 p-4">

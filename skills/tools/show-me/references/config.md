@@ -30,9 +30,9 @@
 | `byType` | 对象：产物类型 → 风格 | `{}` | 按 `type` 指定风格，键限 `research plan compare review explain report spec` |
 | `outDir` | 路径模板 | `.scratch/{topic}/reports` | 输出目录，相对项目根；`{topic}` 替换为内容 `topic` |
 | `open` | boolean | `true` | 生成后用 `open`（macOS）/ `xdg-open` 打开；`--no-open` 优先 |
-| `author` | 对象 `{name, url}` 或非空数组 `[{name, url?}]` | 单个对象（见下两行） | 署名。数组写多位作者：页脚、页头逐个显示，有 `url` 的带链接，作者间用「、」分隔；数组里每位必填 `name`、`url` 可省 |
-| `author.name` | string | `lazygophers/ccplugin` | 对象写法的署名文字；多位作者时署名文字为全部 `name` 用「、」连接，也是水印载荷的 `author` |
-| `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md` | 对象写法的署名链接 |
+| `author` | 对象 `{name, url}` 或非空数组 `[{name, url?}]` | 单个对象（见下两行） | 作者。作者名全页只出现一次，在页头作者处（paper：页头「作者」栏；sketch：标题区「作者 · 日期」；terminal：页头元信息行）；有 `url` 的带链接，多位作者用「、」分隔；数组里每位必填 `name`、`url` 可省。内容 JSON 写了 `meta.author` 时页头作者显示其文字、不带链接 |
+| `author.name` | string | `lazygophers/ccplugin` | 对象写法的作者名；多位作者时全部 `name` 用「、」连接，作为显性水印 `{author}` 与隐水印载荷的 `author` |
+| `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md` | 对象写法的作者链接（挂在页头作者名上） |
 | `logo` | 文件路径或 `null` | `null` | 页头 logo，`.png` / `.svg`，渲染时内联为 data URI。项目级相对项目根解析，系统级相对系统级配置目录解析 |
 | `watermark.visible.enabled` | boolean | `true` | 显性水印开关 |
 | `watermark.visible.text` | 模板字符串 | `{author} · {date}` | 显性水印文字，`{author}` = 全部作者 `name` 用「、」连接，`{date}` = 生成日期 |
@@ -98,7 +98,7 @@ $ show-me config unset byType.explain --project
 { "byType": { "explain": "sketch" }, "watermark": { "visible": { "text": "内部资料 · {date}" } } }
 ```
 
-合并结果：`style=paper`；`explain` 类用 `sketch`；署名「落心」链到个人主页；显性水印「内部资料 · 2026-11-28」。用 `show-me config show` 查看合并结果与每个键的来源：
+合并结果：`style=paper`；`explain` 类用 `sketch`；页头作者「落心」链到个人主页；显性水印「内部资料 · 2026-11-28」。用 `show-me config show` 查看合并结果与每个键的来源：
 
 ```json
 { "sources": { "style": "system", "byType.explain": "project", "author.name": "system", "watermark.visible.text": "project", "open": "default" } }
@@ -110,4 +110,4 @@ $ show-me config unset byType.explain --project
 { "author": [{ "name": "张三", "url": "https://github.com/<user>" }, { "name": "李四" }] }
 ```
 
-页脚与页头署名「张三、李四」（张三带链接），显性水印 `{author}` 为「张三、李四」，隐水印载荷 `author` 为字符串 `"张三、李四"`。
+页头作者处显示「张三、李四」（张三带链接，全页只此一处），显性水印 `{author}` 为「张三、李四」，隐水印载荷 `author` 为字符串 `"张三、李四"`。

@@ -6,7 +6,7 @@
 
 | 块 | 用途 | 必填字段 |
 |---|---|---|
-| 页头 | 标题与元信息（署名、生成时间、版本、类型、状态、上一版链接） | `title`（可选 `subtitle`、`meta`，配置 `logo` / `author`） |
+| 页头 | 标题与元信息（作者、生成时间、版本、类型、状态、上一版链接）；作者名全页只出现一次，在页头作者处（paper：页头「作者」栏；sketch：标题区「作者 · 日期」；terminal：页头元信息行） | `title`（可选 `subtitle`、`meta`，配置 `logo` / `author`） |
 | 结论区 | 一句话结论 + 至多 3 条要点 | `summary.point`、`summary.text`、`summary.points` |
 | 指标卡 | 2–4 个关键数字 | `kpis[]`：`label`、`value`、`note` |
 | 正文面板 | 每个面板回答一个子问题 | `heading`：`text` |
@@ -28,7 +28,7 @@
 | 与上一版的变更 | 版本差异（v≥2 显示） | `changes` |
 | 结论 | 文末一句话 | `conclusion` |
 | 出处 | 编号参考 | `references`：`text`、`source` |
-| 页脚 | 左：show-me v<版本> · github.com/lazygophers/ccplugin（锁定）；中：文档 v<N> · 生成时间；右：署名链接（多位作者逐个显示，用「、」分隔） | CLI 填写 |
+| 页脚 | 左：show-me v<版本> · github.com/lazygophers/ccplugin（锁定）；右：文档 v<N> · 生成时间；不含作者名 | CLI 填写 |
 | 显性水印 | 版权标识 | 配置 `watermark.visible` |
 
 其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading`（`level: 1` 分部标题）+ 任意块；风险与限制用 `list`。
