@@ -23,6 +23,8 @@ export type DiffBlock = {
   type: "diff"; point?: string; caption: string; note?: string
   patch?: string; before?: string; after?: string; view?: "unified" | "split"
 }
+// mermaid 块：code 为 mermaid 图源（flowchart / sequenceDiagram…），页面打开时由 window.mermaid 渲染
+export type MermaidBlock = { type: "mermaid"; point?: string; caption: string; note?: string; code: string }
 // 表格与键值配置表同形；kv 默认第 0 列等宽显示，mono 指定等宽列
 // note：表后解读（读者该从表里看出什么），与 chart.note 同名同义
 export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[] }
@@ -37,6 +39,7 @@ export type Block =
   | TableBlock
   | ChartBlock
   | DiffBlock
+  | MermaidBlock
   | { type: "code"; point?: string; caption: string; lang: string; filename: string; code: string }
   // 多栏并排代码块
   | { type: "codes"; point?: string; caption: string; panes: CodePane[] }

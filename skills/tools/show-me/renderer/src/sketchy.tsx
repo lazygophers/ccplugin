@@ -3,6 +3,7 @@ import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
 import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circled, fitCols, fitGraph, layout, nodeBox, useWidth } from "@/figures"
 import { EChartsView } from "@/echarts"
+import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { END_ID, Fold, measure, secId, sections, SectionGrid, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, FlowNode, GraphBlock, Page } from "@/types"
@@ -281,6 +282,16 @@ export function SketchPage({ page }: { page: Page }) {
             <DiffView block={b} />
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">清单 {n} · {b.caption}</figcaption>
+          {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
+        </figure>)
+      case "mermaid": return (
+        <figure className="flex flex-col gap-4">
+          <Point text={b.point} i={i} />
+          <RoughBox seed={i + 5} className="overflow-hidden p-2">
+            <p className="px-3 pt-1 font-heading text-base opacity-70">mermaid</p>
+            <MermaidView block={b} />
+          </RoughBox>
+          <figcaption className="text-center text-base opacity-70">图 {n} · {b.caption}</figcaption>
           {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
         </figure>)
       case "steps": return (

@@ -1,5 +1,6 @@
 import { Code, CodePanes, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
+import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, type Item } from "@/layout"
@@ -212,6 +213,16 @@ export function PaperPage({ page }: { page: Page }) {
             <figure className="flex flex-col gap-2">
               <Caption label={`清单 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
               <div className="border-y border-foreground/30"><DiffView block={b} /></div>
+              {b.note && <p className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
+            </figure>} />)
+      }
+      case "mermaid": {
+        const m = ++mark
+        return (
+          <Row mark={b.point ? m : undefined} note={b.point} main={
+            <figure className="flex flex-col gap-2">
+              <Caption label={`图 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
+              <div className="border-y border-foreground/20 py-4"><MermaidView block={b} /></div>
               {b.note && <p className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
             </figure>} />)
       }

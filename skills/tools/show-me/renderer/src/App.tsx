@@ -5,6 +5,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Code, CodePanes, DataChart, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
+import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
@@ -132,6 +133,11 @@ function DevPage({ page }: { page: Page }) {
       case "diff": return (
         <Window title={`fig.${n} — ${b.caption}`} badge={b.view === "split" ? "diff split" : "diff"}>
           <DiffView block={b} />
+          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// {b.note}</p>}
+        </Window>)
+      case "mermaid": return (
+        <Window title={`fig.${n} — ${b.caption}`} badge="mermaid">
+          <div className="px-4 py-3"><MermaidView block={b} /></div>
           {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// {b.note}</p>}
         </Window>)
       case "steps": return (

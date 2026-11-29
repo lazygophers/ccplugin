@@ -16,7 +16,7 @@ npx skills add lazygophers/ccplugin --skill show-me -g
 
 ### 图表依赖（按需内联，不进 git）
 
-`chart` 块 `kind` 缺省 / `bar` 由模板自绘、零依赖；其余 kind 走 ECharts（SVG 渲染，sketch 风另用 svg2roughjs 转手绘）。第三方库不打进模板也不进 git，render 时按需从 `renderer/node_modules/` 读并内联为 `<script>`；未安装时相关块自动降级为数据表、页面照常生成（stderr 一行提示）。安装一次即可：
+`chart` 块 `kind` 缺省 / `bar` 由模板自绘、零依赖；其余 kind 走 ECharts（SVG 渲染，sketch 风另用 svg2roughjs 转手绘）；`mermaid` 块走官方 mermaid 全量包（页面打开时渲染，sketch 风手绘）。第三方库不打进模板也不进 git，render 时按需从 `renderer/node_modules/` 读并内联为 `<script>`；未安装时相关块自动降级为数据表 / 图源、页面照常生成（stderr 一行提示）。安装一次即可：
 
 ```bash
 yarn --cwd <skill目录>/renderer install
