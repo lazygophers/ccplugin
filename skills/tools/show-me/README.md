@@ -42,7 +42,7 @@ node scripts/show-me.mjs render .scratch/<topic>/content.json
 | 项目级 | `<项目根>/.claude/.show-me/config.json` |
 | 系统级 | `~/.claude/.show-me/config.json`（环境变量 `SHOW_ME_HOME` 可覆盖目录） |
 
-项目级优先于系统级，两份都可不存在。`theme` 定页面明暗：`dark`（默认）/ `light` / `auto`（跟随读者系统设置），生成时定死、页面不放切换按钮，例如 `show-me config set theme light`。`author` 可写单个对象或数组（多位作者，如 `[{"name":"张三","url":"https://…"},{"name":"李四"}]`），作者名只在页头作者处出现一次（各自带 `url` 链接、用「、」分隔），显性水印默认关闭（`show-me config set watermark.visible.enabled true` 开启，开启后 `{author}` 同样用「、」连接），隐水印默认开启。默认配置模板见 [assets/config.template.json](assets/config.template.json)，配置项、合并与校验规则见 [references/config.md](references/config.md)。
+项目级优先于系统级，两份都可不存在。`theme` 定页面明暗：`dark`（默认）/ `light` / `auto`（跟随读者系统设置），生成时定死、页面不放切换按钮，例如 `show-me config set theme light`。`author` 是作者数组（也接受旧的单个对象），如 `[{"name":"张三","url":"https://github.com/…"},{"name":"李四","avatar":"wechat"}]`，作者名只在页头作者处出现一次（各自带 `url` 链接、用「、」分隔）；每位可写 `avatar` 头像（内置名如 `github` `gitlab` `qq` `wechat` `飞书` `tg`、http(s) 图片 URL、内联 `<svg>` 或文件路径），省略时按 `url` 域名自动配内置图标，图标下载缓存到系统临时目录 `show-me/icon/` 并内联进页面，生成的 HTML 仍是离线单文件，下载失败只警告、该作者不显示头像；显性水印默认关闭（`show-me config set watermark.visible.enabled true` 开启，开启后 `{author}` 同样用「、」连接），隐水印默认开启。默认配置模板见 [assets/config.template.json](assets/config.template.json)，配置项、合并与校验规则见 [references/config.md](references/config.md)。
 
 ## 命令
 
@@ -51,7 +51,7 @@ node scripts/show-me.mjs render .scratch/<topic>/content.json
 | `render <content.json> [--out <file>] [--no-open] [--style paper\|sketch\|terminal]` | 渲染页面 |
 | `decode <file \| ->` | 从 HTML、粘贴文本（`-` 读 stdin）或 PNG 读出隐水印载荷 |
 | `config [show]` | 打印合并后的配置与每个键的来源 |
-| `config get <key>` | 读取单个键（点路径，如 `author.url`） |
+| `config get <key>` | 读取单个键（点路径，如 `watermark.visible.text`） |
 | `config set <key> <value> [--project]` | 写入系统级（默认）或项目级配置 |
 | `config unset <key> [--project]` | 删除该层的该键 |
 

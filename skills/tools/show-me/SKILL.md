@@ -72,7 +72,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 | `render <content.json> [--out <file>] [--no-open] [--style paper\|sketch\|terminal]` | 渲染；`--out` 指定输出文件（版本号按该目录计算），`--no-open` 不打开浏览器 |
 | `decode <file \| ->` | 从 HTML、粘贴文本（`-` 读 stdin）或 PNG 读出隐水印载荷 |
 | `config [show]` | 打印合并后的配置、每个键的来源（default / system / project）与两份配置文件路径、是否存在 |
-| `config get <key>` | 读取单个键（点路径，如 `author.url`），输出值与来源 |
+| `config get <key>` | 读取单个键（点路径，如 `watermark.visible.text`），输出值与来源 |
 | `config set <key> <value> [--project]` | 写入系统级（默认）或项目级配置；值按键类型解析，校验不通过不写 |
 | `config unset <key> [--project]` | 删除该层的该键，空对象一并清理 |
 

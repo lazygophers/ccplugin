@@ -10,10 +10,11 @@ const SKILL = { name: "show-me", repo: "github.com/lazygophers/ccplugin", url: "
 const link = "underline decoration-current/40 underline-offset-2 hover:decoration-current"
 
 // 作者名全页只出现在页头作者处：配置作者逐个显示，有 url 的带链接，作者间用「、」；内容写了 meta.author 时显示其文字、不带链接
+// 头像（CLI 已内联成 data: URI）约 20px 圆形放在名字左侧；白底衬托，深色单色图标在暗色主题下也看得清
 export function Authors({ page }: { page: Page }) {
   const by = [page.meta.byline ?? []].flat()
   if (!by.length) return page.meta.author
-  return by.map((b, i) => <Fragment key={i}>{i > 0 && "、"}{b.url ? <a href={b.url} className={link}>{b.name}</a> : <span>{b.name}</span>}</Fragment>)
+  return by.map((b, i) => <Fragment key={i}>{i > 0 && "、"}{b.avatar && <img src={b.avatar} alt="" data-avatar className="mr-1 inline-block size-5 rounded-full bg-white object-contain p-px align-[-0.3em] ring-1 ring-current/20" />}{b.url ? <a href={b.url} className={link}>{b.name}</a> : <span>{b.name}</span>}</Fragment>)
 }
 
 // author：只有 terminal 风格把作者放在元信息行，paper / sketch 各有自己的作者位
