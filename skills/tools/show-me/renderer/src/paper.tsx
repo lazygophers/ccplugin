@@ -1,4 +1,5 @@
 import { Code, CodePanes, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
+import { EChartsView } from "@/echarts"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, type Item } from "@/layout"
@@ -163,6 +164,13 @@ export function PaperPage({ page }: { page: Page }) {
       }
       case "chart": {
         const m = ++mark
+        // kind 缺省 / bar 走 Tufte 自绘区间图；其余 kind 走 ECharts（未装库时组件内降级数据表）
+        if (b.kind != null && b.kind !== "bar") return (
+          <Row mark={b.point ? m : undefined} note={b.point} main={
+            <figure className="flex flex-col gap-2">
+              <div className="border-y border-foreground/20 py-4"><EChartsView block={b} /></div>
+              <Caption label={`图 ${n}`} title={b.caption} mark={b.point ? m : undefined}><span className="text-muted-foreground">{b.note}</span></Caption>
+            </figure>} />)
         const last = b.series[b.series.length - 1]
         const vals = b.data.map(d => Number(d[last.key]))
         return (

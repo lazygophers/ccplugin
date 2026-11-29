@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
 import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circled, fitCols, fitGraph, layout, nodeBox, useWidth } from "@/figures"
+import { EChartsView } from "@/echarts"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { END_ID, Fold, measure, secId, sections, SectionGrid, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, FlowNode, GraphBlock, Page } from "@/types"
@@ -250,7 +251,10 @@ export function SketchPage({ page }: { page: Page }) {
       case "chart": return (
         <figure className="flex flex-col items-center gap-4">
           <div className="self-start"><Point text={b.point} i={i} /></div>
-          <XkcdBars block={b} />
+          {/* kind 缺省 / bar 用 xkcd 自绘柱状图；其余 kind 走 ECharts（sketch 下组件内用 svg2roughjs 转手绘，未装库时降级数据表） */}
+          {b.kind != null && b.kind !== "bar"
+            ? <div className="w-full"><EChartsView block={b} /></div>
+            : <XkcdBars block={b} />}
           <figcaption className="text-center text-base opacity-70">图 {n} · {b.caption}</figcaption>
           {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
         </figure>)

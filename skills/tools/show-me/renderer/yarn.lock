@@ -1512,6 +1512,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"echarts@npm:6.1.0":
+  version: 6.1.0
+  resolution: "echarts@npm:6.1.0"
+  dependencies:
+    tslib: "npm:2.3.0"
+    zrender: "npm:6.1.0"
+  checksum: 10c0/a0911a9d75969ff946d0bce998e95e1924cdec7f5ca6be13ded376e2a47067c70b264ee8d04ba84345aa7895363e202f54c87d2bae114859bd154d565babc09c
+  languageName: node
+  linkType: hard
+
 "electron-to-chromium@npm:^1.5.486":
   version: 1.5.495
   resolution: "electron-to-chromium@npm:1.5.495"
@@ -2751,7 +2761,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"roughjs@npm:4.6.6":
+"roughjs@npm:4.6.6, roughjs@npm:^4.6.6":
   version: 4.6.6
   resolution: "roughjs@npm:4.6.6"
   dependencies:
@@ -2875,12 +2885,14 @@ __metadata:
     class-variance-authority: "npm:^0.7.1"
     cn: "npm:^0.5.2"
     diff: "npm:9.0.0"
+    echarts: "npm:6.1.0"
     highlight.js: "npm:^11.12.0"
     lucide-react: "npm:^1.81.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     roughjs: "npm:4.6.6"
     shadcn: "npm:^4.23.1"
+    svg2roughjs: "npm:3.2.3"
     tailwindcss: "npm:^4.3.5"
     tw-animate-css: "npm:^1.4.0"
     typescript: "npm:^7.0.2"
@@ -3009,6 +3021,24 @@ __metadata:
   languageName: node
   linkType: hard
 
+"svg-pathdata@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "svg-pathdata@npm:8.0.0"
+  checksum: 10c0/f8224a9ef3e0b8742165cb2cdc124e1014281dd3f0716c75a0db031e78df91a15b48a13071f65a8a5f7937df0e5fc138df04fc776e23efeffbbcec62ba67412d
+  languageName: node
+  linkType: hard
+
+"svg2roughjs@npm:3.2.3":
+  version: 3.2.3
+  resolution: "svg2roughjs@npm:3.2.3"
+  dependencies:
+    roughjs: "npm:^4.6.6"
+    svg-pathdata: "npm:^8.0.0"
+    tinycolor2: "npm:^1.6.0"
+  checksum: 10c0/ae7dfb9f1b0c720d307fecc334dd12495920bcc7ce9e72bd466765aebe8b0639fdb22944b92ce6cc45bf9692a8ee658745e2c714e110740a1c0b5116ad11f018
+  languageName: node
+  linkType: hard
+
 "systeminformation@npm:^5.22.11":
   version: 5.33.26
   resolution: "systeminformation@npm:5.33.26"
@@ -3053,6 +3083,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tinycolor2@npm:^1.6.0":
+  version: 1.6.0
+  resolution: "tinycolor2@npm:1.6.0"
+  checksum: 10c0/9aa79a36ba2c2a87cb221453465cabacd04b9e35f9694373e846fdc78b1c768110f81e581ea41440106c0f24d9a023891d0887e8075885e790ac40eb0e74a5c1
+  languageName: node
+  linkType: hard
+
 "tinyglobby@npm:^0.2.12, tinyglobby@npm:^0.2.14, tinyglobby@npm:^0.2.17":
   version: 0.2.17
   resolution: "tinyglobby@npm:0.2.17"
@@ -3090,6 +3127,13 @@ __metadata:
     minimist: "npm:^1.2.6"
     strip-bom: "npm:^3.0.0"
   checksum: 10c0/09a5877402d082bb1134930c10249edeebc0211f36150c35e1c542e5b91f1047b1ccf7da1e59babca1ef1f014c525510f4f870de7c9bda470c73bb4e2721b3ea
+  languageName: node
+  linkType: hard
+
+"tslib@npm:2.3.0":
+  version: 2.3.0
+  resolution: "tslib@npm:2.3.0"
+  checksum: 10c0/a845aed84e7e7dbb4c774582da60d7030ea39d67307250442d35c4c5dd77e4b44007098c37dd079e100029c76055f2a362734b8442ba828f8cc934f15ed9be61
   languageName: node
   linkType: hard
 
@@ -3480,5 +3524,14 @@ __metadata:
   version: 4.6.7
   resolution: "zod@npm:4.6.7"
   checksum: 10c0/4ce2eb14034317b7254e347ca37b5ad591cf8333147030cf05b9b5d31692d45073f7f2747aa50cf8c6b29012194d2b22978cecc89969cf34a0d18e89d0ee7d7b
+  languageName: node
+  linkType: hard
+
+"zrender@npm:6.1.0":
+  version: 6.1.0
+  resolution: "zrender@npm:6.1.0"
+  dependencies:
+    tslib: "npm:2.3.0"
+  checksum: 10c0/bfdb5e2ccd70893a9e2c7f33959749a6a1abc8912c2b1af301a05593d677a2f6f6087cdc4f0bf73883b99eea2f2d11d1922c71c3bf0bd4e9e5b362fd32129bce
   languageName: node
   linkType: hard

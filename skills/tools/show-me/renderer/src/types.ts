@@ -9,10 +9,14 @@ export type GraphBlock = {
   edges: { from: string; to: string; label?: string }[]
 }
 // data 每行：stage 为分类名，其余键与 series[].key 对应；total 给出时科研风附合计公式 T_total = Σ
+// kind 缺省 / bar 走模板内自绘柱状图；其余 kind 走 ECharts（运行时 window.echarts，未装时降级数据表）
+// kind 为 sankey / graph 时数据在 nodes + links，不进 series / data
 export type ChartBlock = {
-  type: "chart"; point?: string; caption: string; unit: string; note?: string; total?: string
+  type: "chart"; point?: string; caption: string; unit: string; note?: string; total?: string; kind?: string
   series: { key: string; label: string }[]
   data: Record<string, string | number>[]
+  nodes?: { name: string }[]
+  links?: { source: string; target: string; value?: number }[]
 }
 // diff 块：patch 为 unified diff 文本（如 git diff 输出），或 before + after 两段文本现算差异；两者只给其一
 export type DiffBlock = {

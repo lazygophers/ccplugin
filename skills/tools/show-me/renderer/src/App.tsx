@@ -4,6 +4,7 @@ import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Code, CodePanes, DataChart, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
+import { EChartsView } from "@/echarts"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
@@ -33,19 +34,28 @@ function DataTable({ columns, rows, caption, mono }: { columns: string[]; rows: 
 }
 
 function chartRows(b: ChartBlock) {
+  // 桑基 / 关系图的数据在 links，其余在 data × series
+  if (!b.series?.length || !b.data?.length) return (b.links ?? []).map(l => [l.source, "→ " + l.target, l.value == null ? "" : String(l.value) + " " + b.unit])
   return b.data.map(d => [String(d.stage), ...b.series.map(s => `${d[s.key]} ${b.unit}`)])
 }
 
+function chartColumns(b: ChartBlock) {
+  if (!b.series?.length || !b.data?.length) return ["起点", "终点", "量"]
+  return ["阶段", ...b.series.map(s => s.label)]
+}
+
 function ChartTabs({ block, chartLabel }: { block: ChartBlock; chartLabel: string }) {
+  // kind 缺省 / bar 用自绘 DataChart；其余 kind 走 ECharts（未装库时组件内降级数据表）
+  const chart = block.kind != null && block.kind !== "bar" ? <EChartsView block={block} /> : <DataChart block={block} />
   return (
     <Tabs defaultValue="chart" className="w-full">
       <TabsList>
         <TabsTrigger value="chart">{chartLabel}</TabsTrigger>
         <TabsTrigger value="data">数据</TabsTrigger>
       </TabsList>
-      <TabsContent value="chart"><DataChart block={block} /></TabsContent>
+      <TabsContent value="chart">{chart}</TabsContent>
       <TabsContent value="data">
-        <DataTable columns={["阶段", ...block.series.map(s => s.label)]} rows={chartRows(block)} />
+        <DataTable columns={chartColumns(block)} rows={chartRows(block)} />
       </TabsContent>
     </Tabs>
   )
@@ -105,9 +115,9 @@ function DevPage({ page }: { page: Page }) {
       case "codes": return (
         <CodePanes panes={b.panes} wrap={(t, l, body) => <Window title={t} badge={l}><div className="[&_pre]:whitespace-pre-wrap [&_pre]:break-all">{body}</div></Window>} />)
       case "chart": return (
-        <Window title={`fig.${n} — ${b.caption} (${b.unit})`} badge="sample data">
+        <Window title={`fig.${n} — ${b.caption} (${b.unit})`} badge={b.kind && b.kind !== "bar" ? b.kind : "sample data"}>
           <div className="flex flex-col gap-2 p-4">
-            <ChartTabs block={b} chartLabel="chart" />
+            <ChartTabs block={b} chartLabel={b.kind && b.kind !== "bar" ? b.kind : "chart"} />
             {b.note && <p className="text-xs text-muted-foreground">// {b.note}</p>}
           </div>
         </Window>)
