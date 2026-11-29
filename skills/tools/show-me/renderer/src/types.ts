@@ -15,7 +15,8 @@ export type ChartBlock = {
   data: Record<string, string | number>[]
 }
 // 表格与键值配置表同形；kv 默认第 0 列等宽显示，mono 指定等宽列
-export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; columns: string[]; rows: string[][]; mono?: number[] }
+// note：表后解读（读者该从表里看出什么），与 chart.note 同名同义
+export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[] }
 export type CodePane = { title: string; lang: string; code: string }
 export type Block =
   // level 1 为分部标题（横跨整行、不带正文）；num 覆盖自动节号，如 "3.1"；wide 强制横跨两列
@@ -29,7 +30,8 @@ export type Block =
   | { type: "code"; point?: string; caption: string; lang: string; filename: string; code: string }
   // 多栏并排代码块
   | { type: "codes"; point?: string; caption: string; panes: CodePane[] }
-  | { type: "steps"; point?: string; items: { title: string; detail: string }[] }
+  // text 仅作兜底：CLI 校验要求 detail，渲染时 detail 缺失才退回 text
+  | { type: "steps"; point?: string; items: { title: string; detail: string; text?: string }[] }
   // 叠放图：layers[0] 为最上层（优先级最高）
   | { type: "stack"; point?: string; caption: string; note?: string; layers: { label: string; detail: string }[] }
   // 整页线框示意：regions 依次对应 页头、结论区、指标卡、正文面板网格、需要你做的事、出处、页脚、显性水印

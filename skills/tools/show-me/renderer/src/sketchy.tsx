@@ -174,7 +174,7 @@ function XkcdBars({ block }: { block: ChartBlock }) {
 
 function Point({ text, i }: { text?: string; i: number }) {
   if (!text) return null
-  return <p className="flex items-center gap-2 font-heading text-2xl"><Icon kind="bang" seed={300 + i} className="size-6" /><Mark c={FILLS[i % 4]}>{text}</Mark></p>
+  return <p className="flex items-center gap-2 font-heading text-lg"><Icon kind="bang" seed={300 + i} className="size-6" /><Mark c={FILLS[i % 4]}>{text}</Mark></p>
 }
 
 export function SketchPage({ page }: { page: Page }) {
@@ -243,6 +243,7 @@ export function SketchPage({ page }: { page: Page }) {
             </table>
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">表 {n} · {b.caption}</figcaption>
+          {b.note && <RoughBox seed={i + 9} fill={FILLS[3]} rotate={-1} className="max-w-[40em] self-center px-5 py-3 text-base"><span data-note className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
         </figure>)
       case "chart": return (
         <figure className="flex flex-col items-center gap-4">
@@ -275,7 +276,7 @@ export function SketchPage({ page }: { page: Page }) {
                 <RoughBox seed={50 + j} fill={FILLS[j % 4]} rotate={j % 2 ? 1 : -1} round={false} className="h-full px-4 py-3">
                   <div className="flex items-start gap-3">
                     <NumCircle n={j + 1} seed={60 + j} />
-                    <div className="flex flex-col"><span className="font-heading text-xl">{s.title}</span><span className="text-base leading-6">{s.detail}</span></div>
+                    <div className="flex flex-col"><span className="font-heading text-xl">{s.title}</span><span className="text-base leading-6">{s.detail ?? s.text}</span></div>
                   </div>
                 </RoughBox>
               </li>
@@ -292,18 +293,18 @@ export function SketchPage({ page }: { page: Page }) {
           <h1 className="font-heading text-5xl leading-tight min-[1440px]:text-6xl"><Mark>{page.title}</Mark></h1>
           <p className="text-2xl opacity-80">{page.subtitle}</p>
           <p className={`${measure} text-lg leading-8`}>{page.summary.text}</p>
-          <p className="text-sm opacity-60"><Authors page={page} /> · {page.meta.date}</p>
+          <p className="text-sm opacity-75"><Authors page={page} /> · {page.meta.date}</p>
           <MetaLine page={page} className="text-sm opacity-70" />
         </div>
         <div className="flex flex-col gap-5">
           <RoughBox seed={7} fill={FILLS[0]} rotate={-1.5} round={false} className="self-start px-6 py-4">
-            <p className="flex items-center gap-3 font-heading text-4xl"><Icon kind="star" seed={8} className="size-10" />{page.summary.point}</p>
+            <p className="flex items-center gap-3 font-heading text-2xl"><Icon kind="star" seed={8} className="size-8" />{page.summary.point}</p>
           </RoughBox>
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {page.summary.points.map((p, j) => (
               <li key={p}>
                 <RoughBox seed={20 + j} fill={FILLS[(j + 1) % 4]} rotate={[1.2, -0.8, 0.6][j % 3]} round={false} className="h-full px-4 py-3">
-                  <span className="flex gap-2 text-base leading-6"><Icon kind="check" seed={30 + j} className="size-6" />{p}</span>
+                  <span className="flex gap-2 text-lg leading-7"><Icon kind="check" seed={30 + j} className="size-6" />{p}</span>
                 </RoughBox>
               </li>
             ))}
@@ -321,7 +322,7 @@ export function SketchPage({ page }: { page: Page }) {
       </SectionGrid>
 
       {page.conclusion && <RoughBox seed={99} fill={FILLS[0]} rotate={-0.6} round={false} className="mx-auto w-full max-w-[60em] px-8 py-6">
-        <p className="flex items-start gap-3 text-2xl leading-relaxed"><Icon kind="star" seed={98} className="mt-1 size-8" /><span><span className="font-heading">一句话：</span>{page.conclusion}</span></p>
+        <p className="flex items-start gap-3 text-2xl leading-relaxed"><Icon kind="star" seed={98} className="mt-1 size-8" /><span><span className="font-heading">一句话：</span>{page.conclusion.replace(/^一句话[：:]\s*/, "")}</span></p>
       </RoughBox>}
 
       <footer className="flex flex-col gap-1 text-sm opacity-70">

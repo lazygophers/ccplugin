@@ -52,7 +52,7 @@ const mask = (url: string) => ({ maskImage: url, WebkitMaskImage: url, maskRepea
 export function PatternMark({ page }: { page: Page }) {
   const s = page.showme
   if (!s?.payload || !s.pattern) return null
-  return <div aria-hidden data-pattern className="pointer-events-none fixed inset-0 z-40 select-none" style={{ backgroundColor: "var(--foreground)", ...mask(patternUrl(s.payload)), printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }} />
+  return <div aria-hidden data-pattern className="pointer-events-none fixed inset-0 z-0 select-none" style={{ backgroundColor: "var(--foreground)", ...mask(patternUrl(s.payload)), printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }} />
 }
 
 // 位图渲染期写入最低位水印后替换 src；SVG 的 <metadata> 由 CLI 写入
@@ -66,7 +66,7 @@ export function WmImg({ page, src, alt, className }: { page: Page; src: string; 
   return <img src={s} alt={alt ?? ""} className={className} data-wm={s !== src ? "lsb" : undefined} />
 }
 
-// 全页 -30° 平铺文字，透明度 0.06；不拦截点击与选中；打印保留（print-color-adjust: exact）；文字作遮罩、颜色取前景色
+// 全页 -30° 平铺文字，透明度 0.06；位于正文下层（z-0，正文容器 z-10）；不拦截点击与选中；打印保留（print-color-adjust: exact）；文字作遮罩、颜色取前景色
 export function Watermark({ page }: { page: Page }) {
   if (page.watermark === null) return null
   const text = page.watermark ?? `${page.meta.author} · ${page.meta.date}`
@@ -74,7 +74,7 @@ export function Watermark({ page }: { page: Page }) {
   const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240"><text x="210" y="120" text-anchor="middle" dominant-baseline="middle" transform="rotate(-30 210 120)" font-family="sans-serif" font-size="18" fill="#000" fill-opacity="${opacity}">${esc}</text></svg>`
   return (
-    <div aria-hidden data-watermark className="pointer-events-none fixed inset-0 z-50 select-none"
+    <div aria-hidden data-watermark className="pointer-events-none fixed inset-0 z-0 select-none"
       style={{ backgroundColor: "var(--foreground)", ...mask(`url("data:image/svg+xml,${encodeURIComponent(svg)}")`), printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }} />
   )
 }

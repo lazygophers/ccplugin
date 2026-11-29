@@ -89,6 +89,7 @@ function DevPage({ page }: { page: Page }) {
       case "table": return (
         <Window title={`table.${n} — ${b.caption}`} badge={b.type === "kv" ? "config" : "compare"}>
           <DataTable columns={b.columns} rows={b.rows} mono={b.type === "kv" || b.mono ? cellMono(b) : undefined} />
+          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// {b.note}</p>}
         </Window>)
       case "stack": return (
         <Window title={`fig.${n} — ${b.caption}`} badge="layers">
@@ -124,7 +125,7 @@ function DevPage({ page }: { page: Page }) {
             <li key={s.title} className="flex gap-3">
               <span className="text-primary">{String(j + 1).padStart(2, "0")}</span>
               <span className="font-bold">{s.title}</span>
-              <span className="text-muted-foreground">{s.detail}</span>
+              <span className="text-muted-foreground">{s.detail ?? s.text}</span>
             </li>
           ))}
         </ol>)
@@ -150,7 +151,7 @@ function DevPage({ page }: { page: Page }) {
         {secs.map((s, si) => (
           <section key={si} className={`flex flex-col gap-4 ${spanCls(s)}`}>
             {s.title && <h2 className="mt-4 font-heading text-lg font-bold"><span className="text-primary">## </span>{s.title}</h2>}
-            {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+            {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-bold text-primary"># {it.b.point}</p>}{block(it)}</div>)}
           </section>
         ))}
       </SectionGrid>
@@ -170,12 +171,15 @@ export default function App({ page: raw }: { page: Page }) {
   const page = withChanges(raw)
   return (
     <div className="min-h-svh bg-background font-sans text-foreground">
-      {STYLE === "paper" && <PaperPage page={page} />}
-      {STYLE === "sketch" && <SketchPage page={page} />}
-      {STYLE === "terminal" && <DevPage page={page} />}
-      <PageFooter page={page} />
+      {/* 水印与隐水印图案在 z-0，正文容器 z-10 叠在上面：开启显性水印时不压字 */}
       <PatternMark page={page} />
       <Watermark page={page} />
+      <div data-content className="relative z-10">
+        {STYLE === "paper" && <PaperPage page={page} />}
+        {STYLE === "sketch" && <SketchPage page={page} />}
+        {STYLE === "terminal" && <DevPage page={page} />}
+        <PageFooter page={page} />
+      </div>
     </div>
   )
 }

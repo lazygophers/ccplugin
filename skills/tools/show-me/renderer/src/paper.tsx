@@ -158,6 +158,7 @@ export function PaperPage({ page }: { page: Page }) {
                 <TableHeader><TableRow>{b.columns.map(c => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
                 <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{mono.has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</TableCell>)}</TableRow>)}</TableBody>
               </Table>
+              {b.note && <p data-note className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
             </figure>} />)
       }
       case "chart": {
@@ -204,7 +205,7 @@ export function PaperPage({ page }: { page: Page }) {
               {b.items.map((s, j) => (
                 <li key={s.title} className="grid grid-cols-[2.5em_1fr]">
                   <span className="text-primary">({j + 1})</span>
-                  <span><b>{s.title}。</b>{s.detail}</span>
+                  <span><b>{s.title}。</b>{s.detail ?? s.text}</span>
                 </li>
               ))}
             </ol>} />)
