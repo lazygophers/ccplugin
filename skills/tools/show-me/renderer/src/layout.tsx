@@ -12,18 +12,20 @@ export function numbering(blocks: Block[]) {
     : b.type === "heading" ? ++c.sec : 0)
 }
 
-export type Item = { b: Block; i: number; n: number }
-export type Section = { title?: string; n: number | string; items: Item[]; part?: boolean }
+// lead：带标题节的第一块是 paragraph，即本节结论句（写作规则「每节第一句写本节结论」），渲染加粗
+export type Item = { b: Block; i: number; n: number; lead?: boolean }
+export type Section = { title?: string; n: number | string; items: Item[]; part?: boolean; appendix?: boolean }
 
 // 按 heading 切节；正文单栏，节按顺序纵向排列
 export function sections(blocks: Block[]): Section[] {
   const nums = numbering(blocks)
   const out: Section[] = []
   blocks.forEach((b, i) => {
-    if (b.type === "heading") out.push({ title: b.text, n: b.num ?? nums[i], items: [], part: b.level === 1 })
+    if (b.type === "heading") out.push({ title: b.text, n: b.num ?? nums[i], items: [], part: b.level === 1, appendix: b.appendix })
     else {
       if (!out.length) out.push({ n: 0, items: [] })
-      out[out.length - 1].items.push({ b, i, n: nums[i] })
+      const s = out[out.length - 1]
+      s.items.push({ b, i, n: nums[i], lead: !!s.title && !s.items.length && b.type === "paragraph" })
     }
   })
   return out
@@ -32,6 +34,17 @@ export function sections(blocks: Block[]): Section[] {
 // 正文面板单栏纵排（替代原先 ≥1440px 两列网格，阅读顺序唯一）
 export function SectionGrid({ children, className }: { children: React.ReactNode; className?: string }) {
   return <div className={cn("flex flex-col gap-8", className)}>{children}</div>
+}
+
+// 附录节（heading.appendix）默认折叠：节标题放进 <summary>，点开才显示正文；非附录节原样输出标题与正文
+export function Fold({ s, head, className, children }: { s: Section; head: React.ReactNode; className?: string; children: React.ReactNode }) {
+  if (!s.appendix) return <>{head}{children}</>
+  return (
+    <details data-appendix>
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{head}<span className="text-sm opacity-70">附录 · 点击展开</span></summary>
+      <div className={className}>{children}</div>
+    </details>
+  )
 }
 
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end

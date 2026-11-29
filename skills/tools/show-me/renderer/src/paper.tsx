@@ -1,7 +1,7 @@
 import { Code, CodePanes, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { END_ID, kpis, measure, secId, sections, SectionGrid, type Item } from "@/layout"
+import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
 
 /* 科研风：海报横幅 + Distill 署名块 → 看板 KPI → Nature 摘要 → Tufte 正文与旁注 → Distill 宽图 → 编号参考文献 */
@@ -78,10 +78,10 @@ export function PaperPage({ page }: { page: Page }) {
   const ks = kpis(page)
   let mark = 0
 
-  const block = ({ b, n }: Item) => {
+  const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <Row main={<p className={`indent-8 ${measure}`}>{b.text}</p>} />
+      case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "indent-8"} ${measure}`}>{b.text}</p>} />
       case "flow": {
         const m = ++mark
         return (
@@ -215,19 +215,32 @@ export function PaperPage({ page }: { page: Page }) {
 
   return (
     <article className="flex flex-col gap-8 px-8 pb-16 pt-8 text-[17px] leading-8">
-      {/* 海报式标题横幅 + Distill 署名块 */}
+      {/* 海报式标题横幅：标题 → 一句话结论 → 要点；摘要与署名块在其后 */}
       <header className="border-b-2 border-t-[6px] border-b-foreground border-t-primary">
-        <div className="flex flex-col gap-2 py-8">
+        <div className="flex flex-col gap-3 py-8">
           <p className="text-sm tracking-[0.3em] text-primary">TECHNICAL NOTE · 技术简报</p>
           <h1 className="font-heading text-4xl font-bold leading-tight min-[1440px]:text-5xl">{page.title}</h1>
-          <p className="text-xl italic text-muted-foreground">{page.subtitle}</p>
-          <MetaLine page={page} className="text-sm text-muted-foreground" />
+          {page.subtitle && <p className="text-lg italic text-muted-foreground">{page.subtitle}</p>}
+          <p data-headpoint className="mt-2 text-[28px] font-semibold leading-snug">{page.summary.point}</p>
+          {page.summary.points.length > 0 && <ol data-headpoints className="flex flex-col gap-1">
+            {page.summary.points.map((p, i) => <li key={p}><span className="text-primary">{i + 1}.</span> {p}</li>)}
+          </ol>}
         </div>
+      </header>
+
+      {/* 期刊式摘要框 */}
+      <section className="border-y border-foreground/60 bg-muted/60 px-6 py-5">
+        <p data-summary className={measure}><b>摘要　</b>{page.summary.text}</p>
+      </section>
+
+      {/* Distill 署名块 */}
+      <div className="border-b border-foreground/20">
+        <MetaLine page={page} className="text-sm text-muted-foreground" />
         <dl className="grid grid-cols-2 gap-x-8 gap-y-3 border-t border-foreground/20 py-4 text-sm md:grid-cols-3">
           <div><dt className="text-xs tracking-widest text-muted-foreground">作者</dt><dd><Authors page={page} /></dd></div>
           <div><dt className="text-xs tracking-widest text-muted-foreground">发布日期</dt><dd>{page.meta.date}</dd></div>
           <div><dt className="text-xs tracking-widest text-muted-foreground">章节</dt><dd>{secs.filter(s => s.title && !s.part).length + (page.conclusion ? 1 : 0)} 节 · 参考文献 {page.references.length} 条</dd></div>        </dl>
-      </header>
+      </div>
 
       {/* 看板指标卡 */}
       {ks.length > 0 && <section aria-label="关键指标" className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -243,26 +256,20 @@ export function PaperPage({ page }: { page: Page }) {
         ))}
       </section>}
 
-      {/* 期刊式摘要框 */}
-      <section className={`grid grid-cols-1 gap-6 border-y border-foreground/60 bg-muted/60 px-6 py-5 ${page.summary.points.length ? "md:grid-cols-[minmax(0,1fr)_22em]" : ""}`}>
-        <p className={measure}><b>摘要　</b>{page.summary.text}</p>
-        {page.summary.points.length > 0 && <ol className="flex flex-col gap-1 text-[15px] leading-6">
-          {page.summary.points.map((p, i) => <li key={p}><span className="text-primary">{i + 1}.</span> {p}</li>)}
-        </ol>}
-      </section>
 
       <SectionGrid className="gap-x-12 gap-y-10">
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
-            {s.title && (
-              <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-bold">
+            <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && (
+              <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold">
                 <span className="text-primary">{s.n}</span>{s.title}
-              </h2>)}
-            {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+              </h2>)}>
+              {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+            </Fold>
           </section>
         ))}
         {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
-          <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-bold"><span className="text-primary">{secs.length + 1}</span>结论</h2>
+          <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold"><span className="text-primary">{secs.length + 1}</span>结论</h2>
           <p className={`indent-8 ${measure}`}>{page.conclusion}</p>
         </section>}
       </SectionGrid>

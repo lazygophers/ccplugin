@@ -29,7 +29,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
-| `heading` | `text` | `num`、`level`、`wide` | 开一个新面板。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
+| `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`appendix: true` 为附录节（规则原文、脚本、完整数据），默认折叠、点标题展开，不计信息单元上限；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
 | `paragraph` | `text` | | 正文段落，行长约 80 字 |
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
 | `flow` | `caption`、`nodes` | `point` | 纯顺序步骤。`nodes: {id, label, detail}[]`，单行从左到右，一行放不下（缩放后说明字号低于 12px）时自动折成蛇形多排；节点按文字加宽、超宽折行 |

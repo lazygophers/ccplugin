@@ -19,8 +19,8 @@ export type ChartBlock = {
 export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[] }
 export type CodePane = { title: string; lang: string; code: string }
 export type Block =
-  // level 1 为分部标题（不带正文）；num 覆盖自动节号，如 "3.1"；wide 已无效果（正文改为单栏），保留以兼容旧内容
-  | { type: "heading"; text: string; num?: string; level?: 1 | 2; wide?: boolean }
+  // level 1 为分部标题（不带正文）；num 覆盖自动节号，如 "3.1"；appendix 为附录节，默认折叠；wide 已无效果（正文改为单栏），保留以兼容旧内容
+  | { type: "heading"; text: string; num?: string; level?: 1 | 2; appendix?: boolean; wide?: boolean }
   | { type: "paragraph"; text: string }
   | { type: "list"; ordered?: boolean; items: { title?: string; text: string }[] }
   | { type: "flow"; point?: string; caption: string; nodes: FlowNode[] }

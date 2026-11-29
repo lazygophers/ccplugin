@@ -7,7 +7,7 @@ import { Code, CodePanes, DataChart, Flow, Graph, StackFig, Wireframe, cellMono,
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
-import { END_ID, measure, secId, sections, SectionGrid, TocLayout, type Item } from "@/layout"
+import { END_ID, Fold, measure, secId, sections, SectionGrid, TocLayout, type Item } from "@/layout"
 import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
@@ -69,10 +69,10 @@ function Window({ title, badge, children }: { title: string; badge?: string; chi
 
 function DevPage({ page }: { page: Page }) {
   const secs = sections(page.blocks)
-  const block = ({ b, n }: Item) => {
+  const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p className={`text-muted-foreground ${measure}`}>{b.text}</p>
+      case "paragraph": return <p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "text-muted-foreground"} ${measure}`}>{b.text}</p>
       case "flow": return (
         <Window title={`fig.${n} — ${b.caption}`} badge="architecture">
           <div className="p-4"><Flow nodes={b.nodes} style="terminal" cols={b.nodes.length} /></div>
@@ -133,30 +133,35 @@ function DevPage({ page }: { page: Page }) {
   }
   return (
     <article className="flex flex-col gap-6 px-8 py-10 text-sm leading-7">
+      {/* 页头：标题 → TL;DR（一句话结论 → 要点 → 摘要）→ 副标题与元信息 */}
       <header className="flex flex-col gap-1">
         <p className="text-muted-foreground">~/docs/{page.topic ?? "show-me"} <span className="text-primary">v{page.meta.version ?? 1}</span> $ cat {page.topic ?? "index"}.md</p>
         <h1 className="font-heading text-2xl font-bold"><span className="text-primary"># </span>{page.title}</h1>
-        <p className="text-muted-foreground">{page.subtitle} · {page.meta.date}</p>
-        <MetaLine page={page} author className="text-xs text-muted-foreground" />
       </header>
       <Window title="TL;DR" badge="summary">
-        <div className="flex flex-col gap-2 p-4">
-          <p className={measure}><span className="text-primary">&gt; </span>{page.summary.text}</p>
-          <ul className="flex flex-col">
+        <div className="flex flex-col gap-3 p-4">
+          <p data-headpoint className="text-[28px] font-semibold leading-snug"><span className="text-primary">&gt; </span>{page.summary.point}</p>
+          {page.summary.points.length > 0 && <ul data-headpoints className="flex flex-col">
             {page.summary.points.map(p => <li key={p}><span className="text-primary">✓ </span>{p}</li>)}
-          </ul>
+          </ul>}
+          <p data-summary className={`text-muted-foreground ${measure}`}>{page.summary.text}</p>
         </div>
       </Window>
+      <div className="flex flex-col gap-1">
+        <p className="text-muted-foreground">{page.subtitle} · {page.meta.date}</p>
+        <MetaLine page={page} author className="text-xs text-muted-foreground" />
+      </div>
       <SectionGrid>
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
-            {s.title && <h2 className="mt-4 font-heading text-lg font-bold"><span className="text-primary">## </span>{s.title}</h2>}
-            {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-bold text-primary"># {it.b.point}</p>}{block(it)}</div>)}
+            <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>{s.title}</h2>}>
+              {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"># {it.b.point}</p>}{block(it)}</div>)}
+            </Fold>
           </section>
         ))}
       </SectionGrid>
       {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
-        <h2 className="mt-4 font-heading text-lg font-bold"><span className="text-primary">## </span>结论</h2>
+        <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>结论</h2>
         <p className={measure}>{page.conclusion}</p>
       </section>}
       <Separator />

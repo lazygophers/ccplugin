@@ -3,7 +3,7 @@ import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
 import { BoxText, Code, CodePanes, StackFig, Wireframe, cellMono, circled, fitCols, fitGraph, layout, nodeBox, useWidth } from "@/figures"
 import { Authors, MetaLine, WmImg } from "@/chrome"
-import { END_ID, measure, secId, sections, SectionGrid, type Item } from "@/layout"
+import { END_ID, Fold, measure, secId, sections, SectionGrid, type Item } from "@/layout"
 import type { ChartBlock, FlowNode, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
@@ -174,16 +174,16 @@ function XkcdBars({ block }: { block: ChartBlock }) {
 
 function Point({ text, i }: { text?: string; i: number }) {
   if (!text) return null
-  return <p className="flex items-center gap-2 font-heading text-lg"><Icon kind="bang" seed={300 + i} className="size-6" /><Mark c={FILLS[i % 4]}>{text}</Mark></p>
+  return <p className="flex items-center gap-2 font-heading text-lg font-semibold"><Icon kind="bang" seed={300 + i} className="size-6" /><Mark>{text}</Mark></p>
 }
 
 export function SketchPage({ page }: { page: Page }) {
   const secs = sections(page.blocks)
 
-  const block = ({ b, i, n }: Item) => {
+  const block = ({ b, i, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p className={`${measure} text-lg leading-8`}>{b.text}</p>
+      case "paragraph": return <p data-lead={lead || undefined} className={`${measure} text-lg leading-8 ${lead ? "font-semibold" : ""}`}>{b.text}</p>
       case "flow": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
@@ -201,7 +201,7 @@ export function SketchPage({ page }: { page: Page }) {
           {b.items.map((x, j) => (
             <li key={j} className="flex items-start gap-3">
               {b.ordered ? <NumCircle n={j + 1} seed={120 + j} size={32} /> : <Icon kind="check" seed={130 + j} className="mt-1 size-6" />}
-              <span>{x.title && <Mark c={FILLS[j % 4]}>{x.title}</Mark>}{x.title && "："}{x.text}</span>
+              <span>{x.title && <b className="font-semibold">{x.title}：</b>}{x.text}</span>
             </li>
           ))}
         </ul>)
@@ -217,7 +217,7 @@ export function SketchPage({ page }: { page: Page }) {
           <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <Wireframe regions={b.regions} />
             <ol className="flex flex-col gap-2 text-lg leading-7">
-              {b.regions.map((r, j) => <li key={j}><span className="font-heading">{circled(j)} <Mark c={FILLS[j % 4]}>{r.label}</Mark></span>　{r.detail}</li>)}
+              {b.regions.map((r, j) => <li key={j}><span className="font-heading font-semibold">{circled(j)} {r.label}</span>　{r.detail}</li>)}
             </ol>
           </div>
           <figcaption className="text-center text-base opacity-70">图 {n} · {b.caption}</figcaption>
@@ -238,7 +238,7 @@ export function SketchPage({ page }: { page: Page }) {
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
             <table className="w-full border-collapse text-left text-lg">
-              <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-normal">{k ? <Mark c={FILLS[k % 4]}>{c}</Mark> : c}</th>)}</tr></thead>
+              <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-semibold">{c}</th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</td>)}</tr>)}</tbody>
             </table>
           </RoughBox>
@@ -288,35 +288,36 @@ export function SketchPage({ page }: { page: Page }) {
 
   return (
     <main className="flex flex-col gap-12 px-8 pb-16 pt-10 text-lg">
-      <header className="grid grid-cols-1 items-center gap-8 min-[1440px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-4">
-          <h1 className="font-heading text-5xl leading-tight min-[1440px]:text-6xl"><Mark>{page.title}</Mark></h1>
-          <p className="text-2xl opacity-80">{page.subtitle}</p>
-          <p className={`${measure} text-lg leading-8`}>{page.summary.text}</p>
+      <header className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <h1 className="font-heading text-4xl leading-tight min-[1440px]:text-5xl">{page.title}</h1>
+          {page.subtitle && <p className="text-lg opacity-80">{page.subtitle}</p>}
+        </div>
+        <RoughBox seed={7} fill={FILLS[0]} rotate={-1} round={false} className="self-start px-6 py-4">
+          <p data-headpoint className="flex items-center gap-3 font-heading text-[28px] font-semibold leading-snug"><Icon kind="star" seed={8} className="size-8" />{page.summary.point}</p>
+        </RoughBox>
+        <ul data-headpoints className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {page.summary.points.map((p, j) => (
+            <li key={p}>
+              <RoughBox seed={20 + j} fill={FILLS[(j + 1) % 4]} rotate={[1.2, -0.8, 0.6][j % 3]} round={false} className="h-full px-4 py-3">
+                <span className="flex gap-2 text-lg leading-7"><Icon kind="check" seed={30 + j} className="size-6" />{p}</span>
+              </RoughBox>
+            </li>
+          ))}
+        </ul>
+        <p data-summary className={`${measure} text-lg leading-8`}>{page.summary.text}</p>
+        <div className="flex flex-col gap-1">
           <p className="text-sm opacity-75"><Authors page={page} /> · {page.meta.date}</p>
           <MetaLine page={page} className="text-sm opacity-70" />
-        </div>
-        <div className="flex flex-col gap-5">
-          <RoughBox seed={7} fill={FILLS[0]} rotate={-1.5} round={false} className="self-start px-6 py-4">
-            <p className="flex items-center gap-3 font-heading text-2xl"><Icon kind="star" seed={8} className="size-8" />{page.summary.point}</p>
-          </RoughBox>
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {page.summary.points.map((p, j) => (
-              <li key={p}>
-                <RoughBox seed={20 + j} fill={FILLS[(j + 1) % 4]} rotate={[1.2, -0.8, 0.6][j % 3]} round={false} className="h-full px-4 py-3">
-                  <span className="flex gap-2 text-lg leading-7"><Icon kind="check" seed={30 + j} className="size-6" />{p}</span>
-                </RoughBox>
-              </li>
-            ))}
-          </ul>
         </div>
       </header>
 
       <SectionGrid className="gap-x-12 gap-y-14">
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-5">
-            {s.title && <h2 className="flex items-center gap-3 font-heading text-3xl"><NumCircle n={s.n} seed={90 + si} color={STRONG[si % 4]} size={48} />{s.title}</h2>}
-            {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+            <Fold s={s} className="mt-5 flex flex-col gap-5" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} color={STRONG[si % 4]} size={48} />{s.title}</h2>}>
+              {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+            </Fold>
           </section>
         ))}
       </SectionGrid>

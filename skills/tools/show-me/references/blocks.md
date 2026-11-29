@@ -33,4 +33,4 @@
 | 页脚 | 左：show-me v<版本> · github.com/lazygophers/ccplugin（锁定）；右：文档 v<N> · 生成时间；不含作者名 | CLI 填写 |
 | 显性水印 | 版权标识（默认关闭） | 配置 `watermark.visible.enabled` |
 
-其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading`（`level: 1` 分部标题）+ 任意块；风险与限制用 `list`。
+其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading` 写 `appendix: true`（默认折叠，不计信息单元上限）+ 任意块；风险与限制用 `list`。
