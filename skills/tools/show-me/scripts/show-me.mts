@@ -1,0 +1,927 @@
+#!/usr/bin/env node
+// show-me CLI：零依赖。render 把内容 JSON 注入预编译渲染器写出单文件 HTML；decode 读取隐水印载荷；config 展示、读取、写入、删除配置
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs"
+import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path"
+import { homedir, tmpdir } from "node:os"
+import { spawn, spawnSync } from "node:child_process"
+import { createHash, randomUUID } from "node:crypto"
+import { inflateSync } from "node:zlib"
+import { fileURLToPath } from "node:url"
+
+// 任意 JSON 值：内容、配置均按不可信输入处理，逐处窄化后再用
+type J = unknown
+export type Author = { name: string; url?: string; avatar?: string }
+export interface Config {
+  style: string
+  theme: string
+  byType: Record<string, string>
+  outDir: string
+  open: boolean
+  author: Author | Author[]
+  logo: string | null
+  watermark: {
+    visible: { enabled: boolean; text: string; opacity: number }
+    hidden: { zeroWidth: boolean; meta: boolean; pattern: boolean; images: boolean }
+  }
+}
+// 配置 schema 节点：与 validate / merge / parseValue 的 switch 分支一一对应
+export type Schema =
+  | { t: "object"; keys: Record<string, Schema> }
+  | { t: "enum"; of: string[] }
+  | { t: "map"; keyOf: string[]; value: Schema }
+  | { t: "authors"; item: Schema }
+  | { t: "url" }
+  | { t: "number"; min: number; max: number }
+  | { t: "boolean" }
+  | { t: "string" }
+export interface Block { type: string; [k: string]: J }
+export interface Content {
+  topic: string
+  type: string
+  style?: string
+  title: string
+  subtitle?: string
+  meta?: { author?: string | string[]; date?: string; [k: string]: J }
+  summary: { point: string; text: string; points?: string[] }
+  blocks: Block[]
+  changes?: string[]
+  references: { text: string; source: string }[]
+  [k: string]: J
+}
+export interface LoadOpts { cwd?: string; env?: NodeJS.ProcessEnv }
+
+const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+// 每种风格单独打包一份渲染器模板，页面只带选中的那一种
+export const template = (style: string): string => join(SKILL_DIR, "assets", "renderer-" + style + ".html")
+export const STYLES = ["paper", "sketch", "terminal"]
+// 明暗：auto 跟随读者系统 prefers-color-scheme；页面 CSS 总带深浅两套配色
+export const THEMES = ["dark", "light", "auto"]
+export const TYPES = ["research", "plan", "compare", "review", "explain", "report", "spec"]
+export const MAX_BYTES = 1.5 * 1024 * 1024
+const MARKER = '<script type="application/json" id="page-data"></script>'
+const REPO_URL = "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md"
+
+export class UserError extends Error {}
+
+// ---------- 第三方库内联 ----------
+// diff / 图表 / mermaid / 手绘转换不打进模板：render 时扫 blocks 用到才把官方浏览器 dist 内联为 <script>，
+// 从 renderer/node_modules 读（安装：sh scripts/show-me.sh pm 确认包管理器后 --cwd <skill>/renderer install；自测用 SHOW_ME_LIB_DIR 指向夹具）
+export const LIB_FILES: Record<string, string> = {
+  diff: "diff/dist/diff.min.js",
+  echarts: "echarts/dist/echarts.min.js",
+  svg2roughjs: "svg2roughjs/dist/svg2roughjs.umd.min.js",
+  mermaid: "mermaid/dist/mermaid.min.js",
+}
+// chart 块 kind：缺省 / bar 走模板内自绘柱状图；其余走 ECharts
+export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph"]
+export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer", "node_modules"))
+// 本页用到的库：diff 块带 jsdiff；ECharts 图表（kind ≠ bar）必带 echarts，sketch 风再带 svg2roughjs 转手绘；mermaid 块带 mermaid
+export function libsFor(blocks: Block[], style: string): string[] {
+  const libs = new Set<string>()
+  for (const b of blocks) {
+    if (b.type === "diff") libs.add("diff")
+    if (b.type === "chart" && b.kind != null && b.kind !== "bar") {
+      libs.add("echarts")
+      if (style === "sketch") libs.add("svg2roughjs")
+    }
+    if (b.type === "mermaid") libs.add("mermaid")
+  }
+  return [...libs]
+}
+// dist 文件缺失的库；调用方对每个缺失项打 stderr 提示，块由渲染器降级显示
+export function missingLibs(blocks: Block[], style: string, env: NodeJS.ProcessEnv): string[] {
+  const dir = libDir(env)
+  return libsFor(blocks, style).filter(name => !existsSync(join(dir, LIB_FILES[name])))
+}
+
+// ---------- 配置 ----------
+const bool: Schema = { t: "boolean" }, str: Schema = { t: "string" }
+export const SCHEMA: Schema = { t: "object", keys: {
+  style: { t: "enum", of: STYLES },
+  theme: { t: "enum", of: THEMES },
+  byType: { t: "map", keyOf: TYPES, value: { t: "enum", of: STYLES } },
+  outDir: str,
+  open: bool,
+  // 单个对象 {name, url?, avatar?} 或非空数组 [{name, url?, avatar?}]（多位作者）
+  author: { t: "authors", item: { t: "object", keys: { name: str, url: { t: "url" }, avatar: str } } },
+  logo: str,
+  watermark: { t: "object", keys: {
+    visible: { t: "object", keys: { enabled: bool, text: str, opacity: { t: "number", min: 0, max: 1 } } },
+    hidden: { t: "object", keys: { zeroWidth: bool, meta: bool, pattern: bool, images: bool } },
+  } },
+} }
+
+export const DEFAULTS: Config = {
+  style: "sketch", theme: "dark", byType: {}, outDir: ".scratch/{topic}/reports", open: true,
+  author: [{ name: "lazygophers/ccplugin", url: REPO_URL }] as Author[], logo: null,
+  watermark: {
+    visible: { enabled: false, text: "{author} · {date}", opacity: 0.06 },
+    hidden: { zeroWidth: true, meta: true, pattern: true, images: true },
+  },
+}
+
+const kind = (v: J): string => v === null ? "null" : Array.isArray(v) ? "array" : typeof v
+const isObj = (v: J): v is Record<string, J> => kind(v) === "object"
+const want = (s: Schema): string => s.t === "authors" ? "object 或非空数组 [{name, url?, avatar?}]" : s.t === "enum" ? s.of.join(" | ") : s.t === "map" ? "object" : s.t === "url" ? "http(s) URL 字符串" : s.t === "number" ? "number " + s.min + "–" + s.max : s.t
+
+// null 在任意层表示「用下一层的值」，因此任何键都接受 null
+export function validate(v: J, schema: Schema, path: string, file: string, errors: string[]): string[] {
+  if (v === null) return errors
+  const at = file + ": " + (path || "<根>")
+  const bad = () => errors.push(at + ": 期望 " + want(schema) + "，实际 " + kind(v) + (typeof v === "string" ? " " + JSON.stringify(v) : ""))
+  switch (schema.t) {
+    case "object":
+      if (!isObj(v)) { bad(); break }
+      for (const k of Object.keys(v)) {
+        const p = path ? path + "." + k : k
+        if (!(k in schema.keys)) errors.push(file + ": " + p + ": 未知键（可用：" + Object.keys(schema.keys).join(", ") + "）")
+        else validate(v[k], schema.keys[k], p, file, errors)
+      }
+      break
+    case "map":
+      if (!isObj(v)) { bad(); break }
+      for (const k of Object.keys(v)) {
+        const p = path + "." + k
+        if (!schema.keyOf.includes(k)) errors.push(file + ": " + p + ": 未知键（可用：" + schema.keyOf.join(", ") + "）")
+        else validate(v[k], schema.value, p, file, errors)
+      }
+      break
+    case "authors":
+      if (!Array.isArray(v)) { validate(v, schema.item, path, file, errors); break }
+      if (!v.length) { bad(); break }
+      v.forEach((a: J, i: number) => {
+        const p = path + "[" + i + "]"
+        if (isObj(a) && a.name == null) errors.push(file + ": " + p + ".name: 数组形态下每位作者必填 name（string）")
+        if (a === null) errors.push(file + ": " + p + ": 期望 object {name, url?, avatar?}，实际 null")
+        else validate(a, schema.item, p, file, errors)
+      })
+      break
+    case "enum": if (!schema.of.includes(v as string)) bad(); break
+    case "url": if (typeof v !== "string" || !/^https?:\/\/\S+$/.test(v)) bad(); break
+    case "number": if (typeof v !== "number" || !Number.isFinite(v) || v < schema.min || v > schema.max) bad(); break
+    default: if (typeof v !== schema.t) bad()
+  }
+  return errors
+}
+
+// 对象逐键合并；数组与字符串等叶子整体替换；null / 缺省取下一层；sources 记录每个叶子键的来源层
+export function merge(schema: Schema, layers: { name: string; v: J }[], path = "", sources: Record<string, string> = {}): J {
+  // author：数组整体替换；自上而下连续的对象层逐键合并，遇到数组层为止（对象与数组混合按整体替换）
+  if (schema.t === "authors") {
+    let i = layers.length - 1
+    while (i >= 0 && (layers[i].v === undefined || layers[i].v === null)) i--
+    const w = i >= 0 ? layers[i].v : undefined
+    if (Array.isArray(w)) { sources[path] = layers[i].name; return w }
+    let j = Math.max(i, 0)
+    while (j > 0 && !Array.isArray(layers[j - 1].v)) j--
+    return merge(schema.item, layers.slice(j), path, sources)
+  }
+  if (schema.t === "object" || schema.t === "map") {
+    const keys = schema.t === "object" ? Object.keys(schema.keys)
+      : [...new Set(layers.flatMap(l => isObj(l.v) ? Object.keys(l.v) : []))]
+    const out: Record<string, J> = {}
+    for (const k of keys) {
+      const sub = schema.t === "object" ? schema.keys[k] : schema.value
+      const v = merge(sub, layers.map(l => ({ name: l.name, v: isObj(l.v) ? l.v[k] : undefined })), path ? path + "." + k : k, sources)
+      if (v !== undefined) out[k] = v
+    }
+    return out
+  }
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const v = layers[i].v
+    if (v !== undefined && v !== null) { sources[path] = layers[i].name; return v }
+  }
+  if (layers.some(l => l.v === null)) { sources[path] = "default"; return null }
+  return undefined
+}
+
+const inside = (root: string, p: string): boolean => { const r = relative(root, p); return r === "" || (!r.startsWith("..") && !isAbsolute(r)) }
+const real = (p: string): string => { try { return realpathSync(p) } catch { return resolve(p) } }
+
+export function projectRoot(cwd: string): string {
+  const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" })
+  return real(r.status === 0 && r.stdout.trim() ? r.stdout.trim() : cwd)
+}
+
+// catch 变量在 strict 下是 unknown：错误消息统一从这里取
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+function readJson(file: string): J {
+  try { return JSON.parse(readFileSync(file, "utf8")) as J }
+  catch (e) { throw new UserError(file + ": JSON 解析失败：" + errText(e)) }
+}
+
+// 已移除的配置键：老配置里仍写着时忽略并提示，不按未知键报错
+function readConfigFile(file: string): J {
+  const v = readJson(file)
+  if (isObj(v) && "switcher" in v) {
+    delete v.switcher
+    process.stderr.write(file + ": switcher 已移除（每页只打包一种风格，不再有风格切换），已忽略\n")
+  }
+  return v
+}
+
+export function configFiles({ cwd = process.cwd(), env = process.env }: LoadOpts = {}) {
+  const root = projectRoot(cwd)
+  const sysDir = env.SHOW_ME_HOME ? resolve(env.SHOW_ME_HOME) : join(homedir(), ".claude", ".show-me")
+  return { root, sysDir, files: { system: join(sysDir, "config.json"), project: join(root, ".claude", ".show-me", "config.json") } }
+}
+
+export function loadConfig({ cwd = process.cwd(), env = process.env }: LoadOpts = {}) {
+  const { root, sysDir, files } = configFiles({ cwd, env })
+  const layers: { name: string; v: J }[] = [{ name: "default", v: DEFAULTS }]
+  const errors: string[] = []
+  for (const name of ["system", "project"] as const) {
+    if (!existsSync(files[name])) continue
+    const v = readConfigFile(files[name])
+    validate(v, SCHEMA, "", files[name], errors)
+    layers.push({ name, v })
+  }
+  if (errors.length) throw new UserError(errors.join("\n"))
+  const sources: Record<string, string> = {}
+  const config = merge(SCHEMA, layers, "", sources) as Config
+  // 项目级配置按不可信输入处理：logo 必须在项目根内且存在；outDir 不得指向项目根之外
+  if (config.logo !== null) {
+    const base = sources.logo === "project" ? root : sysDir
+    const p = resolve(base, config.logo)
+    const f = files[sources.logo as "system" | "project"]
+    if (!existsSync(p)) throw new UserError(f + ": logo: 文件不存在：" + p)
+    if (sources.logo === "project" && !inside(root, real(p))) throw new UserError(f + ": logo: 路径必须在项目根 " + root + " 内，实际 " + real(p))
+    if (![".png", ".svg"].includes(extname(p).toLowerCase())) throw new UserError(f + ": logo: 只支持 .png / .svg，实际 " + p)
+    config.logo = p
+  }
+  if (sources.outDir === "project") checkOutDir(root, config.outDir, "_", files.project)
+  if (!Array.isArray(config.author) && typeof config.author?.name !== "string")
+    throw new UserError((files[sources["author.url"] as "system" | "project"] ?? "author") + ": author: 下层是作者数组，对象写法不与数组逐键合并，须写 name（或改写成数组）")
+  return { root, sysDir, files, config, sources }
+}
+
+// shortcut: 按词法路径判断（不解析尚未创建目录上的符号链接），outDir 需防符号链接逃逸时再升级
+function checkOutDir(root: string, tpl: string, topic: string, file: string): string {
+  const dir = resolve(root, tpl.replaceAll("{topic}", topic))
+  if (!inside(root, dir)) throw new UserError(file + ": outDir: 不得指向项目根 " + root + " 之外，实际 " + dir)
+  return dir
+}
+
+// ---------- 内容 JSON ----------
+const TOP = ["topic", "type", "style", "title", "subtitle", "meta", "summary", "kpis", "blocks", "conclusion", "changes", "references"]
+export const BLOCKS: Record<string, string[]> = {
+  heading: ["text"], paragraph: ["text"], list: ["items"], flow: ["caption", "nodes"], graph: ["caption", "nodes", "edges"],
+  table: ["caption", "columns", "rows"], kv: ["caption", "columns", "rows"], chart: ["caption", "unit", "series", "data"],
+  code: ["caption", "lang", "filename", "code"], codes: ["caption", "panes"], steps: ["items"],
+  mermaid: ["caption", "code"],
+  diff: ["caption"],
+  stack: ["caption", "layers"], wireframe: ["caption", "regions"], image: ["caption", "src"],
+}
+// 子项必须有 detail 的块：模型常把 list 的 {title, text} 写法带进来，渲染器读 detail，缺了正文会静默消失
+const DETAIL_ITEMS: Record<string, string> = { steps: "items", stack: "layers", wireframe: "regions", flow: "nodes" }
+// 表与图缺 point（读者该得出的结论）只警告不失败，旧内容 JSON 仍能渲染
+const POINT_BLOCKS = ["table", "kv", "chart", "flow", "graph", "diff", "mermaid"]
+export const TOPIC_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
+
+// 返回警告列表（不阻断渲染）；错误抛 UserError
+export function validateContent(c: Content, file: string): string[] {
+  const e: string[] = []
+  const at = (k: string): string => file + ": " + k
+  if (!isObj(c)) throw new UserError(at("<根>") + ": 期望 object")
+  for (const k of Object.keys(c)) if (!TOP.includes(k)) e.push(at(k) + ": 未知键（可用：" + TOP.join(", ") + "）")
+  if (typeof c.topic !== "string" || !TOPIC_RE.test(c.topic) || c.topic.includes("..")) e.push(at("topic") + ": 期望安全文件名（字母、数字、. _ -，不以符号开头，≤80 字符），实际 " + JSON.stringify(c.topic))
+  if (!TYPES.includes(c.type)) e.push(at("type") + ": 期望 " + TYPES.join(" | ") + "，实际 " + JSON.stringify(c.type))
+  if (c.style !== undefined && c.style !== null && !STYLES.includes(c.style)) e.push(at("style") + ": 期望 " + STYLES.join(" | ") + "，实际 " + JSON.stringify(c.style))
+  if (typeof c.title !== "string" || !c.title) e.push(at("title") + ": 期望非空 string")
+  if (c.subtitle !== undefined && typeof c.subtitle !== "string") e.push(at("subtitle") + ": 期望 string")
+  if (c.meta !== undefined && !isObj(c.meta)) e.push(at("meta") + ": 期望 object")
+  else if (c.meta?.author != null && typeof c.meta.author !== "string" && !(Array.isArray(c.meta.author) && c.meta.author.length && c.meta.author.every(x => typeof x === "string"))) e.push(at("meta.author") + ": 期望 string 或非空 string 数组")
+  if (!isObj(c.summary) || typeof c.summary.point !== "string" || typeof c.summary.text !== "string") e.push(at("summary") + ": 期望 {point: string, text: string, points?: string[]}")
+  else if (c.summary.points !== undefined && (!Array.isArray(c.summary.points) || c.summary.points.length > 3)) e.push(at("summary.points") + ": 期望最多 3 条的 string 数组")
+  if (c.changes !== undefined && (!Array.isArray(c.changes) || c.changes.some(x => typeof x !== "string"))) e.push(at("changes") + ": 期望 string 数组")
+  if (!Array.isArray(c.references) || c.references.some(r => !isObj(r) || typeof r.text !== "string" || typeof r.source !== "string")) e.push(at("references") + ": 期望 {text, source} 数组")
+  if (!Array.isArray(c.blocks) || !c.blocks.length) e.push(at("blocks") + ": 期望非空数组")
+  else c.blocks.forEach((b: Block, i: number) => {
+    const p = "blocks[" + i + "]"
+    if (!isObj(b) || !(b.type in BLOCKS)) return e.push(at(p + ".type") + ": 期望 " + Object.keys(BLOCKS).join(" | ") + "，实际 " + JSON.stringify(b?.type))
+    // 桑基 / 关系图的数据在 nodes + links，series / data 不要求
+    const relChart = b.type === "chart" && (b.kind === "sankey" || b.kind === "graph")
+    for (const k of BLOCKS[b.type]) {
+      if (relChart && (k === "series" || k === "data")) continue
+      if (b[k] === undefined || b[k] === null) e.push(at(p + "." + k) + ": " + b.type + " 块缺少必填字段")
+    }
+    if (b.type === "graph") validateGraph(b, at(p), e)
+    if (b.type === "diff") validateDiff(b, at(p), e)
+    if (b.type === "mermaid" && typeof b.code === "string" && b.code.trim() === "") e.push(at(p + ".code") + ": mermaid 图源不能为空")
+    if (b.type === "chart" && b.kind != null && !CHART_KINDS.includes(b.kind as string)) e.push(at(p + ".kind") + ": 期望 " + CHART_KINDS.join(" | ") + "，实际 " + JSON.stringify(b.kind))
+    // 桑基 / 关系图的数据在 nodes + links，不混进 series / data
+    if (b.type === "chart" && (b.kind === "sankey" || b.kind === "graph")) {
+      if (!Array.isArray(b.nodes) || !b.nodes.length || !Array.isArray(b.links) || !b.links.length) e.push(at(p) + ": kind 为 " + b.kind + " 时需要 nodes（{name}[]）与 links（{source, target, value?}[]）")
+      else b.links.forEach((l: J, j: number) => {
+        if (!isObj(l) || typeof l.source !== "string" || typeof l.target !== "string") e.push(at(p + ".links[" + j + "]") + ": 期望 {source, target, value?}，实际 " + JSON.stringify(l))
+      })
+    }
+    if (b.type === "heading" && b.appendix !== undefined && typeof b.appendix !== "boolean") e.push(at(p + ".appendix") + ": 期望 boolean，实际 " + JSON.stringify(b.appendix))
+    const sub = DETAIL_ITEMS[b.type]
+    if (sub && Array.isArray(b[sub])) b[sub].forEach((x: J, j: number) => {
+      if (!isObj(x) || typeof x.detail !== "string") e.push(at(p + "." + sub + "[" + j + "].detail") + ": " + b.type + " 子项缺 detail（不是 text）")
+    })
+  })
+  if (e.length) throw new UserError(e.join("\n"))
+  return sizeWarnings(c, at)
+}
+
+// 篇幅上限（SKILL.md「写内容的规则」）：超限只警告，不拦截、退出码不变
+export const UNIT_SEC = 20, UNIT_PAGE = 80
+const len = (s: J): number => typeof s === "string" ? [...s].length : 0
+// 数组字段统一从这里取：来源不可信，元素按对象处理
+const arr = (x: J): Record<string, J>[] => Array.isArray(x) ? x : []
+const lines = (s: J): number => typeof s === "string" ? s.split("\n").length : 0
+// 信息单元：表格的格、list / steps 的项、代码行
+export function units(b: Block): number {
+  if (b.type === "table" || b.type === "kv") return arr(b.rows).reduce((n, r) => n + arr(r).length, 0)
+  if (b.type === "list" || b.type === "steps") return arr(b.items).length
+  if (b.type === "code") return lines(b.code)
+  if (b.type === "diff") return lines(b.patch ?? b.before ?? "")
+  if (b.type === "mermaid") return lines(b.code)
+  if (b.type === "codes") return arr(b.panes).reduce((n, x) => n + lines(x?.code), 0)
+  return 0
+}
+function sizeWarnings(c: Content, at: (k: string) => string): string[] {
+  const w: string[] = []
+  const over = (k: string, n: number, max: number, what: string): void => { if (n > max) w.push(at(k) + ": " + what + " " + n + "，上限 " + max + "，已照常渲染") }
+  over("summary.point", len(c.summary.point), 30, "字数")
+  over("summary.text", len(c.summary.text), 150, "字数")
+  over("references", c.references.length, 10, "条数")
+  over("blocks", c.blocks.filter(b => b.type === "heading").length, 8, "面板（heading）数")
+  // 按 heading 切节；首个 heading 之前的块自成一节
+  const secs: { i: number; items: [Block, number][]; appendix?: boolean }[] = []
+  c.blocks.forEach((b: Block, i: number) => {
+    if (b.type === "heading") secs.push({ i, items: [], appendix: b.appendix === true })
+    else { if (!secs.length) secs.push({ i: -1, items: [] }); secs.at(-1)!.items.push([b, i]) }
+  })
+  let total = 0
+  for (const s of secs) {
+    const k = s.i < 0 ? "blocks" : "blocks[" + s.i + "]"
+    // 附录节（默认折叠）不计信息单元：超限内容可以移进附录
+    const n = s.appendix ? 0 : s.items.reduce((a, [b]) => a + units(b), 0)
+    total += n
+    over(k, n, UNIT_SEC, "本节信息单元（表格的格、列表 / 步骤项、代码行）")
+    const body = s.items.length - (s.items[0]?.[0].type === "paragraph" ? 1 : 0)
+    over(k, body, 3, "本节块数（节首句不计）")
+    const pts = s.items.filter(([b]) => typeof b.point === "string" && b.point)
+    over(k, pts.length, 1, "本节 point 个数")
+    // 每节最多 1 个 point：本节有表 / 图却一个 point 都没有时，只在第一块表 / 图上警告
+    const fig = s.items.find(([b]) => POINT_BLOCKS.includes(b.type))
+    if (fig && !pts.length) w.push(at("blocks[" + fig[1] + "].point") + ": " + fig[0].type + " 块缺 point（本节没有 point；写读者看完该得出的结论，≤30 字），已照常渲染")
+    for (const [b, i] of s.items) {
+      const p = "blocks[" + i + "]"
+      over(p + ".point", len(b.point), 30, "字数")
+      if (b.type === "paragraph") {
+        over(p + ".text", len(b.text), 120, "字数")
+        over(p + ".text", (String(b.text).match(/[。！？!?]+/g) ?? []).length, 3, "句数")
+      }
+      if (b.type === "list" || b.type === "steps") {
+        over(p + ".items", arr(b.items).length, 5, "项数")
+        arr(b.items).forEach((x, j) => over(p + ".items[" + j + "]", len(x?.title) + len(b.type === "list" ? x?.text : x?.detail), 70, "字数"))
+      }
+      if (b.type === "table" || b.type === "kv") over(p + ".rows", arr(b.rows).length, 8, "行数")
+      if (b.type === "flow" || b.type === "graph") {
+        over(p + ".nodes", arr(b.nodes).length, 8, "节点数")
+        arr(b.nodes).forEach((x, j) => over(p + ".nodes[" + j + "].detail", len(x?.detail), 40, "字数"))
+      }
+      if (b.type === "code") over(p + ".code", lines(b.code), 15, "行数")
+    }
+  }
+  over("blocks", total, UNIT_PAGE, "全页信息单元（表格的格、列表 / 步骤项、代码行）")
+  return w
+}
+
+// graph：节点 id 唯一，边两端引用已有节点，不成环（分层排布要求有向无环）
+function validateGraph(b: Block, p: string, e: string[]): void {
+  if (b.direction !== undefined && !["LR", "TB"].includes(b.direction as string)) e.push(p + ".direction: 期望 LR | TB，实际 " + JSON.stringify(b.direction))
+  if (!Array.isArray(b.nodes) || !Array.isArray(b.edges)) { e.push(p + ": nodes 与 edges 期望数组"); return }
+  const ids = new Set<string>()
+  b.nodes.forEach((n: J, i: number) => {
+    if (!isObj(n) || typeof n.id !== "string" || typeof n.label !== "string") e.push(p + ".nodes[" + i + "]: 期望 {id: string, label: string, detail?: string}")
+    else if (ids.has(n.id)) e.push(p + ".nodes[" + i + "].id: 重复 id " + JSON.stringify(n.id))
+    else ids.add(n.id)
+  })
+  const next = new Map<string, string[]>([...ids].map(id => [id, []]))
+  b.edges.forEach((x: J, i: number) => {
+    if (!isObj(x) || !ids.has(x.from as string) || !ids.has(x.to as string)) return e.push(p + ".edges[" + i + "]: from / to 须引用 nodes 中的 id，实际 " + JSON.stringify(x))
+    next.get(x.from as string)!.push(x.to as string)
+  })
+  const state = new Map<string, number>()
+  const cyclic = (v: string): boolean => { if (state.get(v) === 1) return true; if (state.get(v) === 2) return false; state.set(v, 1); const r = next.get(v)!.some(cyclic); state.set(v, 2); return r }
+  if ([...ids].some(cyclic)) e.push(p + ".edges: 存在环，graph 须为有向无环图")
+}
+
+// diff：patch（unified diff 文本）与 before/after 二选一；view 缺省 unified
+function validateDiff(b: Block, p: string, e: string[]): void {
+  if (b.view !== undefined && !["unified", "split"].includes(b.view as string)) e.push(p + ".view: 期望 unified | split，实际 " + JSON.stringify(b.view))
+  const hasPatch = typeof b.patch === "string" && b.patch.trim() !== ""
+  const hasPair = typeof b.before === "string" && typeof b.after === "string"
+  if (hasPatch && (b.before != null || b.after != null)) e.push(p + ": patch 与 before / after 只给其一")
+  if (!hasPatch && !hasPair) e.push(p + ": 需要 patch（unified diff 文本）或 before + after 两段文本")
+  if (!hasPatch && (typeof b.before === "string") !== (typeof b.after === "string")) e.push(p + ": before 与 after 须成对给出")
+}
+
+// ---------- 隐水印 ----------
+const ZW0 = "​", ZW1 = "‌", ZWB = "⁠"
+const toBits = (bytes: Uint8Array): number[] => [...bytes].flatMap(x => [7, 6, 5, 4, 3, 2, 1, 0].map(k => (x >> k) & 1))
+export const zwEncode = (s: string): string => ZWB + toBits(Buffer.from(s, "utf8")).map(b => b ? ZW1 : ZW0).join("") + ZWB
+export function zwDecode(text: string): J | null {
+  for (const m of text.matchAll(/⁠([​‌]{8,})⁠/g)) {
+    const bits = m[1], out = Buffer.alloc(bits.length >> 3)
+    for (let i = 0; i < out.length * 8; i++) out[i >> 3] |= (bits[i] === ZW1 ? 1 : 0) << (7 - (i & 7))
+    try { return JSON.parse(out.toString("utf8")) as J } catch { /* 下一处 */ }
+  }
+  return null
+}
+// 零宽串插在首字之后：复制段落任意包含首字的片段都携带载荷
+const withZw = (t: J, zw: string): J => typeof t === "string" && t ? [...t][0] + zw + [...t].slice(1).join("") : t
+
+const b64 = (s: string): string => Buffer.from(s, "utf8").toString("base64")
+const esc = (s: J): string => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+const unesc = (s: string): string => s.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&")
+const svgMeta = (svg: string, payload: string): string => svg.replace(/<svg\b[^>]*>/i, m => m + "<metadata>show-me:" + b64(payload) + "</metadata>")
+
+// 位图最低位：4 字节大端长度 + UTF-8 载荷，逐像素写 R、G、B 最低位，跳过 alpha < 255 的像素（与 renderer/src/watermark.ts 一致）
+export function embedLsb(px: Buffer, payload: string): boolean {
+  const data = Buffer.from(payload, "utf8"), all = Buffer.alloc(4 + data.length)
+  all.writeUInt32BE(data.length, 0); data.copy(all, 4)
+  const bits = all.length * 8
+  let b = 0
+  for (let p = 0; p < px.length && b < bits; p += 4) {
+    if (px[p + 3] !== 255) continue
+    for (let c = 0; c < 3 && b < bits; c++, b++) px[p + c] = (px[p + c] & 254) | ((all[b >> 3] >> (7 - (b & 7))) & 1)
+  }
+  return b === bits
+}
+export function extractLsb(px: Buffer): J | null {
+  const it = (function* () { for (let p = 0; p < px.length; p += 4) if (px[p + 3] === 255) for (let c = 0; c < 3; c++) yield px[p + c] & 1 })()
+  const byte = (): number => { let v = 0; for (let k = 0; k < 8; k++) { const n = it.next(); if (n.done) return -1; v = (v << 1) | n.value } return v }
+  const head = [byte(), byte(), byte(), byte()]
+  if (head.includes(-1)) return null
+  const len = ((head[0]! << 24) | (head[1]! << 16) | (head[2]! << 8) | head[3]!) >>> 0
+  if (!len || len > 65536) return null
+  const out = Buffer.alloc(len)
+  for (let i = 0; i < len; i++) { const v = byte(); if (v < 0) return null; out[i] = v }
+  try { return JSON.parse(out.toString("utf8")) as J } catch { return null }
+}
+
+// 最小 PNG 解码：仅 8 位 RGB / RGBA、非隔行；输出 RGBA
+export function decodePng(buf: Buffer): { width: number; height: number; data: Buffer } {
+  if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) throw new UserError("不是 PNG 文件")
+  let pos = 8, w = 0, h = 0, depth = 0, ct = 0, il = 0
+  const idat: Buffer[] = []
+  while (pos + 8 <= buf.length) {
+    const len = buf.readUInt32BE(pos), type = buf.toString("latin1", pos + 4, pos + 8), d = buf.subarray(pos + 8, pos + 8 + len)
+    if (type === "IHDR") { w = d.readUInt32BE(0); h = d.readUInt32BE(4); depth = d[8]!; ct = d[9]!; il = d[12]! }
+    else if (type === "IDAT") idat.push(d)
+    else if (type === "IEND") break
+    pos += 12 + len
+  }
+  if (depth !== 8 || (ct !== 2 && ct !== 6) || il !== 0) throw new UserError("仅支持 8 位 RGB/RGBA 非隔行 PNG（实际 位深 " + depth + "，颜色类型 " + ct + "，隔行 " + il + "）")
+  const bpp = ct === 6 ? 4 : 3, stride = w * bpp, raw = inflateSync(Buffer.concat(idat)), out = Buffer.alloc(w * h * 4)
+  let prev = Buffer.alloc(stride)
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)]!, line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)))
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? line[i - bpp]! : 0, b = prev[i]!, c = i >= bpp ? prev[i - bpp]! : 0
+      if (f === 1) line[i] += a
+      else if (f === 2) line[i] += b
+      else if (f === 3) line[i] += (a + b) >> 1
+      else if (f === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); line[i] += pa <= pb && pa <= pc ? a : pb <= pc ? b : c }
+    }
+    for (let x = 0; x < w; x++) for (let k = 0; k < 4; k++) out[(y * w + x) * 4 + k] = k < bpp ? line[x * bpp + k]! : 255
+    prev = line
+  }
+  return { width: w, height: h, data: out }
+}
+
+export function decode(buf: Buffer): { via: string; payload: J } | null {
+  if (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47) {
+    const p = extractLsb(decodePng(buf).data)
+    return (p && { via: "png-lsb", payload: p }) as { via: string; payload: J } | null
+  }
+  const s = buf.toString("utf8")
+  const m: Record<string, string> = {}
+  for (const [, k, v] of s.matchAll(/<meta name="show-me:(\w+)" content="([^"]*)"/g)) m[k] = unesc(v)
+  if (m.id) return { via: "meta", payload: { id: m.id, author: m.author, version: Number(m.version), time: m.time } }
+  for (const [via, re] of [["comment", /<!-- show-me:([A-Za-z0-9+/=]+) -->/], ["svg-metadata", /<metadata>show-me:([A-Za-z0-9+/=]+)<\/metadata>/]] as const) {
+    const x = re.exec(s)
+    if (x) try { return { via, payload: JSON.parse(Buffer.from(x[1], "base64").toString("utf8")) as J } } catch { /* 继续 */ }
+  }
+  const z = zwDecode(s)
+  return (z && { via: "zero-width", payload: z }) as { via: string; payload: J } | null
+}
+
+// ---------- 作者头像 ----------
+// 内置图标：名字 → 公开 SVG 地址（来源与许可见 references/config.md「内置图标」）
+const SI = "https://cdn.simpleicons.org/", IFY = "https://api.iconify.design/"
+export const ICONS: Record<string, string> = {
+  github: SI + "github", gitlab: SI + "gitlab", gitee: SI + "gitee", qq: SI + "qq", wechat: SI + "wechat",
+  x: SI + "x", weibo: SI + "sinaweibo", bilibili: SI + "bilibili", discord: SI + "discord", telegram: SI + "telegram",
+  facebook: SI + "facebook", whatsapp: SI + "whatsapp", youtube: SI + "youtube", zhihu: SI + "zhihu", juejin: SI + "juejin", npm: SI + "npm",
+  // Simple Icons 已下架或未收录的品牌改用 Iconify
+  slack: IFY + "logos/slack-icon.svg", linkedin: IFY + "logos/linkedin-icon.svg",
+  feishu: IFY + "icon-park/lark.svg", lark: IFY + "icon-park/lark.svg",
+  email: IFY + "mdi/email.svg", website: IFY + "mdi/web.svg",
+}
+export const ICON_ALIASES: Record<string, string> = {
+  tg: "telegram", twitter: "x", "飞书": "feishu", "微信": "wechat", weixin: "wechat", "微博": "weibo", "b站": "bilibili",
+  "知乎": "zhihu", "掘金": "juejin", "码云": "gitee", larksuite: "lark", fb: "facebook", wa: "whatsapp",
+  mail: "email", "邮箱": "email", web: "website", site: "website", homepage: "website", "主页": "website",
+}
+// 作者有 url、未写 avatar 时按域名配内置图标；更具体的域名排在前面
+export const ICON_DOMAINS: [string, string][] = [
+  ["weixin.qq.com", "wechat"], ["wx.qq.com", "wechat"], ["qq.com", "qq"],
+  ["github.com", "github"], ["github.io", "github"], ["gitlab.com", "gitlab"], ["gitee.com", "gitee"],
+  ["x.com", "x"], ["twitter.com", "x"], ["weibo.com", "weibo"], ["weibo.cn", "weibo"], ["bilibili.com", "bilibili"], ["b23.tv", "bilibili"],
+  ["discord.com", "discord"], ["discord.gg", "discord"], ["slack.com", "slack"], ["t.me", "telegram"], ["telegram.org", "telegram"], ["telegram.me", "telegram"],
+  ["facebook.com", "facebook"], ["fb.com", "facebook"], ["feishu.cn", "feishu"], ["larksuite.com", "lark"], ["whatsapp.com", "whatsapp"], ["wa.me", "whatsapp"],
+  ["linkedin.com", "linkedin"], ["youtube.com", "youtube"], ["youtu.be", "youtube"], ["zhihu.com", "zhihu"], ["juejin.cn", "juejin"], ["npmjs.com", "npm"],
+]
+const ICON_TIMEOUT = 10_000, ICON_MAX = 200 * 1024
+const AVATAR_EXT = [".png", ".jpg", ".jpeg", ".svg", ".webp"]
+const AVATAR_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".webp": "image/webp" }
+const SVG_RE = /^﻿?\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg\b/i
+export const iconDir = (env: NodeJS.ProcessEnv): string => env.SHOW_ME_ICON_DIR ? resolve(env.SHOW_ME_ICON_DIR) : join(tmpdir(), "show-me", "icon")
+export const builtinIcon = (s: J): string | undefined => { const k = String(s).trim().toLowerCase(); const n = ICON_ALIASES[k] ?? k; return Object.hasOwn(ICONS, n) ? n : undefined }
+export function iconForUrl(u: string): string | undefined {
+  let h
+  try { h = new URL(u).hostname.toLowerCase() } catch { return undefined }
+  return ICON_DOMAINS.find(([d]) => h === d || h.endsWith("." + d))?.[1]
+}
+
+// 按魔数判断图片类型，返回扩展名；不是支持的图片返回 undefined
+function sniff(buf: Buffer): string | undefined {
+  if (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47) return ".png"
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return ".jpg"
+  if (buf.length >= 12 && buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP") return ".webp"
+  if (SVG_RE.test(buf.toString("utf8", 0, 4096))) return ".svg"
+  return undefined
+}
+
+// 最小清洗：去 <script>、on* 事件属性、指向外部（http、//、javascript:）的 href / xlink:href
+// shortcut: 正则清洗不处理 CSS 里的 url()/@import；页面里头像只作 <img> 显示（不执行脚本、不加载外部资源），需要内联进 DOM 时再换真正的解析器
+export const cleanSvg = (s: string): string => s
+  .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "").replace(/<script\b[^>]*\/>/gi, "")
+  .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+  .replace(/\s(?:xlink:)?href\s*=\s*("\s*(?:https?:|javascript:|\/\/)[^"]*"|'\s*(?:https?:|javascript:|\/\/)[^']*')/gi, "")
+
+function dataUri(buf: Buffer, ext: string): string {
+  if (ext === ".svg") return "data:image/svg+xml;base64," + b64(cleanSvg(buf.toString("utf8")))
+  return "data:" + AVATAR_MIME[ext] + ";base64," + buf.toString("base64")
+}
+
+async function download(url: string): Promise<Buffer> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(ICON_TIMEOUT), redirect: "follow" })
+  if (!res.ok) throw new Error("下载失败 HTTP " + res.status)
+  if (Number(res.headers.get("content-length")) > ICON_MAX) throw new Error("超过 200 KB 上限")
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) {
+    size += c.length
+    if (size > ICON_MAX) throw new Error("超过 200 KB 上限")
+    chunks.push(c)
+  }
+  return Buffer.concat(chunks)
+}
+
+// 缓存：文件已存在直接用、不更新；不存在才下载，临时文件 + rename 原子落盘
+async function cachedIcon(url: string, dir: string, stem: string): Promise<string> {
+  for (const ext of AVATAR_EXT) {
+    const f = join(dir, stem + ext)
+    if (existsSync(f)) {
+      const buf = readFileSync(f), t = sniff(buf)
+      if (!t) throw new Error("缓存文件不是支持的图片：" + f)
+      return dataUri(buf, t)
+    }
+  }
+  let buf
+  try { buf = await download(url) } catch (e) {
+    const err = e as Error & { cause?: { code?: string } }
+    throw new Error(err.name === "TimeoutError" ? "下载超时（10 秒）" : err.message.startsWith("下载失败") || err.message.startsWith("超过") ? err.message : "下载失败：" + (err.cause?.code ?? err.message))
+  }
+  const t = sniff(buf)
+  if (!t) throw new Error("下载内容不是 PNG / JPEG / WebP / SVG 图片")
+  mkdirSync(dir, { recursive: true })
+  const f = join(dir, stem + t), tmp = f + "." + process.pid + "." + randomUUID().slice(0, 8) + ".tmp"
+  writeFileSync(tmp, buf)
+  renameSync(tmp, f)
+  return dataUri(buf, t)
+}
+
+// 单位作者的头像 data URI；拿不到抛 Error（调用方转警告），项目级路径越界抛 UserError
+async function avatarOf(a: Author, { dir, base, project, root, file }: { dir: string; base: string; project: boolean; root: string; file: string | undefined }): Promise<string | undefined> {
+  const v = a.avatar
+  if (v == null) {
+    const n = a.url && iconForUrl(a.url)
+    return n ? cachedIcon(ICONS[n], dir, n) : undefined
+  }
+  const n = builtinIcon(v)
+  if (n) return cachedIcon(ICONS[n], dir, n)
+  if (/^https?:\/\//i.test(v)) return cachedIcon(v, dir, createHash("sha256").update(v).digest("hex").slice(0, 16))
+  if (SVG_RE.test(v)) return dataUri(Buffer.from(v, "utf8"), ".svg")
+  const p = resolve(base, v)
+  if (project && existsSync(p) && !inside(root, real(p))) throw new UserError(file + ": author.avatar: 路径必须在项目根 " + root + " 内，实际 " + real(p))
+  if (!AVATAR_EXT.includes(extname(p).toLowerCase())) throw new Error("不支持的格式（可用：" + AVATAR_EXT.join(" ") + "）：" + p)
+  if (!existsSync(p)) throw new Error("文件不存在：" + p)
+  const buf = readFileSync(p), t = sniff(buf)
+  if (!t) throw new Error("文件内容不是 PNG / JPEG / WebP / SVG 图片：" + p)
+  return dataUri(buf, t)
+}
+
+// 失败只警告、该作者不显示头像，页面照常生成
+export async function resolveAvatars(authors: Author[], { env, root, sysDir, files, sources }: { env: NodeJS.ProcessEnv; root: string; sysDir: string; files: Record<"system" | "project", string>; sources: Record<string, string> }): Promise<(string | undefined)[]> {
+  const layer = sources.author ?? sources["author.avatar"]
+  const ctx = { dir: iconDir(env), base: layer === "project" ? root : sysDir, project: layer === "project", root, file: layer ? files[layer as "system" | "project"] : undefined }
+  return Promise.all(authors.map(async (a, i) => {
+    try { return await avatarOf(a, ctx) }
+    catch (e) {
+      if (e instanceof UserError) throw e
+      const what = a.avatar == null ? "按链接域名配的内置图标" : a.avatar.length > 60 ? a.avatar.slice(0, 60) + "…" : a.avatar
+      process.stderr.write("show-me: 警告: author[" + i + "] " + a.name + ": 头像 " + JSON.stringify(what) + " " + errText(e) + "，该作者不显示头像\n")
+      return undefined
+    }
+  }))
+}
+
+// ---------- render ----------
+const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" }
+function inlineImage(p: string, payload: string, field: string): string {
+  const mime = MIME[extname(p).toLowerCase()]
+  if (!mime) throw new UserError(field + ": 不支持的图片格式 " + p + "（可用：" + Object.keys(MIME).join(" ") + "）")
+  if (!existsSync(p)) throw new UserError(field + ": 文件不存在：" + p)
+  if (mime === "image/svg+xml") {
+    const svg = readFileSync(p, "utf8")
+    return "data:image/svg+xml;base64," + b64(payload ? svgMeta(svg, payload) : svg)
+  }
+  return "data:" + mime + ";base64," + readFileSync(p).toString("base64")
+}
+
+export function skillVersion(): string {
+  const m = /^---\n[\s\S]*?^version:\s*["']?([^\s"']+)/m.exec(readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8"))
+  return m ? m[1] : "0.0.0"
+}
+
+const pad = (n: number): string => String(n).padStart(2, "0")
+const ymd = (d: Date): string => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+
+// topic 已由 TOPIC_RE 限定为字母、数字与 . _ -，正则里只需转义点号
+export function versions(dir: string, topic: string): number[] {
+  const re = new RegExp("^" + topic.replace(/\./g, "\\.") + "-v(\\d+)\\.html$", "u")
+  return existsSync(dir) ? readdirSync(dir).map(f => re.exec(f)).filter((m): m is RegExpExecArray => m !== null).map(m => Number(m[1])) : []
+}
+
+export async function render(contentFile: string, { out, style: cliStyle, noOpen = false, cwd = process.cwd(), env = process.env, now = new Date() }: { out?: string; style?: string; noOpen?: boolean; cwd?: string; env?: NodeJS.ProcessEnv; now?: Date } = {}): Promise<{ path: string; style: string; version: number }> {
+  const cf = resolve(cwd, contentFile)
+  const content = readJson(cf) as Content
+  for (const w of validateContent(content, cf)) process.stderr.write("show-me: 警告: " + w + "\n")
+  if (cliStyle !== undefined && !STYLES.includes(cliStyle)) throw new UserError("--style: 期望 " + STYLES.join(" | ") + "，实际 " + JSON.stringify(cliStyle))
+  const { root, sysDir, files, config, sources } = loadConfig({ cwd, env })
+  const topic = content.topic
+  const style = cliStyle ?? content.style ?? config.byType[content.type] ?? config.style
+  const dir = out ? dirname(resolve(cwd, out)) : sources.outDir === "project" ? checkOutDir(root, config.outDir, topic, files.project) : resolve(root, config.outDir.replaceAll("{topic}", topic))
+  const prevN = Math.max(0, ...versions(dir, topic))
+  const version = prevN + 1
+  const file = out ? resolve(cwd, out) : join(dir, topic + "-v" + version + ".html")
+  const prev = prevN && existsSync(join(dir, topic + "-v" + prevN + ".html")) ? topic + "-v" + prevN + ".html" : undefined
+
+  const hid = config.watermark.hidden, vis = config.watermark.visible
+  const date = ymd(now), generated = date + " " + pad(now.getHours()) + ":" + pad(now.getMinutes())
+  // 多位作者统一成数组，名字用「、」连接；隐水印载荷 author 仍是字符串，旧页面 decode 不受影响
+  const cfgAuthor = config.author
+  const authors: Author[] = Array.isArray(cfgAuthor) ? cfgAuthor : [cfgAuthor]
+  const names = authors.map(a => a.name).join("、")
+  // 内容 meta.author 覆盖时页头不显示配置作者，也就不取头像
+  const avatars: (string | undefined)[] = content.meta?.author != null ? [] : await resolveAvatars(authors, { env, root, sysDir, files, sources })
+  const payloadObj = { id: randomUUID(), author: names, version, time: now.toISOString() }
+  const payload = JSON.stringify(payloadObj)
+  const zw = hid.zeroWidth ? zwEncode(payload) : ""
+  const baseDir = dirname(cf)
+  const blocks: Block[] = content.blocks.map((b, i) => {
+    if (b.type === "paragraph" && zw) return { ...b, text: withZw(b.text, zw) }
+    if (b.type === "image") {
+      const src = b.src as string
+      if (/^data:/i.test(src)) return b
+      if (/^[a-z][a-z0-9+.-]*:/i.test(src)) throw new UserError(cf + ": blocks[" + i + "].src: 页面须离线，只接受本地文件路径或 data: URI，实际 " + src)
+      return { ...b, src: inlineImage(resolve(baseDir, src), hid.images ? payload : "", cf + ": blocks[" + i + "].src") }
+    }
+    return b
+  })
+  const page = {
+    ...content,
+    subtitle: content.subtitle ?? "",
+    summary: { ...content.summary, points: content.summary.points ?? [], text: zw ? withZw(content.summary.text, zw) : content.summary.text },
+    blocks,
+    meta: {
+      ...content.meta,
+      author: content.meta?.author != null ? [content.meta.author].flat().join("、") : names,
+      date: content.meta?.date ?? date,
+      generated, version, kind: content.type,
+      byline: content.meta?.author != null ? undefined : authors.map(({ name, url }, i) => ({ name, url, ...(avatars[i] ? { avatar: avatars[i] } : {}) })),
+      logo: config.logo ? inlineImage(config.logo, hid.images ? payload : "", "logo") : undefined,
+    },
+    watermark: vis.enabled ? vis.text.replaceAll("{author}", names).replaceAll("{date}", date) : null,
+    showme: {
+      version: skillVersion(), style, prev, watermarkOpacity: vis.opacity,
+      payload: hid.pattern || hid.images ? payload : undefined, pattern: hid.pattern, images: hid.images,
+    },
+  }
+  if (!page.changes?.length || version < 2) delete page.changes
+
+  const tplFile = template(style)
+  const tpl = readFileSync(tplFile, "utf8")
+  if (tpl.split(MARKER).length !== 2) throw new Error("渲染器模板缺少唯一注入标记：" + tplFile)
+  // 用到的第三方库内联为 <script>（在 page-data 前，React 挂载时 window 全局已在）；缺失只提示、该块降级，页面照常生成
+  const libDirHere = libDir(env), missing = missingLibs(page.blocks, style, env)
+  const libBytes: Record<string, number> = {}
+  for (const name of missing) process.stderr.write("show-me: 提示: " + name + " 未安装（缺 " + join(libDirHere, LIB_FILES[name]) + "），相关块降级显示、页面照常生成；安装：pnpm / yarn / npm --cwd " + SKILL_DIR + "/renderer install\n")
+  const libTags = libsFor(page.blocks, style).filter(name => !missing.includes(name)).map(name => {
+    const code = readFileSync(join(libDirHere, LIB_FILES[name]), "utf8")
+    if (code.includes("</script")) throw new Error(name + " 的 dist 含 </script>，无法安全内联：" + LIB_FILES[name])
+    libBytes[name] = Buffer.byteLength(code)
+    return "<script>" + code + "</script>"
+  }).join("")
+  const json = JSON.stringify(page).replace(/</g, "\\u003c")
+  const head = "<title>" + esc(content.title) + "</title>" + (hid.meta
+    ? Object.entries(payloadObj).map(([k, v]) => '<meta name="show-me:' + k + '" content="' + esc(v) + '">').join("") + "<!-- show-me:" + b64(payload) + " -->"
+    : "")
+  // 明暗写进 <html data-theme>：首帧即按配置配色，不等脚本
+  const html = tpl.replace(/<html\b[^>]*>/i, t => t.replace(/ data-theme="[^"]*"/, "").replace(/>$/, ' data-theme="' + config.theme + '">'))
+    .replace(/<title>[^<]*<\/title>/, () => head).replace(MARKER, () => libTags + '<script type="application/json" id="page-data">' + json + "</script>")
+  const bytes = Buffer.byteLength(html)
+  // 上限只约束内容本身：内联的第三方库体积不计入（Object.values(libBytes) 已含全部内联库）
+  const libTotal = Object.values(libBytes).reduce((a, b) => a + b, 0)
+  if (bytes - libTotal > MAX_BYTES) throw new UserError("产物 " + (bytes - libTotal) + " 字节（不含内联库），超过上限 " + MAX_BYTES + "（1.5MB）；压缩或移除内容中的图片后重试")
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, html)
+  if (!noOpen && config.open) openFile(file)
+  return { path: file, style, version }
+}
+
+function openFile(file: string): void {
+  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? null : "xdg-open"
+  if (!cmd) return
+  const p = spawn(cmd, [file], { detached: true, stdio: "ignore" })
+  p.on("error", () => {})
+  p.unref()
+}
+
+// ---------- config 子命令 ----------
+// 点路径 → 该键的 schema；未知键报错并列出可用键
+export function schemaAt(key: string): { schema: Schema; parts: string[] } {
+  let sc: Schema = SCHEMA
+  const parts = String(key ?? "").split(".")
+  if (!key || parts.some(p => !p)) throw new UserError("config: 缺少键名或键名为空段：" + JSON.stringify(key))
+  parts.forEach((p, i) => {
+    const at = parts.slice(0, i + 1).join(".")
+    if (sc.t === "authors") sc = sc.item
+    if (sc.t === "object") {
+      if (!(p in sc.keys)) throw new UserError(at + ": 未知键（可用：" + Object.keys(sc.keys).join(", ") + "）")
+      sc = sc.keys[p]
+    } else if (sc.t === "map") {
+      if (!sc.keyOf.includes(p)) throw new UserError(at + ": 未知键（可用：" + sc.keyOf.join(", ") + "）")
+      sc = sc.value
+    } else throw new UserError(at + ": 未知键（" + parts.slice(0, i).join(".") + " 不是对象）")
+  })
+  return { schema: sc, parts }
+}
+
+// 按键的类型解析命令行值：null 表示沿用下一层；布尔、数字、对象按字面解析，其余按字符串
+export function parseValue(raw: string, schema: Schema, key: string): J {
+  if (raw === "null") return null
+  const fail = (): never => { throw new UserError(key + ": 期望 " + want(schema) + "，实际 " + JSON.stringify(raw)) }
+  if (schema.t === "boolean") return raw === "true" ? true : raw === "false" ? false : fail()
+  if (schema.t === "number") { const n = Number(raw); return raw.trim() !== "" && Number.isFinite(n) ? n : fail() }
+  if (schema.t === "object" || schema.t === "map" || schema.t === "authors") { try { return JSON.parse(raw) as J } catch { return fail() } }
+  return raw
+}
+
+// author 为数组（多位作者）时点路径 author.name / author.url 无确定目标：报错，要求整体读写 author
+function noAuthorPath(parts: string[], v: J, where: string): void {
+  if (parts[0] === "author" && parts.length > 1 && Array.isArray(v)) throw new UserError(where + parts.join(".") + ": author 当前是数组（多位作者），不支持点路径；用 config get / set / unset author 整体读写，例如 config set author '[{\"name\":\"甲\"},{\"name\":\"乙\"}]'")
+}
+const getIn = (o: J, parts: string[]): J => parts.reduce((v: J, p: string) => (isObj(v) ? v[p] : undefined), o)
+function setIn(o: Record<string, J>, parts: string[], v: J): void {
+  let cur = o
+  for (const p of parts.slice(0, -1)) { const next = isObj(cur[p]) ? cur[p] : {}; cur[p] = next; cur = next }
+  cur[parts.at(-1)!] = v
+}
+// 删除叶子后自下而上清掉变空的对象
+function unsetIn(o: Record<string, J>, parts: string[]): boolean {
+  const chain: Record<string, J>[] = [o]
+  for (const p of parts.slice(0, -1)) { const n = chain.at(-1)![p]; if (!isObj(n)) return false; chain.push(n) }
+  const last = chain.at(-1)!
+  if (!(parts.at(-1)! in last)) return false
+  delete last[parts.at(-1)!]
+  for (let i = chain.length - 1; i > 0; i--) if (!Object.keys(chain[i]).length) delete chain[i - 1]![parts[i - 1]!]
+  return true
+}
+
+function atomicWrite(file: string, obj: J): void {
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = file + "." + process.pid + ".tmp"
+  writeFileSync(tmp, JSON.stringify(obj, null, 2) + "\n")
+  renameSync(tmp, file)
+}
+
+export function configSet(key: string, raw: string, { project = false, cwd = process.cwd(), env = process.env }: { project?: boolean } & LoadOpts = {}) {
+  const { schema, parts } = schemaAt(key)
+  if (raw === undefined) throw new UserError("config set: 缺少值")
+  const value = parseValue(raw, schema, key)
+  const { root, sysDir, files } = configFiles({ cwd, env })
+  const file = project ? files.project : files.system
+  const obj = existsSync(file) ? readConfigFile(file) : {}
+  if (!isObj(obj)) throw new UserError(file + ": <根>: 期望 object")
+  noAuthorPath(parts, obj.author, file + ": ")
+  setIn(obj, parts, value)
+  const errors = validate(obj, SCHEMA, "", file, [])
+  if (errors.length) throw new UserError(errors.join("\n"))
+  // 写入前按 loadConfig 的同一规则检查路径
+  if (key === "logo" && value !== null) {
+    const p = resolve(project ? root : sysDir, value as string)
+    if (!existsSync(p)) throw new UserError(file + ": logo: 文件不存在：" + p)
+    if (project && !inside(root, real(p))) throw new UserError(file + ": logo: 路径必须在项目根 " + root + " 内，实际 " + real(p))
+    if (![".png", ".svg"].includes(extname(p).toLowerCase())) throw new UserError(file + ": logo: 只支持 .png / .svg，实际 " + p)
+  }
+  if (key === "outDir" && value !== null && project) checkOutDir(root, value as string, "_", file)
+  atomicWrite(file, obj)
+  return { action: "set", layer: project ? "project" : "system", file, key, value }
+}
+
+export function configUnset(key: string, { project = false, cwd = process.cwd(), env = process.env }: { project?: boolean } & LoadOpts = {}) {
+  const { parts } = schemaAt(key)
+  const { files } = configFiles({ cwd, env })
+  const file = project ? files.project : files.system
+  if (!existsSync(file)) return { action: "unset", layer: project ? "project" : "system", file, key, removed: false }
+  const obj = readJson(file)
+  if (isObj(obj)) noAuthorPath(parts, obj.author, file + ": ")
+  const removed = isObj(obj) && unsetIn(obj, parts)
+  if (removed) atomicWrite(file, obj)
+  return { action: "unset", layer: project ? "project" : "system", file, key, removed }
+}
+
+export function configShow(opts: LoadOpts = {}) {
+  const { root, files, config, sources } = loadConfig(opts)
+  return { root, files: { system: { path: files.system, exists: existsSync(files.system) }, project: { path: files.project, exists: existsSync(files.project) } }, config, sources }
+}
+
+export function configGet(key: string, opts: LoadOpts = {}) {
+  const { parts } = schemaAt(key)
+  const { config, sources } = loadConfig(opts)
+  noAuthorPath(parts, config.author, "")
+  const sub = Object.fromEntries(Object.entries(sources).filter(([k]) => k === key || k.startsWith(key + ".")))
+  return { key, value: getIn(config, parts) ?? null, source: key in sources ? sources[key] : sub }
+}
+
+// ---------- 入口 ----------
+const USAGE = "用法：\n  show-me render <content.json> [--out <file>] [--no-open] [--style paper|sketch|terminal]\n  show-me decode <file | ->\n  show-me config [show | get <key> | set <key> <value> | unset <key>] [--project]"
+
+export function main(argv: string[]): string | Promise<string> {
+  const [cmd, ...rest] = argv
+  if (cmd === "render") {
+    const opts: { noOpen?: boolean; out?: string; style?: string } = {}
+    const pos: string[] = []
+    for (let i = 0; i < rest.length; i++) {
+      const a = rest[i]!
+      if (a === "--no-open") opts.noOpen = true
+      else if (a === "--out" || a === "--style") {
+        if (rest[i + 1] === undefined) throw new UserError(a + " 缺少参数")
+        if (a === "--out") opts.out = rest[++i]
+        else opts.style = rest[++i]
+      }
+      else if (a.startsWith("--")) throw new UserError("未知参数 " + a + "\n" + USAGE)
+      else pos.push(a)
+    }
+    if (pos.length !== 1) throw new UserError(USAGE)
+    return render(pos[0]!, opts).then(r => JSON.stringify(r))
+  }
+  if (cmd === "decode") {
+    if (rest.length !== 1) throw new UserError(USAGE)
+    const r = decode(rest[0] === "-" ? readFileSync(0) : readFileSync(rest[0]!))
+    if (!r) throw new UserError("未找到 show-me 水印载荷")
+    return JSON.stringify(r)
+  }
+  if (cmd === "config") {
+    const project = rest.includes("--project")
+    const args = rest.filter(a => a !== "--project")
+    const bad = args.find(a => a.startsWith("--"))
+    if (bad) throw new UserError("未知参数 " + bad + "\n" + USAGE)
+    const [sub = "show", key, value] = args
+    const need = (n: number): void => { if (args.length !== n) throw new UserError(USAGE) }
+    if (sub === "show") { need(args.length ? 1 : 0); if (project) throw new UserError("config show 不接受 --project（总是展示两层合并结果）"); return JSON.stringify(configShow(), null, 2) }
+    if (sub === "get") { need(2); return JSON.stringify(configGet(key!)) }
+    if (sub === "set") { need(3); return JSON.stringify(configSet(key!, value!, { project })) }
+    if (sub === "unset") { need(2); return JSON.stringify(configUnset(key!, { project })) }
+    throw new UserError("未知 config 子命令 " + sub + "\n" + USAGE)
+  }
+  throw new UserError(USAGE)
+}
+
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
+  Promise.resolve().then(() => main(process.argv.slice(2))).then(out => process.stdout.write(out + "\n"), e => {
+    process.stderr.write("show-me: " + (e instanceof UserError ? e.message : e instanceof Error ? e.stack : String(e)) + "\n")
+    process.exitCode = e instanceof UserError ? 2 : 1
+  })
+}

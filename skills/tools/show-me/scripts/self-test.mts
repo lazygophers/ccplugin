@@ -1,0 +1,1087 @@
+// show-me 自测：node skills/tools/show-me/scripts/self-test.mjs
+// 只写 os.tmpdir() 下的临时目录，结束删除；系统级配置经 SHOW_ME_HOME 重定向；不打开浏览器
+import { test, after } from "node:test"
+import assert from "node:assert/strict"
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync, statSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { execFile, spawnSync } from "node:child_process"
+import { createServer } from "node:http"
+import { deflateSync, crc32 } from "node:zlib"
+import { fileURLToPath } from "node:url"
+import { createHash } from "node:crypto"
+import * as sm from "./show-me.mjs"
+import { type Author } from "./show-me.mjs"
+
+// 自测工具链的共享形态：sandbox 句柄与「任意 JSON 值」补丁
+type Sandbox = { base: string; root: string; home: string; icons: string; libs: string; env: NodeJS.ProcessEnv }
+type JPatch = Record<string, unknown>
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), "show-me.mjs")
+const TMP = realpathSync(mkdtempSync(join(tmpdir(), "show-me-test-")))
+// 真实 renderer/node_modules 基线：跑完自测核对没被动过（自测全走 SHOW_ME_LIB_DIR 夹具）
+const NM_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "renderer", "node_modules")
+const NM_MTIME = existsSync(NM_DIR) ? statSync(NM_DIR).mtimeMs : null
+after(() => rmSync(TMP, { recursive: true, force: true }))
+
+let n = 0
+// 每个用例一套独立的项目根与系统级目录
+function sandbox({ system, project, libless }: { system?: JPatch; project?: JPatch; libless?: boolean } = {}): Sandbox {
+  const base = join(TMP, "case" + ++n), root = join(base, "proj"), home = join(base, "home")
+  mkdirSync(join(root, ".claude", ".show-me"), { recursive: true })
+  mkdirSync(home, { recursive: true })
+  writeFileSync(join(home, "config.json"), JSON.stringify({ open: false, ...system }))
+  if (project) writeFileSync(join(root, ".claude", ".show-me", "config.json"), JSON.stringify(project))
+  // 头像缓存重定向到用例目录并预置 github 图标（默认作者按域名配它）：自测不联网、不写真实 os.tmpdir()/show-me/icon
+  const icons = join(base, "icons")
+  mkdirSync(icons, { recursive: true })
+  writeFileSync(join(icons, "github.svg"), GH_SVG)
+  // 第三方库夹具：SHOW_ME_LIB_DIR 指向夹具（stub 库），自测不依赖真实 renderer/node_modules
+  const libs = join(base, "libs")
+  mkdirSync(join(libs, "diff", "dist"), { recursive: true })
+  if (!libless) {
+    writeFileSync(join(libs, "diff", "dist", "diff.min.js"), DIFF_STUB)
+    mkdirSync(join(libs, "echarts", "dist"), { recursive: true })
+    writeFileSync(join(libs, "echarts", "dist", "echarts.min.js"), ECHARTS_STUB)
+    mkdirSync(join(libs, "svg2roughjs", "dist"), { recursive: true })
+    writeFileSync(join(libs, "svg2roughjs", "dist", "svg2roughjs.umd.min.js"), S2R_STUB)
+    mkdirSync(join(libs, "mermaid", "dist"), { recursive: true })
+    writeFileSync(join(libs, "mermaid", "dist", "mermaid.min.js"), MERMAID_STUB)
+  }
+  return { base, root, home, icons, libs, env: { ...process.env, SHOW_ME_HOME: home, SHOW_ME_ICON_DIR: icons, SHOW_ME_LIB_DIR: libs } }
+}
+const GH_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>gh-stub</title><circle cx="12" cy="12" r="10"/></svg>'
+// diff 库 stub：UMD 装到 window.Diff；parsePatch 按行解析 hunk，diffLines 不同则整段删+整段加（自测只验内联与接线，不验 jsdiff 语义）
+const DIFF_STUB = `this.Diff = { /*DiffStubMarker*/
+  parsePatch(s) {
+    const files = []; let cur = null
+    for (const line of s.replace(/\\n$/, "").split("\\n")) {
+      const m = /^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@/.exec(line)
+      if (m) { cur = { hunks: [{ oldStart: +m[1], oldLines: +(m[2] ?? 1), newStart: +m[3], newLines: +(m[4] ?? 1), lines: [] }] }; files.push(cur) }
+      else if (cur) cur.hunks[0].lines.push(line)
+    }
+    return files
+  },
+  diffLines(a, b) { return a === b ? [{ value: a }] : [{ value: a, removed: true }, { value: b, added: true }] },
+}`
+// echarts 库 stub：init 往容器塞一个 <svg> 并返回空实现（自测只验内联与接线，不验 ECharts 语义）
+const ECHARTS_STUB = `this.echarts = { /*EchartsStubMarker*/ init(el) { el.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg")); return { setOption() {}, dispose() {}, getDom() { return el } } } }`
+// svg2roughjs 库 stub：render 往目标容器打 data-rough 标记
+const S2R_STUB = `this.svg2roughjs = { /*S2rStubMarker*/ OutputType: { SVG: 0, CANVAS: 1 }, Svg2Roughjs: function (target) { this.svg = null; this.backgroundColor = null; this.roughConfig = {}; this.target = target; this.sketch = () => { this.target.setAttribute("data-rough", "on"); return Promise.resolve() } } }`
+// mermaid 库 stub：initialize 把 look 记到 <body data-mmd-look>，run 往节点打 data-mermaid-run 标记
+const MERMAID_STUB = `this.mermaid = { /*MermaidStubMarker*/ initialize(o) { document.body.setAttribute("data-mmd-look", (o && o.look) || "") }, run(o) { for (const el of (o && o.nodes) || []) el.setAttribute("data-mermaid-run", "on"); return Promise.resolve() } }`
+const run = (sb: Sandbox, args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: sb.root, env: sb.env, encoding: "utf8" })
+
+const CONTENT = {
+  topic: "demo", type: "explain", title: "示例页", subtitle: "自测",
+  summary: { point: "一句话结论", text: "摘要段落，用于检验零宽字符写入。", points: ["要点一"] },
+  blocks: [
+    { type: "heading", text: "第一节" },
+    { type: "paragraph", text: "正文段落一。" },
+    { type: "flow", caption: "流程", nodes: [{ id: "a", label: "甲", detail: "a" }, { id: "b", label: "乙", detail: "b" }] },
+    { type: "table", caption: "表", columns: ["键", "值"], rows: [["k", "v"]] },
+    { type: "chart", caption: "图", unit: "ms", series: [{ key: "p50", label: "P50" }], data: [{ stage: "x", p50: 1 }] },
+    { type: "code", caption: "代码", lang: "bash", filename: "a.sh", code: "echo hi" },
+    { type: "steps", items: [{ title: "一", detail: "做事" }] },
+  ],
+  references: [{ text: "规格", source: "spec-v2.md" }],
+}
+function writeContent(sb: { root: string }, patch: object = {}) {
+  const f = join(sb.root, "content.json")
+  writeFileSync(f, JSON.stringify({ ...CONTENT, ...patch }))
+  return f
+}
+const pageData = (html: string): any => JSON.parse(/<script type="application\/json" id="page-data">([\s\S]*?)<\/script>/.exec(html)![1])
+
+test("配置：项目级 > 系统级 > 默认，对象逐键合并，数组/字符串整体替换", () => {
+  const sb = sandbox({
+    system: { style: "terminal", author: { name: "落心", url: "https://example.com/u" }, watermark: { visible: { text: "系统 · {date}" } } },
+    project: { watermark: { visible: { text: "内部资料 · {date}" } }, byType: { explain: "sketch" } },
+  })
+  const { config, sources } = sm.loadConfig({ cwd: sb.root, env: sb.env })
+  assert.equal(config.style, "terminal"); assert.equal(sources.style, "system")
+  assert.equal((config.author as Author).name, "落心"); assert.equal(sources["author.name"], "system")
+  assert.equal(config.watermark.visible.text, "内部资料 · {date}"); assert.equal(sources["watermark.visible.text"], "project")
+  assert.equal(config.watermark.visible.opacity, 0.06); assert.equal(sources["watermark.visible.opacity"], "default")
+  assert.equal(config.byType.explain, "sketch"); assert.equal(sources["byType.explain"], "project")
+  assert.equal(config.open, false)
+})
+
+test("风格决定顺序：--style > 内容 style > byType[type] > style > sketch", () => {
+  const sb = sandbox({ system: { style: "terminal" }, project: { byType: { explain: "sketch" } } })
+  const f = writeContent(sb)
+  const r1 = JSON.parse(run(sb, ["render", f, "--no-open"]).stdout); assert.equal(r1.style, "sketch")
+  writeContent(sb, { type: "report" })
+  assert.equal(JSON.parse(run(sb, ["render", f, "--no-open"]).stdout).style, "terminal")
+  writeContent(sb, { style: "paper" })
+  assert.equal(JSON.parse(run(sb, ["render", f, "--no-open"]).stdout).style, "paper")
+  assert.equal(JSON.parse(run(sb, ["render", f, "--no-open", "--style", "terminal"]).stdout).style, "terminal")
+  const bare = sandbox()
+  assert.equal(JSON.parse(run(bare, ["render", writeContent(bare), "--no-open"]).stdout).style, "sketch")
+})
+
+test("无任何配置：内置默认风格为手绘风 sketch，render 输出与 config get style 一致", () => {
+  const sb = sandbox()
+  rmSync(join(sb.home, "config.json")); rmSync(join(sb.root, ".claude"), { recursive: true, force: true })
+  assert.equal(sm.DEFAULTS.style, "sketch")
+  const g = run(sb, ["config", "get", "style"]); assert.equal(g.status, 0, g.stderr)
+  assert.deepEqual(JSON.parse(g.stdout), { key: "style", value: "sketch", source: "default" })
+  const rr = run(sb, ["render", writeContent(sb), "--no-open", "--out", join(sb.root, "bare.html")]); assert.equal(rr.status, 0, rr.stderr)
+  const r = JSON.parse(rr.stdout)
+  assert.equal(r.style, "sketch")
+  assert.equal(pageData(readFileSync(r.path, "utf8")).showme.style, "sketch")
+})
+
+test("null 表示用下一层的值", () => {
+  const sb = sandbox({ system: { style: "terminal", author: { name: "系统署名" } }, project: { style: null, author: { name: null } } })
+  const { config, sources } = sm.loadConfig({ cwd: sb.root, env: sb.env })
+  assert.equal(config.style, "terminal"); assert.equal(sources.style, "system")
+  assert.equal((config.author as Author).name, "系统署名")
+})
+
+test("未知键、类型不符：报错含文件路径、键名、期望类型，退出码非 0", () => {
+  const sb = sandbox({ project: { colour: "red", open: "yes", watermark: { visible: { opacity: 2 } }, byType: { blog: "paper" } } })
+  const r = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(r.status, 2)
+  const pf = join(sb.root, ".claude", ".show-me", "config.json")
+  assert.match(r.stderr, new RegExp(pf.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&") + ": colour: 未知键"))
+  assert.match(r.stderr, /: open: 期望 boolean，实际 string/)
+  assert.match(r.stderr, /: watermark\.visible\.opacity: 期望 number 0–1/)
+  assert.match(r.stderr, /: byType\.blog: 未知键/)
+  const s2 = sandbox({ system: { style: "neon" } })
+  const r2 = run(s2, ["config"])
+  assert.equal(r2.status, 2); assert.match(r2.stderr, /config\.json: style: 期望 paper \| sketch \| terminal，实际 string "neon"/)
+})
+
+test("项目级路径越界拒绝：logo 在项目根外、outDir 指向项目根外", () => {
+  const sb = sandbox({ project: { logo: "../outside.png" } })
+  writeFileSync(join(sb.base, "outside.png"), "x")
+  const r = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(r.status, 2); assert.match(r.stderr, /logo: 路径必须在项目根/)
+  const s2 = sandbox({ project: { logo: "missing.png" } })
+  assert.match(run(s2, ["config"]).stderr, /logo: 文件不存在/)
+  const s3 = sandbox({ project: { outDir: "../../out/{topic}" } })
+  const r3 = run(s3, ["render", writeContent(s3), "--no-open"])
+  assert.equal(r3.status, 2); assert.match(r3.stderr, /outDir: 不得指向项目根/)
+})
+
+test("版本递增：同目录已有 v1..vN 写 vN+1，v≥2 带上一版文件名与变更块", () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { changes: ["改了一处"] })
+  const r1 = JSON.parse(run(sb, ["render", f, "--no-open"]).stdout)
+  assert.equal(r1.version, 1); assert.equal(r1.path, join(sb.root, ".scratch", "demo", "reports", "demo-v1.html"))
+  const p1 = pageData(readFileSync(r1.path, "utf8"))
+  assert.equal(p1.showme.prev, undefined); assert.equal(p1.changes, undefined)
+  const r2 = JSON.parse(run(sb, ["render", f, "--no-open"]).stdout)
+  assert.equal(r2.version, 2); assert.match(r2.path, /demo-v2\.html$/)
+  const p2 = pageData(readFileSync(r2.path, "utf8"))
+  assert.equal(p2.showme.prev, "demo-v1.html"); assert.deepEqual(p2.changes, ["改了一处"]); assert.equal(p2.meta.version, 2)
+})
+
+test("页脚左段锁定：版本取 SKILL.md，仓库地址在模板内写死，配置无对应键", () => {
+  const ver = /^version:\s*(\S+)/m.exec(readFileSync(join(dirname(CLI), "..", "SKILL.md"), "utf8"))![1]
+  const sb = sandbox()
+  const r = JSON.parse(run(sb, ["render", writeContent(sb), "--no-open"]).stdout)
+  const html = readFileSync(r.path, "utf8")
+  assert.equal(pageData(html).showme.version, ver)
+  const tpl = readFileSync(sm.template("paper"), "utf8")
+  assert.match(tpl, /name:\s*[`"']show-me[`"'],\s*repo:\s*[`"']github\.com\/lazygophers\/ccplugin[`"']/, "模板写死 skill 名与仓库地址")
+  for (const k of ["footer", "skill", "repo"]) {
+    const s = sandbox({ project: { [k]: "x" } })
+    assert.match(run(s, ["config"]).stderr, new RegExp(k + ": 未知键"))
+  }
+})
+
+test("零宽字符编码解码往返；产物在关闭 meta 时仍可从零宽字符解出", () => {
+  const p = { id: "x-1", author: "落心", version: 3, time: "2026-11-28T00:00:00.000Z" }
+  const zw = sm.zwEncode(JSON.stringify(p))
+  assert.match(zw, /^[⁠​‌]+$/)
+  assert.deepEqual(sm.zwDecode("前文" + zw + "后文"), p)
+  const sb = sandbox({ system: { watermark: { hidden: { meta: false } } } })
+  const r = JSON.parse(run(sb, ["render", writeContent(sb), "--no-open"]).stdout)
+  const html = readFileSync(r.path, "utf8")
+  assert.ok(!html.includes('name="show-me:id"'))
+  const para = pageData(html).blocks.find((b: { type: string }) => b.type === "paragraph").text
+  const d = sm.decode(Buffer.from(para)) as { via: string; payload: { version: number } }
+  assert.equal(d.via, "zero-width"); assert.equal(d.payload.version, 1)
+  const full = sandbox()
+  const r2 = JSON.parse(run(full, ["render", writeContent(full), "--no-open"]).stdout)
+  const dec = run(full, ["decode", r2.path])
+  assert.equal(dec.status, 0)
+  const out = JSON.parse(dec.stdout)
+  assert.equal(out.via, "meta"); assert.equal(out.payload.author, "lazygophers/ccplugin"); assert.equal(out.payload.version, 1)
+})
+
+// 测试用 PNG 编码器：按行轮换五种滤波，覆盖解码器全部分支
+function encodePng(w: number, h: number, rgba: Buffer, withAlpha: boolean) {
+  const bpp = withAlpha ? 4 : 3, stride = w * bpp, raw = Buffer.alloc(h * (stride + 1))
+  const px = Buffer.alloc(h * stride)
+  for (let i = 0; i < w * h; i++) for (let k = 0; k < bpp; k++) px[i * bpp + k] = rgba[i * 4 + k]
+  for (let y = 0; y < h; y++) {
+    const f = y % 5, o = y * (stride + 1)
+    raw[o] = f
+    for (let i = 0; i < stride; i++) {
+      const x = px[y * stride + i], a = i >= bpp ? px[y * stride + i - bpp] : 0, b = y ? px[(y - 1) * stride + i] : 0, c = y && i >= bpp ? px[(y - 1) * stride + i - bpp] : 0
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c)
+      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f]
+      raw[o + 1 + i] = (x - pred) & 255
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type, "latin1"), data]), crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td) >>> 0)
+    return Buffer.concat([len, td, crc])
+  }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = withAlpha ? 6 : 2
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
+}
+
+test("PNG 最低位编码解码往返（RGBA 含半透明像素、RGB）", () => {
+  const p = { id: "png-1", author: "落心", version: 2, time: "2026-11-28T00:00:00.000Z" }
+  for (const withAlpha of [true, false]) {
+    const w = 40, h = 30, px = Buffer.alloc(w * h * 4)
+    for (let i = 0; i < w * h; i++) { px[i * 4] = (i * 7) & 255; px[i * 4 + 1] = (i * 13) & 255; px[i * 4 + 2] = (i * 29) & 255; px[i * 4 + 3] = withAlpha && i % 9 === 0 ? 128 : 255 }
+    assert.ok(sm.embedLsb(px, JSON.stringify(p)))
+    const png = encodePng(w, h, px, withAlpha)
+    const dec = sm.decodePng(png)
+    assert.equal(dec.width, w); assert.equal(dec.height, h)
+    assert.deepEqual(sm.decode(png), { via: "png-lsb", payload: p })
+    const f = join(TMP, "lsb-" + withAlpha + ".png"); writeFileSync(f, png)
+    const sb = sandbox()
+    const r = run(sb, ["decode", f])
+    assert.equal(r.status, 0); assert.deepEqual(JSON.parse(r.stdout).payload, p)
+  }
+  assert.equal(sm.embedLsb(Buffer.alloc(4 * 4, 255), "x".repeat(100)), false, "容量不足时返回 false")
+})
+
+const GRAPH = { type: "graph", caption: "分叉", nodes: [{ id: "a", label: "A" }, { id: "b", label: "B", detail: "分叉点" }, { id: "c", label: "C" }, { id: "x", label: "X" }],
+  edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "b", to: "x", label: "分支" }] }
+
+test("三种风格都能渲染；外部资源引用为 0；无 @font-face 与 data:font；体积 ≤500 KiB；图片与 logo 内联", () => {
+  const sb = sandbox({ project: { logo: "logo.svg" } })
+  writeFileSync(join(sb.root, "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')
+  const px = Buffer.alloc(8 * 8 * 4, 200); writeFileSync(join(sb.root, "pic.png"), encodePng(8, 8, px, true))
+  const f = writeContent(sb, { blocks: [...CONTENT.blocks, GRAPH, { type: "image", caption: "图片", src: "pic.png" }] })
+  for (const style of sm.STYLES) {
+    const r = run(sb, ["render", f, "--no-open", "--style", style])
+    assert.equal(r.status, 0, r.stderr)
+    const out = JSON.parse(r.stdout)
+    assert.equal(out.style, style)
+    const html = readFileSync(out.path, "utf8")
+    const refs = html.match(/(?:\bsrc\s*=\s*["']?|<link\b[^>]*\bhref\s*=\s*["']?|url\(\s*["']?|@import\s+["']?)(?:https?:)?\/\//gi) ?? []
+    assert.equal(refs.length, 0, "外部资源引用：" + refs.join(" "))
+    assert.ok(!html.includes("@font-face"), "产物不得含 @font-face")
+    assert.ok(!/data:font\//i.test(html), "产物不得含 data:font")
+    assert.ok(statSync(out.path).size <= 500 * 1024, "体积 " + statSync(out.path).size + " 字节，超过 500 KiB")
+    const page = pageData(html)
+    assert.equal(page.showme.style, style)
+    assert.match(page.meta.logo, /^data:image\/svg\+xml;base64,/)
+    assert.ok(Buffer.from(page.meta.logo.split(",")[1], "base64").toString().includes("<metadata>show-me:"), "SVG 写入 metadata")
+    assert.match(page.blocks.at(-1).src, /^data:image\/png;base64,/)
+    assert.deepEqual(page.blocks.at(-2), GRAPH, "graph 块原样注入页面数据")
+  }
+  for (const style of sm.STYLES) {
+    const tpl = readFileSync(sm.template(style), "utf8")
+    assert.ok(!tpl.includes("recharts"), style + "：渲染器不含 recharts")
+    // sketch 用自己的手绘 graph，不打包 figures.tsx::Graph
+    if (style !== "sketch") assert.ok(tpl.includes("garrow-"), style + "：渲染器含 graph 绘制")
+  }
+  const bad = writeContent(sb, { blocks: [{ type: "image", caption: "远程", src: "https://example.com/a.png" }] })
+  const r = run(sb, ["render", bad, "--no-open"])
+  assert.equal(r.status, 2); assert.match(r.stderr, /页面须离线/)
+})
+
+// 长链 flow：8 个节点，取自 codemap 样例 fig.2
+const LONG = { type: "flow", caption: "长链", nodes: [
+  ["main(argv)", "parseArgs，log cli-start"], ["ensureDataRoot", "建 .ask-me/"], ["readInput + createAsk", "校验题集，写 questions.json / ask.json / index.json"],
+  ["ensureServer", "复用或 spawn 后台 serve"], ["openBrowser(url)", "stderr 打印 URL 与 ask-me-id"], ["waitForSubmission", "每 250ms readAsk"],
+  ["submittedAskResult", "读 questions + answers，写 stdout"], ["completeAsk + stopIdleServer", "删目录、停服务、清数据根"],
+].map(([label, detail], i) => ({ id: "s" + i, label, detail })) }
+const CHROME: string = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+// 页内探针：每 250ms 把各图 svg 内文字的最小显示字号（font-size × svg 实际宽 / viewBox 宽）写进 body 属性
+const PROBE = '<script>setInterval(()=>{const o=[];document.querySelectorAll("svg[viewBox][role=img]").forEach(s=>{const vb=s.viewBox.baseVal,k=s.getBoundingClientRect().width/vb.width;let m=1e9;s.querySelectorAll("text").forEach(t=>{if(t.textContent.trim())m=Math.min(m,parseFloat(getComputedStyle(t).fontSize)*k)});if(m<1e9)o.push({label:s.getAttribute("aria-label"),min:m})});document.body.setAttribute("data-probe",JSON.stringify(o))},250)</script>'
+
+test("长链 flow 在 1920 宽下折行，节点文字显示字号 ≥12px（三种风格，headless Chrome DOM 断言）", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { blocks: [LONG] })
+  await Promise.all(sm.STYLES.map(async style => {
+    const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, style + ".html")])
+    assert.equal(r.status, 0, r.stderr)
+    const p = join(sb.root, style + "-probe.html")
+    writeFileSync(p, readFileSync(JSON.parse(r.stdout).path, "utf8").replace("</body>", PROBE + "</body>"))
+    const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + style), "--window-size=1920,1080", "--virtual-time-budget=4000", "--dump-dom", "file://" + p],
+      { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
+    const m = /data-probe="([^"]*)"/.exec(dom)
+    assert.ok(m, style + "：未取到探针结果")
+    assert.deepEqual([...new Set([...dom.matchAll(/data-style="([^"]*)"/g)].map(x => x[1]))], [style], style + "：DOM 只出现一种 data-style")
+    assert.ok(!dom.includes('aria-label="页面风格"'), style + "：DOM 不含风格切换控件")
+    const fig = JSON.parse(m[1].replaceAll("&quot;", '"').replaceAll("&amp;", "&")).find((x: { label: string }) => x.label.startsWith("main(argv)"))
+    assert.ok(fig, style + "：未找到长链 flow")
+    assert.ok(fig.min >= 12, style + "：最小显示字号 " + fig.min.toFixed(2) + "px < 12px")
+  }))
+})
+
+test("内容 JSON 校验：topic 安全文件名、未知块类型、缺必填字段", () => {
+  const sb = sandbox()
+  for (const [patch, re] of [
+    [{ topic: "../etc" }, /topic: 期望安全文件名/],
+    [{ topic: "a/b" }, /topic: 期望安全文件名/],
+    [{ blocks: [{ type: "video" }] }, /blocks\[0\]\.type: 期望/],
+    [{ blocks: [{ type: "table", caption: "x" }] }, /blocks\[0\]\.columns: table 块缺少必填字段/],
+    [{ extra: 1 }, /extra: 未知键/],
+    [{ blocks: [{ ...GRAPH, edges: [{ from: "a", to: "zz" }] }] }, /blocks\[0\]\.edges\[0\]: from \/ to 须引用 nodes 中的 id/],
+    [{ blocks: [{ ...GRAPH, edges: [...GRAPH.edges, { from: "x", to: "a" }] }] }, /blocks\[0\]\.edges: 存在环/],
+    [{ blocks: [{ ...GRAPH, direction: "RL" }] }, /blocks\[0\]\.direction: 期望 LR \| TB/],
+    [{ blocks: [{ ...GRAPH, nodes: [...GRAPH.nodes, { id: "a", label: "A2" }] }] }, /blocks\[0\]\.nodes\[4\]\.id: 重复 id/],
+    [{ blocks: [{ type: "graph", caption: "x", nodes: [] }] }, /blocks\[0\]\.edges: graph 块缺少必填字段/],
+  ] as [JPatch, RegExp][]) {
+    const r = run(sb, ["render", writeContent(sb, patch), "--no-open"])
+    assert.equal(r.status, 2); assert.match(r.stderr, re)
+  }
+})
+
+const sysFile = (sb: Sandbox) => join(sb.home, "config.json")
+const projFile = (sb: Sandbox) => join(sb.root, ".claude", ".show-me", "config.json")
+const ok = (sb: Sandbox, args: string[]): any => { const r = run(sb, args); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout) }
+
+test("篇幅上限只警告：每节信息单元 > 20、全页 > 80、每节 point > 1、列表项 > 70 字；退出码 0，未超限不警告", () => {
+  const sb = sandbox()
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ["k" + i, "v" + i])
+  const sec = (t: string, extra: JPatch[] = []): JPatch[] => [{ type: "heading", text: t }, { type: "paragraph", text: t + "的结论。" }, ...extra]
+  const big = writeContent(sb, {
+    blocks: [
+      ...sec("甲", [{ type: "table", caption: "t", point: "p1", columns: ["a", "b"], rows: rows(8) }, { type: "kv", caption: "k", point: "p2", columns: ["a", "b"], rows: rows(3) }]),
+      ...sec("乙", [{ type: "list", items: [{ text: "长".repeat(71) }, { text: "短" }] }, { type: "code", caption: "c", lang: "bash", filename: "a.sh", code: Array(15).fill("echo").join("\n") }]),
+      ...sec("丙", [{ type: "table", caption: "t", point: "p", columns: ["a", "b"], rows: rows(8) }]),
+      ...sec("丁", [{ type: "table", caption: "t", point: "p", columns: ["a", "b"], rows: rows(8) }]),
+      ...sec("戊", [{ type: "table", caption: "t", point: "p", columns: ["a", "b"], rows: rows(8) }]),
+    ],
+  })
+  const r = run(sb, ["render", big, "--no-open", "--out", join(sb.root, "big.html")])
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /blocks\[0\]: 本节信息单元（[^）]*） 22，上限 20/)
+  assert.match(r.stderr, /blocks\[0\]: 本节 point 个数 2，上限 1/)
+  assert.match(r.stderr, /blocks\[6\]\.items\[0\]: 字数 71，上限 70/)
+  assert.match(r.stderr, /blocks: 全页信息单元（[^）]*） 87，上限 80/)
+  assert.ok(!/blocks\[(4|8|11|14)\]: 本节信息单元/.test(r.stderr), "未超限的节不警告：" + r.stderr)
+  assert.equal(sm.units({ type: "codes", panes: [{ code: "a\nb" }, { code: "c" }] }), 3)
+  const ok = writeContent(sb, { blocks: sec("甲", [{ type: "table", caption: "t", point: "p", columns: ["a", "b"], rows: rows(2) }]) })
+  const q = run(sb, ["render", ok, "--no-open", "--out", join(sb.root, "ok.html")])
+  assert.equal(q.status, 0, q.stderr); assert.ok(!q.stderr.includes("警告"), q.stderr)
+})
+
+test("config set → get 往返（系统级），保留文件中其他键，按类型解析值", () => {
+  const sb = sandbox()
+  assert.equal(ok(sb, ["config", "set", "watermark.visible.opacity", "0.1"]).layer, "system")
+  ok(sb, ["config", "set", "watermark.visible.enabled", "false"])
+  ok(sb, ["config", "set", "author", '{"name":"落心","url":"https://example.com/u"}'])
+  assert.deepEqual(ok(sb, ["config", "get", "watermark.visible.opacity"]), { key: "watermark.visible.opacity", value: 0.1, source: "system" })
+  assert.equal(ok(sb, ["config", "get", "watermark.visible.enabled"]).value, false)
+  assert.equal(ok(sb, ["config", "get", "author.name"]).value, "落心")
+  const f = JSON.parse(readFileSync(sysFile(sb), "utf8"))
+  assert.equal(f.open, false, "原有键保留")
+  assert.deepEqual(f.watermark, { visible: { opacity: 0.1, enabled: false } })
+})
+
+test("config set --project 写到项目级，目录不存在时创建，系统级不变", () => {
+  const sb = sandbox()
+  rmSync(join(sb.root, ".claude"), { recursive: true, force: true })
+  const before = readFileSync(sysFile(sb), "utf8")
+  const r = ok(sb, ["config", "set", "byType.explain", "sketch", "--project"])
+  assert.equal(r.layer, "project"); assert.equal(r.file, projFile(sb))
+  assert.deepEqual(JSON.parse(readFileSync(projFile(sb), "utf8")), { byType: { explain: "sketch" } })
+  assert.equal(readFileSync(sysFile(sb), "utf8"), before)
+  assert.deepEqual(ok(sb, ["config", "get", "byType.explain"]), { key: "byType.explain", value: "sketch", source: "project" })
+})
+
+test("config set 非法值拒绝：退出码非 0、报错含键名与期望类型、文件不变", () => {
+  const sb = sandbox()
+  writeFileSync(join(sb.base, "outside.png"), "x")
+  const before = readFileSync(sysFile(sb), "utf8")
+  for (const [args, re] of [
+    [["open", "yes"], /open: 期望 boolean，实际 "yes"/],
+    [["watermark.visible.opacity", "2"], /watermark\.visible\.opacity: 期望 number 0–1/],
+    [["style", "neon"], /style: 期望 paper \| sketch \| terminal/],
+    [["byType.blog", "paper"], /byType\.blog: 未知键/],
+    [["colour", "red"], /colour: 未知键/],
+    [["author.url", "ftp://x"], /author\.url: 期望 http\(s\) URL/],
+    [["author", "{bad json"], /author: 期望 object/],
+  ] as [string[], RegExp][]) {
+    const r = run(sb, ["config", "set", ...args])
+    assert.equal(r.status, 2, args.join(" ")); assert.match(r.stderr, re)
+  }
+  assert.equal(readFileSync(sysFile(sb), "utf8"), before, "系统级文件未改")
+  const r = run(sb, ["config", "set", "logo", "../outside.png", "--project"])
+  assert.equal(r.status, 2); assert.match(r.stderr, /logo: 路径必须在项目根/)
+  assert.ok(!existsSync(projFile(sb)), "项目级文件未创建")
+})
+
+test("config unset：删除该层的键并清理空对象，之后回落到下一层", () => {
+  const sb = sandbox({ system: { style: "terminal" } })
+  ok(sb, ["config", "set", "style", "sketch", "--project"])
+  ok(sb, ["config", "set", "watermark.hidden.meta", "false", "--project"])
+  assert.equal(ok(sb, ["config", "get", "style"]).source, "project")
+  assert.equal(ok(sb, ["config", "unset", "watermark.hidden.meta", "--project"]).removed, true)
+  assert.deepEqual(JSON.parse(readFileSync(projFile(sb), "utf8")), { style: "sketch" }, "空对象一并清理")
+  assert.equal(ok(sb, ["config", "unset", "style", "--project"]).removed, true)
+  assert.deepEqual(ok(sb, ["config", "get", "style"]), { key: "style", value: "terminal", source: "system" })
+  assert.equal(ok(sb, ["config", "unset", "style", "--project"]).removed, false)
+})
+
+test("config / config show：合并结果、每个键的来源层、两份配置文件路径与是否存在", () => {
+  const sb = sandbox({ system: { author: { name: "系统署名" } }, project: { byType: { review: "terminal" } } })
+  for (const args of [["config"], ["config", "show"]]) {
+    const s = ok(sb, args)
+    assert.equal(s.files.system.path, sysFile(sb)); assert.equal(s.files.system.exists, true)
+    assert.equal(s.files.project.path, projFile(sb)); assert.equal(s.files.project.exists, true)
+    assert.equal(s.config.author.name, "系统署名")
+    assert.equal(s.sources["author.name"], "system")
+    assert.equal(s.sources["byType.review"], "project")
+    assert.equal(s.sources.style, "default")
+  }
+})
+
+// 各风格专有组件的文案标记：paper::PaperPage「TECHNICAL NOTE」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」
+const STYLE_MARK = { paper: "TECHNICAL NOTE", sketch: "一句话：", terminal: "~/docs/" }
+test("单风格打包：每份模板只含本风格组件、无风格切换控件；老配置里的 switcher 忽略并提示", () => {
+  for (const style of sm.STYLES) {
+    const tpl = readFileSync(sm.template(style), "utf8")
+    for (const [s, mark] of Object.entries(STYLE_MARK)) assert.equal(tpl.includes(mark), s === style, style + " 模板" + (s === style ? "缺少" : "含有") + " " + s + " 专有标记 " + mark)
+    assert.ok(!tpl.includes("页面风格") && !tpl.includes("#style="), style + "：模板不含风格切换")
+  }
+  assert.ok(!existsSync(join(dirname(CLI), "..", "assets", "renderer.html")), "旧的三合一模板已删除")
+  assert.ok(!("switcher" in sm.DEFAULTS) && !("switcher" in (sm.SCHEMA as { keys: Record<string, unknown> }).keys))
+  const sb = sandbox({ system: { switcher: false } })
+  const r = run(sb, ["render", writeContent(sb), "--no-open", "--style", "sketch"])
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /switcher 已移除/)
+  const page = pageData(readFileSync(JSON.parse(r.stdout).path, "utf8"))
+  assert.equal(page.showme.style, "sketch"); assert.ok(!("switcher" in page.showme))
+  assert.match(run(sb, ["config", "set", "switcher", "true"]).stderr, /switcher: 未知键/)
+})
+
+// ---------- 多位作者；作者名全页只出现一次 ----------
+const MULTI = [{ name: "作者甲", url: "https://example.com/a" }, { name: "作者乙" }]
+const LINK = 'class="underline decoration-current/40 underline-offset-2 hover:decoration-current"'
+const dumpDom = (sb: Sandbox, html: string): Promise<string> => new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--virtual-time-budget=3000", "--dump-dom", "file://" + html],
+  { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
+// 可见文字：去掉 <head>（隐水印 meta）、<script>（页面数据）与 style 属性（显性水印背景）
+const visible = (dom: string) => dom.replace(/<head>[\s\S]*?<\/head>/, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/ style="[^"]*"/g, "")
+const count = (s: string, x: string) => s.split(x).length - 1
+const renderStyles = async (sb: Sandbox, f: string, tag: string, check: (style: string, html: string, page: any, dom: string | null) => void) => {
+  for (const style of sm.STYLES) {
+    const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, tag + "-" + style + ".html")])
+    assert.equal(r.status, 0, r.stderr)
+    const path = JSON.parse(r.stdout).path, html = readFileSync(path, "utf8")
+    await check(style, html, pageData(html), existsSync(CHROME) ? visible(await dumpDom(sb, path)) : null)
+  }
+}
+
+test("多位作者：页头作者处「作者甲、作者乙」各自链接，全页可见只出现一次；水印与隐水印载荷为「、」连接", async () => {
+  const sb = sandbox({ system: { author: MULTI, watermark: { visible: { enabled: true } } } })
+  await renderStyles(sb, writeContent(sb), "multi", (style, html, page, dom) => {
+    assert.deepEqual(page.meta.byline, MULTI)
+    assert.equal(page.meta.author, "作者甲、作者乙")
+    assert.equal(page.watermark, "作者甲、作者乙 · " + page.meta.date)
+    assert.equal((sm.decode(Buffer.from(html))!.payload as { author: string }).author, "作者甲、作者乙")
+    if (!dom) return
+    assert.equal(count(dom, "作者甲"), 1, style + "：作者甲可见次数")
+    assert.equal(count(dom, "作者乙"), 1, style + "：作者乙可见次数")
+    assert.equal(count(dom, '<a href="https://example.com/a" ' + LINK + '>作者甲</a>、<span>作者乙</span>'), 1, style + "：作者各自链接、「、」分隔")
+    assert.ok(!dom.includes("引用本文") && !dom.includes(">引用<"), style + "：无引用块")
+  })
+})
+
+test("单对象 author：页头作者处一次、带 author.url 链接；水印与载荷不变；内容 meta.author 覆盖时显示其文字不带链接", async () => {
+  const sb = sandbox({ system: { watermark: { visible: { enabled: true } } } })
+  const url = (sm.DEFAULTS.author as Author[])[0].url, name = "lazygophers/ccplugin"
+  await renderStyles(sb, writeContent(sb), "one", (style, html, page, dom) => {
+    assert.equal(page.meta.author, name)
+    assert.equal(page.watermark, name + " · " + page.meta.date)
+    assert.equal((sm.decode(Buffer.from(html))!.payload as { author: string }).author, name)
+    if (!dom) return
+    // 名字也是锁定的页脚仓库地址与 URL 的一部分，按文字节点计数
+    assert.equal(count(dom, ">" + name + "<"), 1, style + "：可见次数")
+    assert.equal(count(dom, '<a href="' + url + '" ' + LINK + '>' + name + '</a>'), 1, style + "：带链接")
+  })
+  await renderStyles(sb, writeContent(sb, { meta: { author: ["内容丙", "内容丁"] } }), "meta", (style, html, page, dom) => {
+    assert.equal(page.meta.byline, undefined)
+    assert.equal(page.meta.author, "内容丙、内容丁")
+    assert.equal((sm.decode(Buffer.from(html))!.payload as { author: string }).author, name, "隐水印载荷仍取配置作者")
+    if (!dom) return
+    assert.equal(count(dom, "内容丙、内容丁"), 1, style + "：可见次数")
+    assert.equal(count(dom, ">" + name + "<"), 0, style + "：配置作者不再出现")
+  })
+})
+
+test("内容 meta.author：字符串原样、字符串数组「、」连接、其他类型报错", () => {
+  const sb = sandbox()
+  const page = (patch: JPatch) => pageData(readFileSync(JSON.parse(run(sb, ["render", writeContent(sb, patch), "--no-open"]).stdout).path as string, "utf8"))
+  assert.equal(page({ meta: { author: "丙" } }).meta.author, "丙")
+  assert.equal(page({ meta: { author: ["丙", "丁"] } }).meta.author, "丙、丁")
+  for (const author of [[], [1], { name: "x" }]) {
+    const r = run(sb, ["render", writeContent(sb, { meta: { author } }), "--no-open"])
+    assert.equal(r.status, 2); assert.match(r.stderr, /meta\.author: 期望 string 或非空 string 数组/)
+  }
+})
+
+test("author 合并：数组整体替换、两层对象逐键合并、对象与数组混合整体替换；数组形态下点路径报错", () => {
+  const load = (system: JPatch, project: JPatch) => { const sb = sandbox({ system, project }); return sm.loadConfig({ cwd: sb.root, env: sb.env }) }
+  let c = load({ author: MULTI }, { author: [{ name: "丙" }] })
+  assert.deepEqual(c.config.author, [{ name: "丙" }]); assert.equal(c.sources.author, "project")
+  c = load({ author: { name: "系统" } }, { author: { url: "https://example.com/p" } })
+  assert.deepEqual(c.config.author, { name: "系统", url: "https://example.com/p" })
+  assert.equal(c.sources["author.name"], "system"); assert.equal(c.sources["author.url"], "project")
+  c = load({ author: { name: "系统" } }, { author: MULTI })
+  assert.deepEqual(c.config.author, MULTI)
+  c = load({ author: MULTI }, { author: { name: "丁" } })
+  assert.deepEqual(c.config.author, { name: "丁" }, "对象盖在数组上：整体替换，不继承默认 url")
+  c = load({ author: MULTI }, { author: null })
+  assert.deepEqual(c.config.author, MULTI, "null 回落到下一层的数组")
+  const half = sandbox({ system: { author: MULTI }, project: { author: { url: "https://example.com/p" } } })
+  assert.match(run(half, ["config"]).stderr, /author: 下层是作者数组，对象写法不与数组逐键合并，须写 name/)
+
+  const sb = sandbox()
+  ok(sb, ["config", "set", "author", JSON.stringify(MULTI)])
+  assert.deepEqual(ok(sb, ["config", "get", "author"]), { key: "author", value: MULTI, source: "system" })
+  for (const args of [["get", "author.name"], ["set", "author.name", "x"], ["unset", "author.url"]]) {
+    const r = run(sb, ["config", ...args])
+    assert.equal(r.status, 2, args.join(" ")); assert.match(r.stderr ?? "", /author\.(name|url): author 当前是数组（多位作者），不支持点路径/)
+  }
+  const before = readFileSync(sysFile(sb), "utf8")
+  for (const [raw, re] of [["[]", /author: 期望 object 或非空数组/], ['[{"name":"甲"},{"url":"https://example.com/b"}]', /author\[1\]\.name: 数组形态下每位作者必填 name/], ['[{"name":"甲","url":"ftp://x"}]', /author\[0\]\.url: 期望 http\(s\) URL/]] as [string, RegExp][]) {
+    const r = run(sb, ["config", "set", "author", raw])
+    assert.equal(r.status, 2, raw); assert.match(r.stderr, re)
+  }
+  assert.equal(readFileSync(sysFile(sb), "utf8"), before, "非法值不写入")
+})
+
+test("assets/config.template.json：键集合与各值等于内置 DEFAULTS", () => {
+  const tpl = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "config.template.json"), "utf8"))
+  const leaves = (o: unknown, p = ""): string[] => Object.entries(o as Record<string, unknown>).flatMap(([k, v]) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length ? leaves(v, p + k + ".") : [p + k]).sort()
+  assert.deepEqual(leaves(tpl), leaves(sm.DEFAULTS))
+  assert.deepEqual(tpl, sm.DEFAULTS)
+})
+
+test("theme：默认 dark、来源 default；三种风格 × dark/light 根元素 data-theme 正确；auto 页面含 prefers-color-scheme；非法值退出码 2", () => {
+  assert.equal(sm.DEFAULTS.theme, "dark")
+  assert.deepEqual(sm.THEMES, ["dark", "light", "auto"])
+  const bare = sandbox()
+  const g = run(bare, ["config", "get", "theme"]); assert.equal(g.status, 0, g.stderr)
+  assert.deepEqual(JSON.parse(g.stdout), { key: "theme", value: "dark", source: "default" })
+  const htmlTag = (html: string) => /<html\b[^>]*>/i.exec(html)![0]
+  for (const theme of ["dark", "light", "auto"]) {
+    const sb = sandbox(theme === "dark" ? {} : { project: { theme } })
+    const f = writeContent(sb)
+    for (const style of sm.STYLES) {
+      const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, style + "-" + theme + ".html")])
+      assert.equal(r.status, 0, r.stderr)
+      const tag = htmlTag(readFileSync(JSON.parse(r.stdout).path, "utf8"))
+      assert.equal([...tag.matchAll(/ data-theme="([^"]*)"/g)].map(m => m[1]).join(), theme, style + "：根元素 " + tag)
+    }
+  }
+  for (const style of sm.STYLES) {
+    const tpl = readFileSync(sm.template(style), "utf8")
+    assert.match(tpl, /@media \(prefers-color-scheme:\s*dark\)\{[^}]*\[data-theme=auto\]/, style + "：auto 跟随系统的媒体查询")
+    assert.match(tpl, new RegExp(":root\\[data-style=" + style + "\\]:where\\(\\[data-theme=dark\\]"), style + "：深色变量块")
+  }
+  const sb = sandbox()
+  const bad = run(sb, ["config", "set", "theme", "blue"])
+  assert.equal(bad.status, 2); assert.match(bad.stderr, /theme: 期望 dark \| light \| auto，实际 string "blue"/)
+  const pb = sandbox({ project: { theme: "dim" } })
+  const r = run(pb, ["render", writeContent(pb), "--no-open"])
+  assert.equal(r.status, 2); assert.match(r.stderr, /theme: 期望 dark \| light \| auto，实际 string "dim"/)
+  assert.deepEqual(ok(sb, ["config", "set", "theme", "light"]).value, "light")
+  assert.deepEqual(ok(sb, ["config", "get", "theme"]), { key: "theme", value: "light", source: "system" })
+  assert.equal(ok(sb, ["config", "unset", "theme"]).removed, true)
+  assert.equal(ok(sb, ["config", "get", "theme"]).source, "default")
+})
+
+
+test("无配置：页面无显性水印，隐水印四项（meta、零宽、背景图案、图片）仍在", async () => {
+  assert.equal(sm.DEFAULTS.watermark.visible.enabled, false)
+  assert.deepEqual(sm.DEFAULTS.watermark.hidden, { zeroWidth: true, meta: true, pattern: true, images: true })
+  const sb = sandbox()
+  rmSync(join(sb.home, "config.json")); rmSync(join(sb.root, ".claude"), { recursive: true, force: true })
+  const f = writeContent(sb)
+  for (const style of sm.STYLES) {
+    const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, "wm-" + style + ".html")])
+    assert.equal(r.status, 0, r.stderr)
+    const html = readFileSync(JSON.parse(r.stdout).path, "utf8"), page = pageData(html)
+    assert.equal(page.watermark, null, style + "：无显性水印文字")
+    assert.equal(sm.decode(Buffer.from(html))!.via, "meta", style + "：meta 隐水印")
+    assert.ok(sm.zwDecode(page.summary.text), style + "：零宽隐水印")
+    assert.ok(page.showme.payload && page.showme.pattern && page.showme.images, style + "：背景图案与图片水印开关")
+    if (!existsSync(CHROME)) continue
+    const dom = await dumpDom(sb, JSON.parse(r.stdout).path)
+    assert.ok(!/<div[^>]*data-watermark/.test(dom), style + "：DOM 无显性水印层")
+    assert.ok(/<div[^>]*data-pattern/.test(dom), style + "：DOM 有隐水印图案层")
+  }
+})
+
+
+// ---------- 可读性：步骤正文、结论前缀、作者行对比度、表图 point/note、水印层序、页头字号 ----------
+// 页内探针：渲染稳定后把 fn() 的 JSON 结果写进 body 的 data-res
+const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900"): Promise<any> => {
+  const p = html.replace(/\.html$/, "-probe.html")
+  writeFileSync(p, readFileSync(html, "utf8").replace("</body>", "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + fn + ")())),1500)</script></body>"))
+  return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=4000", "--dump-dom", "file://" + p],
+    { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => {
+      if (e) return no(e)
+      const m = /data-res="([^"]*)"/.exec(out!)
+      ok(m ? JSON.parse(m[1].replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")) : null)
+    }))
+}
+const READ_FN = String(() => {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 1
+  const x = cv.getContext("2d", { willReadFrequently: true })!
+  const px = (c: string, a: number, base: string) => { x.globalAlpha = 1; x.fillStyle = base; x.fillRect(0, 0, 1, 1); x.globalAlpha = a; x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3) }
+  const lum = (c: number[]) => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const ratio = (a: number[], b: number[]) => { const [h, l] = [lum(a), lum(b)].sort((p, q) => q - p); return (h + 0.05) / (l + 0.05) }
+  const author = [...document.querySelectorAll("a")].find(a => a.textContent === "lazygophers/ccplugin")
+  let op = 1, bg: string | null = null
+  for (let el: Element | null = author ?? null; el; el = el.parentElement) {
+    const s = getComputedStyle(el); op *= Number(s.opacity)
+    if (!bg && s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent") bg = s.backgroundColor
+  }
+  const base = px(bg!, 1, "#fff"), fg = px(getComputedStyle(author!).color, op, bg!)
+  const fs = (el: Element | null) => el ? parseFloat(getComputedStyle(el).fontSize) : null
+  const byText = (t: string) => [...document.querySelectorAll("p, span, mark")].filter(e => e.textContent!.trim() === t && ![...e.children].some(c => c.textContent!.trim() === t))
+  const z = (sel: string) => { const e = document.querySelector(sel); return e && { z: getComputedStyle(e).zIndex, pos: getComputedStyle(e).position } }
+  const order = ["[data-watermark]", "[data-pattern]", "[data-content]"].map(s => { const e = document.querySelector(s); return e ? [...e.parentElement!.children].indexOf(e) : -1 })
+  const vis = document.body.innerText
+  return {
+    contrast: ratio(fg, base), h2: fs(document.querySelector("h2")),
+    headPoint: byText("页头结论").map(fs), blockPoint: byText("表结论").map(fs),
+    termPoint: [...document.querySelectorAll("[data-point]")].map(e => e.textContent),
+    notes: [...document.querySelectorAll("[data-note]")].map(e => e.textContent.trim()),
+    wm: z("[data-watermark]"), pat: z("[data-pattern]"), content: z("[data-content]"), order,
+    fallback: vis.includes("兜底正文"), concl: vis.split("一句话：").length - 1, conclDup: vis.includes("一句话：一句话："),
+  }
+})
+
+test("可读性：①步骤缺 detail 报错、渲染兜底 text；②结论不重复前缀；⑤作者行对比度 ≥4.5；⑥表图 point/note 三风格可见；⑦水印在正文下层；⑧页头结论小于节标题", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox({ system: { watermark: { visible: { enabled: true } } } })
+  for (const [patch, re] of [
+    [{ blocks: [{ type: "steps", items: [{ title: "一", text: "写成了 text" }] }] }, /blocks\[0\]\.items\[0\]\.detail: steps 子项缺 detail（不是 text）/],
+    [{ blocks: [{ type: "stack", caption: "s", layers: [{ label: "a" }] }] }, /blocks\[0\]\.layers\[0\]\.detail: stack 子项缺 detail/],
+  ] as [JPatch, RegExp][]) { const r = run(sb, ["render", writeContent(sb, patch), "--no-open"]); assert.equal(r.status, 2, JSON.stringify(patch)); assert.match(r.stderr, re) }
+  // 缺 point 只警告：CONTENT 的 flow / table / chart 同在一节、都没写 point，每节最多 1 个 point，只在第一块表 / 图上警告
+  const w = run(sb, ["render", writeContent(sb), "--no-open", "--out", join(sb.root, "warn.html")])
+  assert.equal(w.status, 0, w.stderr)
+  assert.deepEqual([...w.stderr.matchAll(/警告: .*blocks\[(\d+)\]\.point: (\w+) 块缺 point/g)].map(m => m[2]), ["flow"])
+  const f = writeContent(sb, {
+    summary: { point: "页头结论", text: "摘要。", points: ["要点一"] }, conclusion: "一句话：两条线并行",
+    blocks: [{ type: "heading", text: "第一节" }, { type: "table", caption: "表", point: "表结论", note: "表后解读", columns: ["键", "值"], rows: [["k", "v"]] },
+      { type: "steps", items: [{ title: "一", detail: "占位" }] }],
+  })
+  const full = run(sb, ["render", f, "--no-open", "--out", join(sb.root, "nowarn.html")])
+  assert.equal(full.status, 0, full.stderr); assert.ok(!full.stderr.includes("警告"), full.stderr)
+  const rows = []
+  for (const style of sm.STYLES) for (const theme of ["dark", "light"]) {
+    const s2 = sandbox({ system: { theme, watermark: { visible: { enabled: true } } } })
+    const r = run(s2, ["render", f, "--no-open", "--style", style, "--out", join(s2.root, style + "-" + theme + ".html")])
+    assert.equal(r.status, 0, r.stderr)
+    const path = JSON.parse(r.stdout).path
+    // 兜底：直接改页面数据，模拟旧内容里 steps 子项只有 text
+    writeFileSync(path, readFileSync(path, "utf8").replace('"detail":"占位"', '"text":"兜底正文"'))
+    const x = await probe(s2, path, READ_FN)
+    const at = style + "/" + theme + "："
+    assert.ok(x, at + "未取到探针结果")
+    rows.push(style + "/" + theme + " " + x.contrast.toFixed(2))
+    assert.ok(x.contrast >= 4.5, at + "作者行对比度 " + x.contrast.toFixed(2))
+    assert.ok(x.fallback, at + "steps 子项 text 兜底未显示")
+    assert.ok(!x.conclDup, at + "结论重复「一句话：」")
+    if (style === "sketch") assert.equal(x.concl, 1, at + "结论前缀只出现一次")
+    assert.deepEqual(x.notes.map((t: string) => t.replace(/^\/\/ /, "")), ["表后解读"], at + "表后 note")
+    if (style === "terminal") assert.deepEqual(x.termPoint, ["# 表结论"], at + "程序员风显示 point")
+    assert.ok(x.blockPoint.every((v: number) => v < x.h2), at + "块 point 字号 " + x.blockPoint + " ≥ 节标题 " + x.h2)
+    if (style === "sketch") assert.ok(x.headPoint.length && x.blockPoint.length, at + "未找到页头结论或块 point")
+    assert.deepEqual([x.wm.z, x.pat.z, x.content.z, x.content.pos], ["0", "0", "10", "relative"], at + "水印层序 " + JSON.stringify(x))
+    assert.ok(x.order[0] < x.order[2] && x.order[1] < x.order[2], at + "水印层在正文容器之前")
+  }
+  console.log("作者行对比度：" + rows.join("，"))
+})
+
+
+// ---------- 视觉层级：页头顺序、结论字号字重、强调只给结论与 point、附录折叠 ----------
+const HIER_FN = String(() => {
+  const q = (s: string) => document.querySelector(s)
+  const fs = (e: Element | null) => e ? parseFloat(getComputedStyle(e).fontSize) : null
+  const fw = (e: Element | null) => e ? Number(getComputedStyle(e).fontWeight) : null
+  const before = (a: Element | null, b: Element | null) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING))
+  const h1 = q("h1"), hp = q("[data-headpoint]"), pts = q("[data-headpoints]"), sum = q("[data-summary]")
+  const app = q("details[data-appendix]") as HTMLDetailsElement | null
+  const inner = app ? [...app.querySelectorAll("p")].filter(p => !p.closest("summary")) : []
+  return {
+    hp: [fs(hp), fw(hp)], order: [before(h1, hp), before(hp, pts), before(pts, sum)],
+    h2w: [...document.querySelectorAll("[data-content] [id^='sec-'] h2")].map(fw),
+    lead: [...document.querySelectorAll("[data-lead]")].map(fw),
+    marks: [...document.querySelectorAll("mark")].map(m => m.textContent), markInHead: !!q("h1 mark, th mark"),
+    app: app && { open: app.open, n: inner.length, shown: inner.filter(p => p.checkVisibility()).length },
+  }
+})
+
+test("视觉层级：页头 标题→结论→要点→摘要；结论 28–32px、600；h2 与节首句 600；手绘风荧光只给 point；附录默认折叠且不计信息单元", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ["k" + i, "v" + i])
+  const f = writeContent(sb, {
+    summary: { point: "页头结论", text: "摘要。", points: ["要点一", "要点二"] }, conclusion: "下一步",
+    blocks: [{ type: "heading", text: "一" }, { type: "paragraph", text: "一的结论。" }, { type: "table", caption: "表", point: "表结论", columns: ["键", "值"], rows: [["k", "v"]] },
+      { type: "heading", text: "二" }, { type: "paragraph", text: "二的结论。" }, { type: "list", items: [{ title: "标题", text: "正文" }] },
+      { type: "heading", text: "附录", appendix: true }, { type: "paragraph", text: "附录结论。" }, { type: "table", caption: "大表", point: "附录表", columns: ["a", "b"], rows: rows(15) }],
+  })
+  const r0 = run(sb, ["render", f, "--no-open", "--out", join(sb.root, "h.html")])
+  assert.equal(r0.status, 0, r0.stderr); assert.ok(!r0.stderr.includes("信息单元"), "附录不计信息单元：" + r0.stderr)
+  for (const style of sm.STYLES) for (const theme of ["dark", "light"]) {
+    const s2 = sandbox({ system: { theme } })
+    const r = run(s2, ["render", f, "--no-open", "--style", style, "--out", join(s2.root, style + "-" + theme + ".html")])
+    assert.equal(r.status, 0, r.stderr)
+    const x = await probe(s2, JSON.parse(r.stdout).path, HIER_FN)
+    const at = style + "/" + theme + "："
+    assert.ok(x, at + "未取到探针结果")
+    assert.ok(x.hp[0] >= 28 && x.hp[0] <= 32 && x.hp[1] >= 600, at + "页头结论字号 / 字重 " + x.hp)
+    assert.deepEqual(x.order, [true, true, true], at + "页头顺序应为 标题→结论→要点→摘要")
+    assert.ok(x.h2w.length >= 3 && x.h2w.every((w: number) => w === 600), at + "h2 字重 " + x.h2w)
+    assert.ok(x.lead.length === 3 && x.lead.every((w: number) => w >= 600), at + "节首句字重 " + x.lead)
+    if (style === "sketch") { assert.deepEqual(x.marks, ["表结论", "附录表"], at + "荧光只给 point"); assert.ok(!x.markInHead, at + "标题 / 表头不用荧光") }
+    assert.ok(x.app && !x.app.open && x.app.n >= 1 && x.app.shown === 0, at + "附录默认折叠 " + JSON.stringify(x.app))
+  }
+  const bad = run(sb, ["render", writeContent(sb, { blocks: [{ type: "heading", text: "x", appendix: "yes" }] }), "--no-open"])
+  assert.equal(bad.status, 2); assert.match(bad.stderr, /blocks\[0\]\.appendix: 期望 boolean/)
+})
+
+
+// ---------- 排版：代码换行、行宽、单一强调色、手机表格卡片、纵向步骤、正文无点阵 ----------
+const TYPO_FN = String(() => {
+  const all = (s: string) => [...document.querySelectorAll(s)]
+  const lead = document.querySelector("[data-lead]"), td = document.querySelector("table[data-cards] td")
+  const lis = all("[data-steps] > li").map(li => li.getBoundingClientRect().top)
+  return {
+    pre: all("pre").map(p => p.scrollWidth - p.clientWidth),
+    tbl: all("table").map(t => t.parentElement!.scrollWidth - t.parentElement!.clientWidth),
+    cpl: lead ? lead.getBoundingClientRect().width / parseFloat(getComputedStyle(lead).fontSize) : 0,
+    fills: [...new Set(all("path").map(p => p.getAttribute("fill")).filter(f => f && f.startsWith("var(--fill-")))],
+    steps: lis.length, stepsDown: lis.every((t, i) => !i || t > lis[i - 1]),
+    td: td && { display: getComputedStyle(td).display, label: getComputedStyle(td, "::before").content },
+    thead: getComputedStyle(document.querySelector("table[data-cards] thead")!).display,
+    hscroll: document.documentElement.scrollWidth - innerWidth, width: innerWidth,
+    dots: getComputedStyle(document.body).backgroundImage,
+  }
+})
+
+test("排版：代码块换行无横向溢出；正文行宽 40–46 字；手绘风只留一种填充色；<640px 表格转卡片且无横向滚动；步骤纵排；正文底下无点阵", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, {
+    blocks: [{ type: "heading", text: "一" }, { type: "paragraph", text: "本节结论：".padEnd(110, "这是一段用来测量行宽的正文") + "。" },
+      { type: "code", caption: "长行", lang: "text", filename: "rule.md", code: "很长的一行规则原文".repeat(25) + "\nsecond line" },
+      { type: "table", caption: "表", point: "表结论", note: "解读", columns: ["位置", "原文", "改为"], rows: [["甲", "旧的写法比较长".repeat(12), "新的写法"], ["乙", "旧", "新"]] },
+      { type: "flow", caption: "流程", nodes: [{ id: "a", label: "甲", detail: "a" }, { id: "b", label: "乙", detail: "b" }, { id: "c", label: "丙", detail: "c" }] },
+      { type: "steps", items: [{ title: "一", detail: "第一步" }, { title: "二", detail: "第二步" }, { title: "三", detail: "第三步" }, { title: "四", detail: "第四步" }] }],
+  })
+  for (const style of sm.STYLES) for (const theme of ["dark", "light"]) {
+    const s2 = sandbox({ system: { theme } })
+    const r = run(s2, ["render", f, "--no-open", "--style", style, "--out", join(s2.root, style + "-" + theme + ".html")])
+    assert.equal(r.status, 0, r.stderr)
+    const path = JSON.parse(r.stdout).path
+    const wide = await probe(s2, path, TYPO_FN, "1280,900"), narrow = await probe(s2, path, TYPO_FN, "375,812")
+    const at = style + "/" + theme + "："
+    assert.ok(wide && narrow, at + "未取到探针结果")
+    assert.ok(wide.pre.length && wide.pre.every((d: number) => d <= 1), at + "代码块横向溢出 " + wide.pre)
+    assert.ok(narrow.pre.every((d: number) => d <= 1), at + "窄屏代码块横向溢出 " + narrow.pre)
+    assert.ok(wide.tbl.every((d: number) => d <= 1) && narrow.tbl.every((d: number) => d <= 1), at + "表格横向溢出 " + wide.tbl + " / " + narrow.tbl)
+    assert.ok(wide.cpl >= 40 && wide.cpl <= 46, at + "1280 正文行宽 " + wide.cpl.toFixed(1) + " 字")
+    assert.equal(wide.steps, 4, at + "步骤项数"); assert.ok(wide.stepsDown, at + "步骤应纵向排列")
+    assert.equal(wide.td.display, "table-cell", at + "宽屏仍是表格")
+    assert.ok(narrow.width < 640, at + "窄屏探针宽度 " + narrow.width)
+    assert.deepEqual([narrow.td.display, narrow.thead], ["block", "none"], at + "窄屏表格转卡片")
+    assert.match(narrow.td.label, /位置/, at + "卡片字段名取表头")
+    assert.ok(narrow.hscroll <= 0, at + "窄屏横向滚动 " + narrow.hscroll)
+    if (style === "sketch") {
+      assert.deepEqual(wide.fills.filter((x: string) => x !== "var(--fill-1)"), [], at + "手绘风只留 --fill-1：" + wide.fills)
+      assert.equal(wide.dots, "none", at + "正文底下无点阵")
+    }
+  }
+})
+
+
+const TOC_FN = String(() => {
+  const vis = (e: Element | null) => !!e && getComputedStyle(e).display !== "none" && e.getClientRects().length > 0
+  const side = document.querySelector('[data-toc="side"]'), top = document.querySelector('[data-toc="top"]')
+  const hrefs = (el: Element | null) => el ? [...el.querySelectorAll("a[href^='#']")].map(a => a.getAttribute("href")!.slice(1)) : []
+  const secs = [...document.querySelectorAll("[data-content] section[id^='sec-'], [data-content] [id='sec-end']")]
+  const boxes = secs.map(s => s.getBoundingClientRect())
+  return {
+    sideVisible: vis(side), topVisible: vis(top), side: hrefs(side), top: hrefs(top),
+    missing: [...new Set([...hrefs(side), ...hrefs(top)])].filter(id => !document.getElementById(id)),
+    labels: side ? [...side.querySelectorAll("a")].map(a => a.textContent) : [],
+    sideRight: side ? side.getBoundingClientRect().right : 0, firstLeft: boxes.length ? Math.min(...boxes.map(b => b.left)) : 0,
+    stacked: boxes.every((b, i) => !i || b.top >= boxes[i - 1].bottom - 1),
+  }
+})
+
+test("左侧目录布局：三风格宽屏左栏目录、条目数 = 节数 + 结论、href 与 id 对应、正文单栏；窄屏目录收进顶部 details", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, {
+    conclusion: "收尾一句",
+    blocks: [{ type: "paragraph", text: "前言段落（无标题，不进目录）。" },
+      { type: "heading", text: "第一节" }, { type: "paragraph", text: "一。" },
+      { type: "heading", text: "第二节" }, { type: "table", caption: "表", point: "结论", columns: ["a", "b"], rows: [["1", "2"]] },
+      { type: "heading", text: "第三节" }, { type: "list", items: [{ text: "三" }] }],
+  })
+  for (const style of sm.STYLES) {
+    const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, "toc-" + style + ".html")])
+    assert.equal(r.status, 0, r.stderr)
+    const path = JSON.parse(r.stdout).path
+    const wide = await probe(sb, path, TOC_FN, "1280,900"), narrow = await probe(sb, path, TOC_FN, "375,800")
+    assert.ok(wide, style + "：未取到宽屏探针")
+    assert.ok(wide.sideVisible && !wide.topVisible, style + "：宽屏应显示左栏目录 " + JSON.stringify(wide))
+    assert.deepEqual(wide.side, ["sec-1", "sec-2", "sec-3", "sec-end"], style + "：目录条目 = 3 节 + 结论")
+    assert.deepEqual(wide.labels, ["1　第一节", "2　第二节", "3　第三节", "结论"], style + "：目录文字")
+    assert.deepEqual(wide.missing, [], style + "：href 指向不存在的 id")
+    assert.ok(wide.firstLeft >= wide.sideRight, style + "：正文在目录右侧 " + wide.firstLeft + " < " + wide.sideRight)
+    assert.ok(wide.stacked, style + "：正文节单栏纵排")
+    assert.ok(narrow, style + "：未取到窄屏探针")
+    assert.ok(!narrow.sideVisible && narrow.topVisible, style + "：窄屏左栏隐藏、顶部目录可展开 " + JSON.stringify(narrow))
+    assert.deepEqual(narrow.top, wide.side, style + "：窄屏目录条目与宽屏一致")
+  }
+})
+
+
+// ---------- 作者头像：内置图标、URL、内联 SVG、文件路径；页面离线 ----------
+// 本地 http 桩：按路径返回内容并计数；CLI 须异步调用（spawnSync 会阻塞本进程的桩）
+function stub(routes: Record<string, { type: string; body: string | Buffer }>) {
+  const hits: Record<string, number> = {}
+  const srv = createServer((req, res) => {
+    const u = req.url ?? ""
+    hits[u] = (hits[u] ?? 0) + 1
+    const r = routes[u]
+    if (!r) { res.writeHead(404); return res.end("no") }
+    res.writeHead(200, { "content-type": r.type }); res.end(r.body)
+  })
+  return new Promise<{ hits: Record<string, number>; url: (p: string) => string; close: () => void }>(ok => srv.listen(0, "127.0.0.1", () => ok({ hits, url: p => "http://127.0.0.1:" + (srv.address() as { port: number }).port + p, close: () => srv.close() })))
+}
+const runAsync = (sb: Sandbox, args: string[]): Promise<{ status: string | number | null | undefined; stdout: string; stderr: string }> => new Promise(ok => execFile(process.execPath, [CLI, ...args], { cwd: sb.root, env: sb.env, encoding: "utf8", timeout: 60000 }, (e, stdout, stderr) => ok({ status: e ? e.code : 0, stdout, stderr })))
+const dataOf = (uri: string) => Buffer.from(uri.split(",")[1], "base64").toString("utf8")
+const bylineOf = (r: { stdout: string }) => pageData(readFileSync(JSON.parse(r.stdout).path as string, "utf8")).meta.byline
+
+test("默认 author 为数组，头像靠域名自动配 github；内置名（含大小写、别名）命中缓存不联网", async () => {
+  assert.ok(Array.isArray(sm.DEFAULTS.author)); assert.equal(sm.DEFAULTS.author[0].avatar, undefined)
+  const sb = sandbox()
+  let r = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(r.status, 0, r.stderr); assert.ok(!/头像/.test(r.stderr), r.stderr)
+  assert.ok(dataOf(bylineOf(r)[0].avatar).includes("gh-stub"), "默认作者按 github.com 配到缓存里的 github 图标")
+  writeFileSync(join(sb.icons, "telegram.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><title>tg-stub</title></svg>')
+  writeFileSync(join(sb.home, "config.json"), JSON.stringify({ open: false, author: [{ name: "甲", avatar: "GitHub" }, { name: "乙", avatar: "tg" }] }))
+  r = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(r.status, 0, r.stderr)
+  const by = bylineOf(r)
+  assert.ok(dataOf(by[0].avatar).includes("gh-stub")); assert.ok(dataOf(by[1].avatar).includes("tg-stub"))
+  assert.ok(sm.ICONS.slack && sm.ICONS.feishu && sm.builtinIcon("飞书") === "feishu" && sm.builtinIcon("twitter") === "x" && sm.builtinIcon("微信") === "wechat")
+})
+
+test("URL 头像：首次下载落缓存（sha256 前 16 位 + 扩展名），再次渲染不再请求；内容 meta.author 覆盖时不取头像", async () => {
+  const png = encodePng(2, 2, Buffer.alloc(16, 255), true)
+  const s = await stub({ "/me": { type: "image/png", body: png } })
+  try {
+    const sb = sandbox({ system: { author: [{ name: "甲", avatar: s.url("/me") }] } })
+    const f = writeContent(sb)
+    for (let i = 0; i < 2; i++) {
+      const r = await runAsync(sb, ["render", f, "--no-open"])
+      assert.equal(r.status, 0, r.stderr)
+      assert.equal(bylineOf(r)[0].avatar, "data:image/png;base64," + png.toString("base64"))
+    }
+    assert.equal(s.hits["/me"], 1, "第二次命中缓存")
+    const stem = createHash("sha256").update(s.url("/me")).digest("hex").slice(0, 16)
+    assert.ok(existsSync(join(sb.icons, stem + ".png")))
+    const r = await runAsync(sb, ["render", writeContent(sb, { meta: { author: "内容丙" } }), "--no-open"])
+    assert.equal(r.status, 0, r.stderr); assert.equal(bylineOf(r), undefined)
+  } finally { s.close() }
+})
+
+test("内联 SVG 清洗：去 script、on* 属性、外部 href；文件路径相对系统级目录；项目级路径越界退出码 2", () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" onload="x()"><script>alert(1)</script><rect onclick=\'y()\' width="4"/><use href="https://evil.example/a.svg#i"/><image xlink:href="http://evil.example/b.png"/><a href="javascript:z()"><circle r="1"/></a></svg>'
+  const sb = sandbox()
+  writeFileSync(join(sb.home, "me.png"), encodePng(1, 1, Buffer.from([1, 2, 3, 255]), true))
+  writeFileSync(join(sb.home, "config.json"), JSON.stringify({ open: false, author: [{ name: "甲", avatar: svg }, { name: "乙", avatar: "me.png" }] }))
+  const r = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(r.status, 0, r.stderr)
+  const [a, b] = bylineOf(r), clean = dataOf(a.avatar)
+  for (const bad of ["<script", "alert", "onload", "onclick", "evil.example", "javascript:"]) assert.ok(!clean.includes(bad), "清洗后不含 " + bad + "：" + clean)
+  assert.ok(clean.includes('<rect') && clean.includes('width="4"'))
+  assert.match(b.avatar, /^data:image\/png;base64,/)
+  writeFileSync(join(sb.base, "out.png"), encodePng(1, 1, Buffer.from([1, 2, 3, 255]), true))
+  writeFileSync(join(sb.root, ".claude", ".show-me", "config.json"), JSON.stringify({ author: [{ name: "丙", avatar: "../out.png" }] }))
+  const bad = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(bad.status, 2); assert.match(bad.stderr, /author\.avatar: 路径必须在项目根/)
+  writeFileSync(join(sb.root, "p.png"), encodePng(1, 1, Buffer.from([1, 2, 3, 255]), true))
+  writeFileSync(join(sb.root, ".claude", ".show-me", "config.json"), JSON.stringify({ author: [{ name: "丙", avatar: "p.png" }] }))
+  const ok = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(ok.status, 0, ok.stderr); assert.match(bylineOf(ok)[0].avatar, /^data:image\/png;base64,/, "项目级相对项目根")
+})
+
+test("域名自动匹配：有 url 无 avatar 按域名配内置图标，匹配不到不显示也不警告", () => {
+  const sb = sandbox({ system: { author: [{ name: "甲", url: "https://gitee.com/someone" }, { name: "乙", url: "https://example.com/b" }, { name: "丙", url: "https://weixin.qq.com/x" }] } })
+  writeFileSync(join(sb.icons, "gitee.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><title>gitee-stub</title></svg>')
+  writeFileSync(join(sb.icons, "wechat.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><title>wx-stub</title></svg>')
+  const r = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(r.status, 0, r.stderr); assert.equal(r.stderr.includes("头像"), false, r.stderr)
+  const by = bylineOf(r)
+  assert.ok(dataOf(by[0].avatar).includes("gitee-stub")); assert.equal(by[1].avatar, undefined); assert.ok(dataOf(by[2].avatar).includes("wx-stub"), "weixin.qq.com 优先于 qq.com")
+})
+
+test("头像失败：404、非图片、超 200 KB、文件不存在 → 警告含作者名与原因，该作者不显示头像，页面照常生成；avatar 非字符串退出码 2", async () => {
+  const s = await stub({ "/html": { type: "text/html", body: "<html>no</html>" }, "/big": { type: "image/png", body: Buffer.alloc(201 * 1024) } })
+  try {
+    const sb = sandbox({ system: { author: [{ name: "甲", avatar: s.url("/404") }, { name: "乙", avatar: s.url("/html") }, { name: "丙", avatar: s.url("/big") }, { name: "丁", avatar: "nope.png" }, { name: "戊", avatar: "github" }] } })
+    const r = await runAsync(sb, ["render", writeContent(sb), "--no-open"])
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stderr, /author\[0\] 甲: 头像 .*HTTP 404，该作者不显示头像/)
+    assert.match(r.stderr, /author\[1\] 乙: 头像 .*不是 PNG \/ JPEG \/ WebP \/ SVG 图片/)
+    assert.match(r.stderr, /author\[2\] 丙: 头像 .*超过 200 KB 上限/)
+    assert.match(r.stderr, /author\[3\] 丁: 头像 .*文件不存在/)
+    const by = bylineOf(r)
+    assert.deepEqual(by.map((b: { avatar?: string }) => !!b.avatar), [false, false, false, false, true])
+    assert.equal(readdirSync(sb.icons).filter(f => f.endsWith(".tmp")).length, 0, "失败不留临时文件")
+  } finally { s.close() }
+  const sb = sandbox()
+  for (const avatar of [123, true, ["github"]]) {
+    writeFileSync(join(sb.home, "config.json"), JSON.stringify({ open: false, author: [{ name: "甲", avatar }] }))
+    const r = run(sb, ["render", writeContent(sb), "--no-open"])
+    assert.equal(r.status, 2, JSON.stringify(avatar)); assert.match(r.stderr, /author\[0\]\.avatar: 期望 string/)
+  }
+})
+
+test("头像页面离线：三风格 DOM 里头像 img 是 data: URI，除作者 <a href> 外无 http(s) 资源引用", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox({ system: { author: [{ name: "甲", url: "https://github.com/a" }, { name: "乙", avatar: '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>' }] } })
+  await renderStyles(sb, writeContent(sb), "avatar", (style, html, page, dom) => {
+    const imgs = [...dom!.matchAll(/<img[^>]*data-avatar[^>]*>/g)].map(m => m[0])
+    assert.equal(imgs.length, 2, style + "：两位作者各一个头像")
+    for (const t of imgs) assert.match(t, /src="data:image\//, style)
+    const ext = [...dom!.matchAll(/<(\w+)\b[^>]*\s(?:src|href|xlink:href|srcset|poster)="(?:https?:)?\/\/[^"]*"/g)].filter(m => m[1] !== "a")
+    assert.deepEqual(ext.map(m => m[0]), [], style + "：外部资源引用")
+    assert.ok(!html.includes("evil.example"), style + "：内联 SVG 外部引用已清洗")
+  })
+})
+
+// ---------- diff 块 ----------
+const PATCH = `--- a/config.json
++++ b/config.json
+@@ -1,4 +1,4 @@
+ {
+-  "style": "paper",
++  "style": "sketch",
+   "open": false
+ }`
+
+test("diff 块：patch 与 before+after 校验、行级增删三风格渲染、页面无外部资源；diff 库按需内联；模板含 diff 渲染", async () => {
+  for (const style of sm.STYLES) assert.ok(readFileSync(sm.template(style), "utf8").includes("data-diff"), style + "：模板含 diff 渲染")
+  const sb = sandbox()
+  for (const [patch, re] of [
+    [{ blocks: [{ type: "diff", caption: "x" }] }, /blocks\[0\]: 需要 patch（unified diff 文本）或 before \+ after 两段文本/],
+    [{ blocks: [{ type: "diff", caption: "x", patch: "a", before: "b" }] }, /blocks\[0\]: patch 与 before \/ after 只给其一/],
+    [{ blocks: [{ type: "diff", caption: "x", before: "b" }] }, /blocks\[0\]: before 与 after 须成对给出/],
+    [{ blocks: [{ type: "diff", caption: "x", patch: "a", view: "side" }] }, /blocks\[0\]\.view: 期望 unified \| split/],
+  ] as [JPatch, RegExp][]) { const r = run(sb, ["render", writeContent(sb, patch), "--no-open"]); assert.equal(r.status, 2, JSON.stringify(patch)); assert.match(r.stderr, re) }
+  const f = writeContent(sb, { blocks: [
+    { type: "diff", caption: "补丁", point: "风格改为手绘", patch: PATCH, note: "只改一处配置" },
+    { type: "diff", caption: "前后对照", before: "旧文本\n共同行\n", after: "新文本\n共同行\n", view: "split" },
+  ] })
+  await renderStyles(sb, f, "diff", (style, html, page, dom) => {
+    assert.equal(page.blocks[0].type, "diff"); assert.equal(page.blocks[1].view, "split")
+    assert.ok(html.includes("风格改为手绘"), style + "：point 已注入页面数据")
+    assert.ok(html.includes("DiffStubMarker"), style + "：diff 库经 SHOW_ME_LIB_DIR 内联为 <script>")
+    if (!dom) return
+    const rows = [...dom.matchAll(/data-diff="(add|del|ctx|gap|empty)"/g)].map(m => m[1])
+    assert.ok(rows.includes("del") && rows.includes("add"), style + "：diff 有增删行 " + rows.join(","))
+    const ext = [...dom.matchAll(/<(\w+)\b[^>]*\s(?:src|href)="(?:https?:)?\/\/[^"]*"/g)].filter(m => m[1] !== "a")
+    assert.deepEqual(ext, [], style + "：外部资源引用")
+  })
+  // 非法 patch（hunk 行数与声明不符）：页面照常生成，不因解析失败中断
+  const bad = writeContent(sb, { blocks: [{ type: "diff", caption: "坏补丁", patch: "--- a\n+++ b\n@@ -1,3 +1,3 @@\n {\n-x\n+y\n }" }] })
+  const rb = run(sb, ["render", bad, "--no-open", "--style", "paper", "--out", join(sb.root, "badpatch.html")])
+  assert.equal(rb.status, 0, rb.stderr)
+  assert.ok(readFileSync(join(sb.root, "badpatch.html"), "utf8").includes("坏补丁"))
+
+  // 未装 diff 库：stderr 一行提示，diff 块降级为无高亮原文，页面照常生成
+  const lb = sandbox({ libless: true })
+  const r2 = run(lb, ["render", writeContent(lb, { blocks: [{ type: "diff", caption: "缺库补丁", patch: PATCH }] }), "--no-open", "--style", "terminal", "--out", join(lb.root, "nolib.html")])
+  assert.equal(r2.status, 0, r2.stderr)
+  assert.match(r2.stderr, /diff 未安装/)
+  const nh = readFileSync(join(lb.root, "nolib.html"), "utf8")
+  assert.ok(!nh.includes("DiffStubMarker"), "缺库页面不含内联库")
+})
+
+test("自测不依赖 renderer/node_modules：全部用例 SHOW_ME_LIB_DIR 指向夹具，真实 node_modules 未被动过", () => {
+  const sb = sandbox()
+  const r = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(sb.env.SHOW_ME_LIB_DIR!.startsWith(sb.base), "SHOW_ME_LIB_DIR 指向用例夹具")
+  if (NM_MTIME !== null) assert.equal(statSync(NM_DIR).mtimeMs, NM_MTIME, "renderer/node_modules 被改动")
+})
+
+// ---------- chart 块（ECharts 按需内联） ----------
+const LINE_CHART = { type: "chart", caption: "折线", unit: "ms", kind: "line", point: "两阶段都下降",
+  series: [{ key: "p50", label: "P50" }, { key: "p95", label: "P95" }],
+  data: [{ stage: "前", p50: 120, p95: 300 }, { stage: "后", p50: 80, p95: 210 }] }
+
+test("chart 块：kind 与 sankey/graph 数据校验、ECharts 按需内联、sketch 手绘转换、bar 缺省不内联、未装库降级数据表", async () => {
+  const sb = sandbox()
+  const bad = (blocks: unknown, re: RegExp) => { const r = run(sb, ["render", writeContent(sb, { blocks }), "--no-open"]); assert.equal(r.status, 2, JSON.stringify(blocks)); assert.match(r.stderr, re) }
+  bad([{ type: "chart", caption: "x", unit: "u", kind: "bubble", series: [{ key: "k", label: "K" }], data: [{ stage: "a", k: 1 }] }], /blocks\[0\]\.kind: 期望 bar \| line/)
+  bad([{ type: "chart", caption: "x", unit: "u", kind: "sankey", series: [{ key: "k", label: "K" }], data: [{ stage: "a", k: 1 }] }], /kind 为 sankey 时需要 nodes/)
+
+  // kind ≠ bar：三风格内联 echarts（仅 sketch 再带 svg2roughjs），DOM 挂载图表容器
+  await renderStyles(sb, writeContent(sb, { blocks: [LINE_CHART] }), "echart", (style, html, page, dom) => {
+    assert.ok(html.includes("EchartsStubMarker"), style + "：echarts 库按需内联")
+    if (style === "sketch") {
+      assert.ok(html.includes("S2rStubMarker"), "sketch 额外内联 svg2roughjs")
+      if (dom) assert.ok(dom.includes('data-rough="on"'), "sketch 手绘转换已执行")
+    } else assert.ok(!html.includes("S2rStubMarker"), style + "：非 sketch 不内联 svg2roughjs")
+    if (!dom) return
+    assert.ok(dom.includes('data-echarts="on"'), style + "：ECharts 容器挂载")
+    assert.ok(!dom.includes("data-chart-fallback"), style + "：装库时不降级")
+  })
+
+  // kind 缺省（bar）：走模板内自绘，不内联任何新库
+  const f2 = writeContent(sb, { blocks: [{ type: "chart", caption: "柱状", unit: "ms", series: [{ key: "p50", label: "P50" }], data: [{ stage: "x", p50: 1 }] }] })
+  const r2 = run(sb, ["render", f2, "--no-open", "--style", "paper", "--out", join(sb.root, "bar.html")])
+  assert.equal(r2.status, 0, r2.stderr)
+  assert.ok(!readFileSync(join(sb.root, "bar.html"), "utf8").includes("EchartsStubMarker"), "bar 缺省不内联 echarts")
+
+  // 未装 echarts：stderr 提示 + 降级数据表，页面照常生成
+  const lb = sandbox({ libless: true })
+  await renderStyles(lb, writeContent(lb, { blocks: [LINE_CHART] }), "noech", (style, html, page, dom) => {
+    assert.ok(!html.includes("EchartsStubMarker"), style + "：缺库不内联")
+    if (!dom) return
+    assert.ok(dom.includes("data-chart-fallback"), style + "：降级为数据表")
+    assert.ok(!dom.includes('data-echarts="on"'), style + "：无图表容器")
+  })
+})
+
+// ---------- mermaid 块 ----------
+const FLOW_MMD = "flowchart LR\n  A[甲] --> B[乙]"
+
+test("mermaid 块：code 校验、按需内联三风格渲染（sketch handDrawn）、无库降级源码", async () => {
+  const sb = sandbox()
+  const bad = (blocks: unknown, re: RegExp) => { const r = run(sb, ["render", writeContent(sb, { blocks }), "--no-open"]); assert.equal(r.status, 2, JSON.stringify(blocks)); assert.match(r.stderr, re) }
+  bad([{ type: "mermaid", caption: "x" }], /mermaid 块缺少必填字段/)
+  bad([{ type: "mermaid", caption: "x", code: "  " }], /mermaid 图源不能为空/)
+
+  await renderStyles(sb, writeContent(sb, { blocks: [{ type: "mermaid", caption: "流程", point: "两步", code: FLOW_MMD }] }), "mmd", (style, html, page, dom) => {
+    assert.ok(html.includes("MermaidStubMarker"), style + "：mermaid 库按需内联")
+    if (!dom) return
+    assert.ok(dom.includes('data-mermaid="on"'), style + "：mermaid 容器挂载")
+    assert.ok(dom.includes('data-mermaid-run="on"'), style + "：mermaid.run 已执行")
+    assert.ok(dom.includes(`data-mmd-look="${style === "sketch" ? "handDrawn" : "classic"}"`), style + "：look 跟随风格")
+  })
+
+  // 未装 mermaid：stderr 提示 + 降级显示源码，页面照常生成
+  const lb = sandbox({ libless: true })
+  const r = run(lb, ["render", writeContent(lb, { blocks: [{ type: "mermaid", caption: "流程", code: FLOW_MMD }] }), "--no-open", "--style", "paper", "--out", join(lb.root, "nommd.html")])
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /mermaid 未安装/)
+  const nh = readFileSync(join(lb.root, "nommd.html"), "utf8")
+  assert.ok(!nh.includes("MermaidStubMarker"), "缺库页面不含内联库")
+  assert.ok(nh.includes("flowchart LR"), "图源仍注入页面数据")
+})

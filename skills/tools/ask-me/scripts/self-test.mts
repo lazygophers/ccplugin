@@ -23,6 +23,8 @@ import { test as testAdapters } from './test-adapters.mjs';
 import { test as testBrowser } from './test-browser.mjs';
 import { test as testAssets } from './test-assets.mjs';
 import { test as testCli } from './test-cli.mjs';
+import { test as testDeps } from './test-deps.mjs';
+import './test-node-routing.mjs';
 
 const answerSetSchema = JSON.parse(
   await fs.readFile(fileURLToPath(new URL('../references/answerset.schema.json', import.meta.url)), 'utf8'),
@@ -34,6 +36,7 @@ const suites: [string, () => Promise<void>][] = [
   ['store', testStore],
   ['http-server', testHttpServer],
   ['vendor', testVendor],
+  ['deps', testDeps],
   ['wake', testWake],
   ['adapters', testAdapters],
   ['browser', testBrowser],

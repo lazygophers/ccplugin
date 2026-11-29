@@ -24,7 +24,7 @@ export async function test() {
   // 原样；裸 % 不是编码串，解码抛 URIError 时保留原样（try/catch 兜底，不能裸调用）。
   assert.match(
     app,
-    /try \{\s*target = decodeURIComponent\(target\);\s*\} catch \{\}/,
+    /try \{\s*target = decodeURIComponent\(target\);\s*\}\s*catch \{\s*\}/,
     'rewriteLocalLinks 必须解码 href 且带 URIError 兜底',
   );
 
@@ -33,7 +33,7 @@ export async function test() {
   // 时不再覆盖其操作。
   assert.match(app, /image\.addEventListener\('load', fitLoadedImages, \{ once: true \}\)/, '克隆体里的 img 必须挂一次性 load 监听补适配');
   assert.match(app, /const fitLoadedImages = \(\) => \{/, '必须用 fitLoadedImages 统一初始与图片加载后的适配');
-  assert.match(app, /if \(manuallyAdjusted \|\| images\.some\(\(image\) => !image\.complete\)\) return;/, 'fitLoadedImages 必须在用户手动操作后或图片未加载完时跳过');
+  assert.match(app, /if \(manuallyAdjusted \|\| images\.some\(\(image\) => !image\.complete\)\)\s*return;/, 'fitLoadedImages 必须在用户手动操作后或图片未加载完时跳过');
   assert.match(app, /manuallyAdjusted = true;\s*const clamped = Math\.min\(8, Math\.max\(0\.2, next\)\);/, 'zoomTo 必须标记用户已手动缩放');
 
   // iframe（html 文件预览）里的按键不冒泡到父文档：必须在同源子文档上监听 Esc，

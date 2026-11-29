@@ -238,7 +238,7 @@ export async function test() {
 
     const bundleResponse = await fetch(`${base}/api/asks/${first.askId}`, { headers });
     assert.equal(bundleResponse.status, 200);
-    const bundle = await bundleResponse.json() as any;
+    const bundle = (await bundleResponse.json()) as { ask: { status: string }; questions: { questions: unknown[] }; answers: null };
     assert.equal(bundle.ask.status, 'waiting_for_user');
     assert.equal(bundle.questions.questions.length, 2);
     assert.equal(bundle.answers, null);
@@ -257,7 +257,7 @@ export async function test() {
     assert.ok(await fs.stat(draftFile), '草稿要落成 draft.json');
     const reopened = await fetch(`${base}/api/asks/${first.askId}`, { headers });
     assert.equal(
-      ((await reopened.json()) as any).draft.answers[0].supplementaryText,
+      ((await reopened.json()) as { draft: { answers: { supplementaryText: string }[] } }).draft.answers[0].supplementaryText,
       '先覆盖个人高频场景。',
       '重新打开页面要能把草稿读回来',
     );

@@ -11,3 +11,15 @@ node <本目录>/scripts/self-test.mjs
 ```
 
 CLI 只依赖 Node 内置模块；`renderer/` 的 npm 依赖只用于构建模板，运行时不需要。
+
+## 维护：CLI 源码（TypeScript）
+
+CLI 的 TS 源是 `scripts/*.mts`（`show-me.mts`、`self-test.mts`、`test-node-routing.mts`），编译产物 `scripts/*.mjs` 一并进仓库；**改源码后必须重新编译再跑自测**。编译用 `renderer/node_modules` 里的 tsc（配置在 `tsconfig.scripts.json`：ES2022 + NodeNext + strict + noImplicitAny，产出与源同目录）：
+
+```bash
+<本目录>/renderer/node_modules/.bin/tsc -p <本目录>/tsconfig.scripts.json   # 编译产出 scripts/*.mjs
+<本目录>/renderer/node_modules/.bin/tsc --noEmit -p <本目录>/tsconfig.scripts.json   # 全目录类型检查
+node <本目录>/scripts/test-node-routing.mjs   # show-me.sh 选路 + pm 探测自测（7 例）
+```
+
+Node 选路用 `sh <本目录>/scripts/show-me.sh`（mise exec node@24 > nvm exec 24 > PATH node；`sh scripts/show-me.sh pm` 按 pnpm > yarn > npm 打印包管理器）。改 `scripts/show-me.sh` 后跑 `test-node-routing.mjs`。

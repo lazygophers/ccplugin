@@ -14,20 +14,28 @@ npx skills add lazygophers/ccplugin --skill show-me -g
 
 需要 Node.js；渲染器已按风格预编译为 `assets/renderer-paper.html` / `renderer-sketch.html` / `renderer-terminal.html`，安装后无需构建。
 
+### 运行方式与包管理
+
+`scripts/show-me.sh` 是统一入口，负责 Node 选路与包管理探测：
+
+- **Node 选路**：`mise exec node@24` → `nvm exec 24`（含 `. "$NVM_DIR/nvm.sh"` 回退）→ PATH 里的 `node` 兜底。
+- **包管理**（`sh scripts/show-me.sh pm` 打印）：`pnpm` > `yarn` > `npm`，按 PATH 里存在哪一个。
+
 ### 图表依赖（按需内联，不进 git）
 
-`chart` 块 `kind` 缺省 / `bar` 由模板自绘、零依赖；其余 kind 走 ECharts（SVG 渲染，sketch 风另用 svg2roughjs 转手绘）；`mermaid` 块走官方 mermaid 全量包（页面打开时渲染，sketch 风手绘）。第三方库不打进模板也不进 git，render 时按需从 `renderer/node_modules/` 读并内联为 `<script>`；未安装时相关块自动降级为数据表 / 图源、页面照常生成（stderr 一行提示）。安装一次即可：
+`chart` 块 `kind` 缺省 / `bar` 由模板自绘、零依赖；其余 kind 走 ECharts（SVG 渲染，sketch 风另用 svg2roughjs 转手绘）；`mermaid` 块走官方 mermaid 全量包（页面打开时渲染，sketch 风手绘）。第三方库不打进模板也不进 git，render 时按需从 `renderer/node_modules/` 读并内联为 `<script>`；未安装时相关块自动降级为数据表 / 图源、页面照常生成（stderr 一行提示）。安装一次即可（按 `show-me.sh pm` 探测到的包管理器执行）：
 
 ```bash
-yarn --cwd <skill目录>/renderer install
+sh <skill目录>/scripts/show-me.sh pm   # 打印 pnpm / yarn / npm
+pnpm --dir <skill目录>/renderer install   # 或 yarn --cwd … / npm --prefix …
 ```
 
 ## 用法
 
-在对话里让 Claude 写报告、讲原理或画图时自动触发；也可手动渲染：
+在对话里让 Claude 写报告、讲原理或画图时自动触发；也可手动渲染（`show-me.sh` 按 mise > nvm > PATH node 选路）：
 
 ```bash
-node scripts/show-me.mjs render .scratch/<topic>/content.json
+sh scripts/show-me.sh show-me.mjs render .scratch/<topic>/content.json
 # stdout: {"path": "<绝对路径>", "style": "sketch", "version": 1}
 ```
 

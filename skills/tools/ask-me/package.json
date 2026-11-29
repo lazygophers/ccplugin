@@ -6,9 +6,9 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
-    "test": "tsc && node scripts/self-test.mjs"
+    "build": "tsc && tsc -p assets/tsconfig.json",
+    "typecheck": "tsc --noEmit && tsc -p assets/tsconfig.json --noEmit",
+    "test": "tsc && tsc -p assets/tsconfig.json && node scripts/self-test.mjs"
   },
   "dependencies": {
     "@highlightjs/cdn-assets": "11.11.1",

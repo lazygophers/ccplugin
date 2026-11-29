@@ -51,14 +51,14 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
 4. **在后台运行命令，只把 stdout 重定向到文件，stderr 留在控制台**：
 
    ```text
-   node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs ask --input <questions.json> > <run>.stdout.json
+   sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh ask --input <questions.json> > <run>.stdout.json
    ```
 
    用 harness 的后台机制启动（Claude Code 里是 Bash 工具的 `run_in_background: true`）。stdout 是结果 JSON，必须落文件；stderr 是给人看的进度行（URL、`ask-me-id`），留在控制台用户当场就能看到。
 
 5. **把页面 URL 复述到回复第一行。**stderr 启动时立刻打出 `Ask Me ready at <url>` 和 `ask-me-id: <id>`，用 `TaskOutput` 读一次后台任务输出取这两行写进回复。浏览器是脚本自动打开的，但它可能没弹出来（无 GUI、默认浏览器没配、窗口被挡），URL 摆出来用户就能自己打开。读一次就够，读不到就照常结束本轮，不要 `sleep` 重试。
 6. 🛑 **STOP：输出 URL 后立刻结束本轮，什么都不用等。**`ask` 没有超时，会一直阻塞到用户提交；用户提交后进程退出，harness 主动把任务完成通知推给你，那就是唤醒信号。
-7. 收到完成通知后，读完 `<run>.stdout.json` 中的完整问题和答案，答案字段有疑问时读 [references/answerset.schema.json](references/answerset.schema.json)，再继续原工作流。stdout 是一个对象：`{status:"submitted", askId, title, url, questions, answers}`（不带 `questionsPath` / `answersPath`：提问目录已清理）——**顶层 `answers` 是 AnswerSet 对象，答案数组在 `answers.answers[]`**，每条 `{questionId, selectedOptionIds, customText, supplementaryText}`；题面在 `questions.questions[]`，被分支隐藏的题 id 在 `answers.hiddenQuestionIds`。🔴 标准 `ask` 已在 stdout 写完后自动清理提问目录，**这个文件是答案唯一副本**（删了 `resume` 只会报 `ENOENT … ask.json`）：先用一条命令读出并核对答案，确认读到后**再单独一条命令**只删除本次创建的 `<questions.json>` 和 `<run>.stdout.json`（不要清理其他请求文件，不要用 `;` 把解析和 `rm` 串在一起）。使用 `create` 时立即运行 `node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs complete --id <askId>`（自定义数据目录带 `--data-dir`）。`complete` 先校验答案已提交，再只删除指定提问目录及其索引项，然后输出收尾状态（`status` / `askId` / `serverStopped`，不含问题和答案）；答案读取失败时保留文件，按故障速查恢复。
+7. 收到完成通知后，读完 `<run>.stdout.json` 中的完整问题和答案，答案字段有疑问时读 [references/answerset.schema.json](references/answerset.schema.json)，再继续原工作流。stdout 是一个对象：`{status:"submitted", askId, title, url, questions, answers}`（不带 `questionsPath` / `answersPath`：提问目录已清理）——**顶层 `answers` 是 AnswerSet 对象，答案数组在 `answers.answers[]`**，每条 `{questionId, selectedOptionIds, customText, supplementaryText}`；题面在 `questions.questions[]`，被分支隐藏的题 id 在 `answers.hiddenQuestionIds`。🔴 标准 `ask` 已在 stdout 写完后自动清理提问目录，**这个文件是答案唯一副本**（删了 `resume` 只会报 `ENOENT … ask.json`）：先用一条命令读出并核对答案，确认读到后**再单独一条命令**只删除本次创建的 `<questions.json>` 和 `<run>.stdout.json`（不要清理其他请求文件，不要用 `;` 把解析和 `rm` 串在一起）。使用 `create` 时立即运行 `sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh complete --id <askId>`（自定义数据目录带 `--data-dir`）。`complete` 先校验答案已提交，再只删除指定提问目录及其索引项，然后输出收尾状态（`status` / `askId` / `serverStopped`，不含问题和答案）；答案读取失败时保留文件，按故障速查恢复。
 8. 若还需要更多独立问题，再创建一份 QuestionSet JSON 并再次调用 `ask`——每次 `ask` 天然独立，互不干扰。
 
 ### 服务与浏览器生命周期
@@ -73,7 +73,7 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
 ## 故障速查：出什么事，做什么
 
 ```text
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs resume --id <askId>
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh resume --id <askId>
 ```
 
 🔴 只有下表列出的情况才需要 `resume`。正常路径永远是读 `<run>.stdout.json`，不要把 `resume` 当常规动作。
@@ -100,7 +100,7 @@ node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs resume --id <askId>
 出现以下情况时走分离式（detached）流程：前台工具调用无法保持活跃、Bash 被换成 MCP 沙箱工具（沙箱后台没有完成通知，见故障速查表）、本地浏览器连不上临时服务、或需要恢复一个被中断的直连提问：
 
 ```text
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs create --input <questions.json>
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh create --input <questions.json>
 ```
 
 解析返回的 JSON。在对话中同时给出它的 URL 和一个可见标记：
@@ -117,14 +117,14 @@ node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs create --input <questions.json>
 2. 运行：
 
    ```text
-   node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs resume --id <askId>
+   sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh resume --id <askId>
    ```
 
 3. 若结果为 `submitted`，先读完整问题和答案；立即运行第 4 步的 `complete --id <askId>` 清理，再删除本次创建的临时输入/输出文件，然后继续原工作流。
 4. 每次读取答案后立即清理，即使下一步还要提问：
 
    ```text
-   node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs complete --id <askId>
+   sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh complete --id <askId>
    ```
 
 5. 若还需要更多独立问题，优先回到前台 `ask` 命令（新的 JSON、新的提问）。只有在仍然无法直连等待时才再次使用 `create`。
@@ -166,13 +166,13 @@ node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs create --input <questions.json>
 ## 常用命令
 
 ```text
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs ask --input <questions.json>    # 标准路径
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs create --input <questions.json> # 手动回退
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs resume --id <askId>             # 故障恢复
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs status --id <askId>             # 查提问状态
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs serve                           # 常驻服务（ask/create 自动管理，一般不单跑）
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs complete --id <askId>           # 正常结束提问
-node <ASK_ME_SKILL_DIR>/scripts/ask-me.mjs cancel --id <askId>             # 作废提问（问题问错了、任务取消）
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh ask --input <questions.json>    # 标准路径
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh create --input <questions.json> # 手动回退
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh resume --id <askId>             # 故障恢复
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh status --id <askId>             # 查提问状态
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh serve                           # 常驻服务（ask/create 自动管理，一般不单跑）
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh complete --id <askId>           # 正常结束提问
+sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh cancel --id <askId>             # 作废提问（问题问错了、任务取消）
 node <ASK_ME_SKILL_DIR>/scripts/self-test.mjs                              # 自检，改完 skill 或排查环境时跑
 ```
 

@@ -15,3 +15,4 @@ export const VENDOR: Record<VendorName, string> = {
 export function vendorFile(name: VendorName, libDir = process.env.ASK_ME_VENDOR_LIB_DIR || fileURLToPath(new URL('../node_modules/', import.meta.url))): string {
   return path.join(libDir, VENDOR[name]);
 }
+
