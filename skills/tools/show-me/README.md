@@ -42,7 +42,7 @@ node scripts/show-me.mjs render .scratch/<topic>/content.json
 | 项目级 | `<项目根>/.claude/.show-me/config.json` |
 | 系统级 | `~/.claude/.show-me/config.json`（环境变量 `SHOW_ME_HOME` 可覆盖目录） |
 
-项目级优先于系统级，两份都可不存在。`theme` 定页面明暗：`dark`（默认）/ `light` / `auto`（跟随读者系统设置），生成时定死、页面不放切换按钮，例如 `show-me config set theme light`。`author` 可写单个对象或数组（多位作者，如 `[{"name":"张三","url":"https://…"},{"name":"李四"}]`），作者名只在页头作者处出现一次（各自带 `url` 链接、用「、」分隔），显性水印 `{author}` 同样用「、」连接。默认配置模板见 [assets/config.template.json](assets/config.template.json)，配置项、合并与校验规则见 [references/config.md](references/config.md)。
+项目级优先于系统级，两份都可不存在。`theme` 定页面明暗：`dark`（默认）/ `light` / `auto`（跟随读者系统设置），生成时定死、页面不放切换按钮，例如 `show-me config set theme light`。`author` 可写单个对象或数组（多位作者，如 `[{"name":"张三","url":"https://…"},{"name":"李四"}]`），作者名只在页头作者处出现一次（各自带 `url` 链接、用「、」分隔），显性水印默认关闭（`show-me config set watermark.visible.enabled true` 开启，开启后 `{author}` 同样用「、」连接），隐水印默认开启。默认配置模板见 [assets/config.template.json](assets/config.template.json)，配置项、合并与校验规则见 [references/config.md](references/config.md)。
 
 ## 命令
 

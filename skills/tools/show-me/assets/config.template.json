@@ -11,7 +11,7 @@
   "logo": null,
   "watermark": {
     "visible": {
-      "enabled": true,
+      "enabled": false,
       "text": "{author} · {date}",
       "opacity": 0.06
     },

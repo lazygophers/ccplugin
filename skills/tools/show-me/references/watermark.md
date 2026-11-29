@@ -2,7 +2,7 @@
 
 ## 显性水印
 
-全页斜向 -30° 平铺文字（SVG data URI 背景），默认文字 `{author} · {date}`、透明度 0.06；`pointer-events: none`，不拦截点击和选中；`print-color-adjust: exact`，打印时保留。文字颜色取页面前景色（文字作遮罩、底色为前景色）：浅色主题近黑、深色主题近白，`theme: auto` 随读者系统切换。配置见 [config.md](config.md) 的 `watermark.visible.*`。
+默认关闭（`watermark.visible.enabled: false`），开启后全页斜向 -30° 平铺文字（SVG data URI 背景），默认文字 `{author} · {date}`、透明度 0.06；`pointer-events: none`，不拦截点击和选中；`print-color-adjust: exact`，打印时保留。文字颜色取页面前景色（文字作遮罩、底色为前景色）：浅色主题近黑、深色主题近白，`theme: auto` 随读者系统切换。配置见 [config.md](config.md) 的 `watermark.visible.*`。
 
 ## 隐水印
 

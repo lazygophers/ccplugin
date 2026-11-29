@@ -36,7 +36,7 @@
 | `author.name` | string | `lazygophers/ccplugin` | 对象写法的作者名；多位作者时全部 `name` 用「、」连接，作为显性水印 `{author}` 与隐水印载荷的 `author` |
 | `author.url` | http(s) URL | `https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md` | 对象写法的作者链接（挂在页头作者名上） |
 | `logo` | 文件路径或 `null` | `null` | 页头 logo，`.png` / `.svg`，渲染时内联为 data URI。项目级相对项目根解析，系统级相对系统级配置目录解析 |
-| `watermark.visible.enabled` | boolean | `true` | 显性水印开关 |
+| `watermark.visible.enabled` | boolean | `false` | 显性水印开关；默认关，开启用 `show-me config set watermark.visible.enabled true`。隐水印（`watermark.hidden.*`）不受影响 |
 | `watermark.visible.text` | 模板字符串 | `{author} · {date}` | 显性水印文字，`{author}` = 全部作者 `name` 用「、」连接，`{date}` = 生成日期 |
 | `watermark.visible.opacity` | number 0–1 | `0.06` | 显性水印透明度 |
 | `watermark.hidden.zeroWidth` | boolean | `true` | 正文段落零宽字符 |
@@ -101,13 +101,13 @@ $ show-me config unset byType.explain --project
 项目级 `<项目根>/.claude/.show-me/config.json`：
 
 ```json
-{ "byType": { "explain": "sketch" }, "watermark": { "visible": { "text": "内部资料 · {date}" } } }
+{ "byType": { "explain": "sketch" }, "watermark": { "visible": { "enabled": true, "text": "内部资料 · {date}" } } }
 ```
 
 合并结果：`style=paper`；页面明暗跟随读者系统（`theme=auto`）；`explain` 类用 `sketch`；页头作者「落心」链到个人主页；显性水印「内部资料 · 2026-11-28」。用 `show-me config show` 查看合并结果与每个键的来源：
 
 ```json
-{ "sources": { "style": "system", "theme": "system", "byType.explain": "project", "author.name": "system", "watermark.visible.text": "project", "open": "default" } }
+{ "sources": { "style": "system", "theme": "system", "byType.explain": "project", "author.name": "system", "watermark.visible.enabled": "project", "watermark.visible.text": "project", "open": "default" } }
 ```
 
 多位作者（系统级或项目级）：
@@ -116,4 +116,4 @@ $ show-me config unset byType.explain --project
 { "author": [{ "name": "张三", "url": "https://github.com/<user>" }, { "name": "李四" }] }
 ```
 
-页头作者处显示「张三、李四」（张三带链接，全页只此一处），显性水印 `{author}` 为「张三、李四」，隐水印载荷 `author` 为字符串 `"张三、李四"`。
+页头作者处显示「张三、李四」（张三带链接，全页只此一处），开启显性水印时 `{author}` 为「张三、李四」，隐水印载荷 `author` 为字符串 `"张三、李四"`。
