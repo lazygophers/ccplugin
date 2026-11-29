@@ -17,6 +17,8 @@ if git diff --cached --name-only | grep -q '^skills/project/tracking-progress/';
 fi
 
 if git diff --cached --name-only | grep -q '^skills/tools/show-me/'; then
+  # show-me: scripts 类型快检查
+  /Users/luoxin/persons/lyxamour/ccplugin/skills/tools/show-me/renderer/node_modules/.bin/tsc --noEmit -p /Users/luoxin/persons/lyxamour/ccplugin/skills/tools/show-me/tsconfig.scripts.json || exit 1
   echo "pre-commit: 跑 show-me 自测…"
   node skills/tools/show-me/scripts/self-test.mjs || exit 1
 fi

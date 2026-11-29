@@ -8,3 +8,6 @@
 2. **`module: NodeNext` 下 `.mts` 源文件的相对 import 必须写编译后的 `.mjs` 后缀**
    （`import { log } from './log.mjs'`）。不用 sed 把 import 后缀批量改成
    `.mts`。
+3. **独立调 `tsc` 报 `TS2688: Cannot find type definition file for 'node'`**：
+   tsc 没找到 @types。加 `--typeRoots <装了依赖的目录>/node_modules/@types
+   --types node`（先例：show-me 指向 `renderer/node_modules/@types`）。

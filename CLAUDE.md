@@ -60,7 +60,7 @@ diff -rq skills/tools/<name> ~/.agents/skills/<name>
 
 ## 提交前检查
 
-`scripts/hooks/pre-commit`：按暂存区路径前缀触发对应 skill 的自测——`skills/tools/ask-me/**` 跑 `skills/tools/ask-me/scripts/self-test.mjs`，`skills/project/tracking-progress/**` 跑 `python3 -m pytest skills/project/tracking-progress/scripts/test_tracking_progress.py`。每个克隆装一次（graphify 的 post-commit / post-checkout 不受影响）：
+`scripts/hooks/pre-commit`：按暂存区路径前缀触发对应自测——`skills/tools/ask-me/**` 跑 tsc 构建（=类型检查）+ `scripts/self-test.mjs` 并暂存编译产物，`plugins/tools/watchtower/**` 跑 `node --test plugins/tools/watchtower/scripts/*.test.mjs`。每个克隆装一次（graphify 的 post-commit / post-checkout 不受影响）：
 
 ```bash
 ln -sf ../../scripts/hooks/pre-commit .git/hooks/pre-commit
