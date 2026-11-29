@@ -275,7 +275,7 @@ export function Code({ code, lang }: { code: string; lang: string }) {
   const html = lang === "text" ? code.replace(/&/g, "&amp;").replace(/</g, "&lt;")
     : hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code).value
   return (
-    <pre className="overflow-x-auto bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed">
+    <pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       <code dangerouslySetInnerHTML={{ __html: html }} />
     </pre>
   )

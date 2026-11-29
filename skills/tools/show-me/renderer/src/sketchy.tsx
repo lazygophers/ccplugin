@@ -13,6 +13,8 @@ const gen = rough.generator()
 const INK = "var(--foreground)"
 export const FILLS = [1, 2, 3, 4].map(k => `var(--fill-${k})`)
 const STRONG = [1, 2, 3, 4].map(k => `var(--strong-${k})`)
+// 中性底：步骤卡、要点卡、说明便利贴、流程节点；彩色只留 --fill-1 给结论与 point，有向图车道色表示分支，保留
+const PLAIN = "var(--muted)"
 // 马克笔笔触：粗、圆润、弯曲小；填充一律实色，不用排线
 const PEN: Options = { stroke: INK, strokeWidth: 2.2, roughness: 1.2, bowing: 0.6 }
 // 手绘方框（流程节点、便利贴、表格框、代码框、步骤卡）：抖动与弯曲更大，线条更歪扭
@@ -94,7 +96,7 @@ function SketchFlow({ nodes }: { nodes: FlowNode[] }) {
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible" role="img" aria-label={nodes.map(n => n.label).join(" → ")}>
       {pos.map((p, i) => (
         <g key={i}>
-          <Paths d={[gen.path(rrect(p.x, p.y, w, h, 16), { ...BOX, seed: 11 + i, fill: FILLS[i % 4], fillStyle: "solid" })]} />
+          <Paths d={[gen.path(rrect(p.x, p.y, w, h, 16), { ...BOX, seed: 11 + i, fill: PLAIN, fillStyle: "solid" })]} />
           <BoxText b={box} i={i} cx={p.x + w / 2} y={p.y} y0={40} gap={28} fs={[21, 14]} labelProps={{ fill: INK, className: "font-heading" }} detailProps={{ fill: INK }} />
           <circle cx={p.x + 8} cy={p.y + 8} r={13} fill="var(--background)" />
           <Paths d={[gen.circle(p.x + 8, p.y + 8, 26, { ...PEN, strokeWidth: 2, seed: 40 + i })]} />
@@ -237,20 +239,20 @@ export function SketchPage({ page }: { page: Page }) {
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
-            <table className="w-full border-collapse text-left text-lg">
+            <table data-cards className="w-full border-collapse text-left text-lg">
               <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-semibold">{c}</th>)}</tr></thead>
-              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</td>)}</tr>)}</tbody>
+              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</td>)}</tr>)}</tbody>
             </table>
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">表 {n} · {b.caption}</figcaption>
-          {b.note && <RoughBox seed={i + 9} fill={FILLS[3]} rotate={-1} className="max-w-[40em] self-center px-5 py-3 text-base"><span data-note className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
+          {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] self-center px-5 py-3 text-base"><span data-note className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
         </figure>)
       case "chart": return (
         <figure className="flex flex-col items-center gap-4">
           <div className="self-start"><Point text={b.point} i={i} /></div>
           <XkcdBars block={b} />
           <figcaption className="text-center text-base opacity-70">图 {n} · {b.caption}</figcaption>
-          {b.note && <RoughBox seed={i + 9} fill={FILLS[3]} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
+          {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" />{b.note}</span></RoughBox>}
         </figure>)
       case "image": return (
         <figure className="flex flex-col gap-4">
@@ -270,13 +272,13 @@ export function SketchPage({ page }: { page: Page }) {
       case "steps": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
-          <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ol data-steps className={`flex flex-col gap-4 ${measure}`}>
             {b.items.map((s, j) => (
               <li key={s.title}>
-                <RoughBox seed={50 + j} fill={FILLS[j % 4]} rotate={j % 2 ? 1 : -1} round={false} className="h-full px-4 py-3">
+                <RoughBox seed={50 + j} fill={PLAIN} round={false} className="px-4 py-3">
                   <div className="flex items-start gap-3">
                     <NumCircle n={j + 1} seed={60 + j} />
-                    <div className="flex flex-col"><span className="font-heading text-xl">{s.title}</span><span className="text-base leading-6">{s.detail ?? s.text}</span></div>
+                    <div className="flex flex-col"><span className="font-heading text-xl font-semibold">{s.title}</span><span className="text-lg leading-8">{s.detail ?? s.text}</span></div>
                   </div>
                 </RoughBox>
               </li>
@@ -299,7 +301,7 @@ export function SketchPage({ page }: { page: Page }) {
         <ul data-headpoints className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {page.summary.points.map((p, j) => (
             <li key={p}>
-              <RoughBox seed={20 + j} fill={FILLS[(j + 1) % 4]} rotate={[1.2, -0.8, 0.6][j % 3]} round={false} className="h-full px-4 py-3">
+              <RoughBox seed={20 + j} fill={PLAIN} rotate={[1.2, -0.8, 0.6][j % 3]} round={false} className="h-full px-4 py-3">
                 <span className="flex gap-2 text-lg leading-7"><Icon kind="check" seed={30 + j} className="size-6" />{p}</span>
               </RoughBox>
             </li>
@@ -315,7 +317,7 @@ export function SketchPage({ page }: { page: Page }) {
       <SectionGrid className="gap-x-12 gap-y-14">
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-5">
-            <Fold s={s} className="mt-5 flex flex-col gap-5" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} color={STRONG[si % 4]} size={48} />{s.title}</h2>}>
+            <Fold s={s} className="mt-5 flex flex-col gap-5" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} size={48} />{s.title}</h2>}>
               {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
             </Fold>
           </section>

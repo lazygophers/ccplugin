@@ -18,14 +18,14 @@ function withChanges(page: Page): Page {
 
 function DataTable({ columns, rows, caption, mono }: { columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number> }) {
   return (
-    <Table>
+    <Table data-cards>
       {caption && <TableCaption>{caption}</TableCaption>}
       <TableHeader>
         <TableRow>{columns.map(c => <TableHead key={c}>{c}</TableHead>)}</TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((r, i) => (
-          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} className={mono ? "whitespace-normal align-top" : undefined}>{mono?.has(j) ? <code className="text-primary">{v}</code> : v}</TableCell>)}</TableRow>
+          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} data-label={columns[j]} className="whitespace-normal align-top">{mono?.has(j) ? <code className="text-primary">{v}</code> : v}</TableCell>)}</TableRow>
         ))}
       </TableBody>
     </Table>
@@ -120,7 +120,7 @@ function DevPage({ page }: { page: Page }) {
           <Code code={b.code} lang={b.lang} />
         </Window>)
       case "steps": return (
-        <ol className="flex flex-col gap-1">
+        <ol data-steps className="flex flex-col gap-1">
           {b.items.map((s, j) => (
             <li key={s.title} className="flex gap-3">
               <span className="text-primary">{String(j + 1).padStart(2, "0")}</span>

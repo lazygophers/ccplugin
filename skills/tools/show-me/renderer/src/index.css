@@ -202,7 +202,8 @@
         --code-num: #ffa94d;
     }
 }
-[data-style="sketch"] body {
+/* 点阵只铺在页边（左侧目录栏），正文底下纯色 */
+[data-style="sketch"] aside {
     background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.3px);
     background-size: 22px 22px;
 }
@@ -272,6 +273,15 @@
 [data-style="paper"] [data-slot="table-body"] tr { border-bottom: 0; }
 [data-style="paper"] [data-slot="card"] { box-shadow: none; }
 [data-style="terminal"] [data-slot="table"] { border: 1px solid var(--border); }
+
+/* 手机（<640px）：表格每行转成一张卡片，表头作字段名；不放 @layer，压过组件的 whitespace-nowrap 等工具类 */
+@media (max-width: 639.98px) {
+    table[data-cards], table[data-cards] tbody, table[data-cards] tr, table[data-cards] td { display: block; width: 100%; }
+    table[data-cards] thead { display: none; }
+    table[data-cards] tr { border: 1px solid color-mix(in oklab, currentColor 30%, transparent); border-radius: 4px; margin-bottom: 0.75rem; padding: 0.25rem 0.75rem; }
+    table[data-cards] td { padding: 0.25rem 0; white-space: normal; overflow-wrap: anywhere; }
+    table[data-cards] td::before { content: attr(data-label); display: block; font-size: 0.8em; font-weight: 600; opacity: 0.7; }
+}
 
 /* 代码高亮配色随风格变量变化 */
 .hljs-keyword, .hljs-built_in, .hljs-literal { color: var(--code-kw); }
