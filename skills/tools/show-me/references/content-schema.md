@@ -25,7 +25,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（≤30 字，不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。`table` / `kv` / `chart` / `flow` / `graph` 缺 `point` 时 CLI 在 stderr 打印警告（不失败）。每张表 / 图前用一句 `paragraph`（≤40 字）说明它回答哪个子问题。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（≤30 字，不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`（≤40 字），写本节结论。篇幅上限（含信息单元：每节 ≤ 20、全页 ≤ 80）见 SKILL.md「写内容的规则」，超限只警告。
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 | `chart` | `caption`、`unit`、`series`、`data` | `point`、`note`、`total` | 分组柱状图。`series: {key, label}[]`；`data` 每行 `stage` 为分类名，其余键与 `series[].key` 对应、值为数字；`note` 为数据说明；`total` 给出时科研风附合计公式 T<sub>total</sub> = Σ 最后一个系列 |
 | `code` | `caption`、`lang`、`filename`、`code` | `point` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别 |
 | `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |
-| `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`，不是 `list` 的 `text`；缺 `detail` 报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你做的事」与时间线（`title` 写日期） |
+| `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`，不是 `list` 的 `text`；缺 `detail` 报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（首节）、「需要你做的事」（末节）与时间线（`title` 写日期） |
 | `stack` | `caption`、`layers` | `point`、`note` | 叠放图，`layers[0]` 为最上层（优先级最高），`layers: {label, detail}[]`；`note` 标在箭头旁 |
 | `wireframe` | `caption`、`regions` | `point` | 整页线框 ①–⑧，`regions` 依次对应页头、结论区、指标卡、正文面板、需要你做的事、出处、页脚、水印 |
 | `image` | `caption`、`src` | `point`、`alt` | `src` 为本地文件路径（相对内容 JSON 所在目录；png/jpg/gif/webp/svg）或 `data:` URI，CLI 内联；远程 URL 拒绝 |

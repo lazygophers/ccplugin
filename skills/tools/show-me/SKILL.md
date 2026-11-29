@@ -49,16 +49,18 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 
 ## 写内容的规则
 
-- 先写结论：`summary.point` 是一句话结论，`points` 是不超过 3 条要点。
+- 先写结论：`summary.point` 是一句话结论；`points` 至多 3 条，写读者最需要知道的事，有待拍板项时必须含它。
+- 每节第一句写本节结论：每个 `heading` 后第一块是一句 `paragraph`（≤40 字），写本节得出的结论，不写方法、体例或「本节介绍…」；这一句兼作与上一节的过渡。
+- 按读者的问题排节。要读者拍板的文档（方案、评审、选型），第一节写「需要你决定的事」（`steps` 或 `list`，每项写待选项与推荐）；之后依次是推荐方案、依据、代价与风险；规则原文、脚本、完整数据放附录。读者照做、不用拍板的操作步骤放末节，标题写「需要你做的事」。
+- 每件事只写一处：同一事项不在两节重复，别处用名称指过去；`conclusion` 写下一步行动，不复述 `summary.point`。
 - 一个 `heading` 开一个面板，每个面板回答一个子问题；面板内的图、表、代码各带 `caption`。
-- 每张表 / 图（`table` / `kv` / `chart` / `flow` / `graph`）前写一句 `paragraph` 引导（≤40 字），说明它回答哪个子问题；块上必带 `point`（≤30 字），写读者看完该得出的结论，不复述 `caption`；`table` / `kv` 需要跨行比较时加 `note` 写表后解读。面板首句已说明问题时可省引导句。缺 `point` 时 CLI 在 stderr 警告。
+- 表 / 图（`table` / `kv` / `chart` / `flow` / `graph`）的 `point`（≤30 字）写读者看完该得出的结论，不复述 `caption`；每节只给最关键的一块写 `point`，最多 1 个，页面只给它和页头结论加强调。`table` / `kv` 需要跨行比较时加 `note` 写表后解读。本节有表 / 图却没有 `point` 时 CLI 在 stderr 警告。
 - `steps` / `flow` / `stack` / `wireframe` 的子项写 `detail`，不是 `list` 的 `text`；`conclusion` 不写「一句话：」前缀。
 - 数据用结构化块（`table` / `kv` / `chart` / `flow` / `graph` / `steps`），不要把表格写进段落。
 - 画关系图：有分叉或合并（git 分支、调用树、架构依赖）用 `graph`，纯顺序步骤用 `flow`。
-- 需要用户做的事放 `steps` 块，置于末尾一节，标题写「需要你做的事」。
 - 事实性结论在 `references` 给出处，一条 `source` 只写一种：URL、`file::symbol`（代码不只写文件）或命令原文，且只列本轮实际读过的；凭记忆的知识不列为出处，确需提及时在该条 `text` 末尾标「未核对」。
 - 图片只用本地文件路径（相对内容 JSON 所在目录）或 `data:` URI；远程 URL 会被拒绝，页面必须离线。
-- 篇幅上限：全页面板（`heading`）≤ 8 个，每面板 ≤ 3 块（引导句不计）；`summary.point` ≤ 30 字；`summary.text` ≤ 150 字；每段 ≤ 3 句、≤ 120 字；`list` / `steps` ≤ 5 项、每项 ≤ 70 字；`table` / `kv` ≤ 8 行；`flow` / `graph` ≤ 8 节点、节点 `detail` ≤ 40 字；`code` ≤ 15 行；`references` ≤ 10 条。超出就删次要内容。
+- 篇幅上限：全页面板（`heading`）≤ 8 个，每面板 ≤ 3 块（引导句不计）；`summary.point` ≤ 30 字；`summary.text` ≤ 150 字；每段 ≤ 3 句、≤ 120 字；`list` / `steps` ≤ 5 项、每项 ≤ 70 字；`table` / `kv` ≤ 8 行；`flow` / `graph` ≤ 8 节点、节点 `detail` ≤ 40 字；`code` ≤ 15 行；`references` ≤ 10 条；信息单元（表格的格、`list` / `steps` 的项、代码行）每节 ≤ 20、全页 ≤ 80。超出就删次要内容或移进附录。超限时 CLI 在 stderr 逐项警告，页面照常生成、退出码不变。
 - 不写样式、颜色、字号；不写页脚、水印、署名、生成时间，这些由 CLI 按配置填写。
 
 ## 风格选择
@@ -85,7 +87,8 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 | `topic: 期望安全文件名` | topic 含 `/`、空格或以符号开头 | 改成字母、数字、`. _ -` 组成的短名 |
 | `blocks[i].<字段>: <块> 块缺少必填字段` | 块缺字段 | 按 content-schema 补齐 |
 | `blocks[i].items[j].detail: steps 子项缺 detail（不是 text）` | 子项写成了 `text` | 改名为 `detail` |
-| stderr `警告: blocks[i].point: … 块缺 point` | 表 / 图没写结论（页面照常生成） | 补 `point` 后重渲染 |
+| stderr `警告: blocks[i].point: … 块缺 point` | 本节有表 / 图却没有 `point`（页面照常生成） | 给本节最关键的一块补 `point` 后重渲染 |
+| stderr `警告: …: 本节信息单元 N，上限 20` 等「上限」警告 | 超出篇幅上限（页面照常生成） | 删次要内容、合并重复项，或移进附录 |
 | `logo: 路径必须在项目根内` / `outDir: 不得指向项目根之外` | 项目级配置越界 | 改成项目根内的相对路径 |
 | `页面须离线` | 图片 src 是远程 URL | 先下载到本地，再写相对路径 |
 | `产物 N 字节，超过上限` | 内联图片过大 | 压缩或移除图片 |
