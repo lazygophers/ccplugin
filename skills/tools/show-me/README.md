@@ -35,11 +35,11 @@ pnpm --dir <skill目录>/renderer install   # 或 yarn --cwd … / npm --prefix 
 在对话里让 Claude 写报告、讲原理或画图时自动触发；也可手动渲染（`show-me.sh` 按 mise > nvm > PATH node 选路）：
 
 ```bash
-sh scripts/show-me.sh show-me.mjs render .scratch/<topic>/content.json
+sh scripts/show-me.sh show-me.mjs render .scratch/<feature>/content.json
 # stdout: {"path": "<绝对路径>", "style": "sketch", "version": 1}
 ```
 
-内容 JSON 必填 `topic`、`type`、`title`、`summary`、`blocks`、`references`，字段见 [references/content-schema.md](references/content-schema.md)。同一 topic 再次渲染写成 `<topic>-v2.html`…，旧版保留。
+内容 JSON 必填 `topic`、`type`、`title`、`summary`、`blocks`、`references`，字段见 [references/content-schema.md](references/content-schema.md)。`topic` 使用所属 feature 目录名。同一 topic 再次渲染写成 `<topic>-v2.html`…，旧版保留。
 
 ### 三种风格
 

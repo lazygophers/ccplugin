@@ -9,6 +9,8 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 
 内容与样式分离：模型写一份只有内容的 JSON，`show-me render` 把它注入预编译渲染器模板，写出单文件 HTML（离线可开、≤1.5MB）。不在现场构建前端项目，不手写 HTML/CSS。
 
+使用中遇到问题，请[提交 issue](https://github.com/lazygophers/ccplugin/issues)。
+
 ## 第 0 节：参数
 
 - `$ARGUMENTS` 以 `config` 开头：只处理配置，不生成页面。把参数原样传给 CLI：
@@ -35,11 +37,11 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
    | `spec` | 规格说明 |
 
 2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `sketch` 手绘风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份不读。
-3. **写内容 JSON**，写到项目 `.scratch/<topic>/content.json`。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
+3. **写内容 JSON**，写到项目 `.scratch/<feature>/content.json`。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
 4. **渲染**：
 
    ```bash
-   sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs render .scratch/<topic>/content.json
+   sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs render .scratch/<feature>/content.json
    ```
 
    stdout 一行 JSON：`{"path": "<绝对路径>", "style": "sketch", "version": 1}`。退出码 0 成功，2 为输入或配置错误（stderr 列出文件、键名、期望类型），1 为内部错误。
@@ -49,6 +51,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 
 ## 写内容的规则
 
+- `topic` 使用所属 feature 目录名，即 `.scratch/<feature>/` 的 `<feature>`，与 spec / ticket 的归属单位一致，使调研 Markdown 和渲染 HTML 落在同一 `reports/`。也可在渲染时用 `--out` 显式指定该 feature 的 `reports/` 内的输出文件。
 - 先写结论：`summary.point` 是一句话结论；`points` 至多 3 条，写读者最需要知道的事，有待拍板项时必须含它。
 - 每节第一句写本节结论：每个 `heading` 后第一块是一句 `paragraph`（≤40 字），写本节得出的结论，不写方法、体例或「本节介绍…」；这一句兼作与上一节的过渡。
 - 按读者的问题排节。要读者拍板的文档（方案、评审、选型），第一节写「需要你决定的事」（`steps` 或 `list`，每项写待选项与推荐）；之后依次是推荐方案、依据、代价与风险；规则原文、脚本、完整数据放附录（末尾的 `heading` 写 `appendix: true`，默认折叠，不计信息单元上限）。读者照做、不用拍板的操作步骤放末节，标题写「需要你做的事」。

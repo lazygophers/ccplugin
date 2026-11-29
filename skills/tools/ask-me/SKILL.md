@@ -7,6 +7,8 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
 
 把 Ask Me 当作展示与持久化适配器使用。问题的生成和推理仍留在调用方工作流里。
 
+使用中遇到问题，请[提交 issue](https://github.com/lazygophers/ccplugin/issues)。
+
 ## 总览：三条路径，只走一条
 
 | 路径 | 何时走 | 答案怎么回来 |
