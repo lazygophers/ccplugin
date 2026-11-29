@@ -2,7 +2,10 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+    &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+    @media (prefers-color-scheme: dark) { &:where([data-theme="auto"], [data-theme="auto"] *) { @slot; } }
+}
 
 @theme inline {
     --font-heading: var(--font-head);
@@ -83,41 +86,12 @@
     --sidebar-ring: oklch(0.708 0 0);
 }
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-}
+/* 明暗：CLI 按配置 theme 在 <html> 写 data-theme="dark|light|auto"；auto 跟随读者系统 prefers-color-scheme。dark 变体同时供 shadcn 组件的 dark: 工具类使用 */
+:root { color-scheme: light; }
+:root:where([data-theme="dark"]) { color-scheme: dark; }
+:root:where([data-theme="auto"]) { color-scheme: light dark; }
 
-/* 三种风格：只覆盖 shadcn 语义变量与少量风格变量，内容 JSON 不变。不打包字体：font-family 只用浏览器默认或 CSS 通用族（serif / monospace）；"monospace, monospace" 写两次以避开浏览器对单独 monospace 缩小默认字号的处理 */
+/* 三种风格：只覆盖 shadcn 语义变量与少量风格变量，内容 JSON 不变；每种风格浅色为基础值、@variant dark 内为深色值，正文对比度均 ≥ 4.5:1（WCAG 2.2 1.4.3）。不打包字体：font-family 只用浏览器默认或 CSS 通用族（serif / monospace）；"monospace, monospace" 写两次以避开浏览器对单独 monospace 缩小默认字号的处理 */
 :root[data-style="paper"] {
     --font-body: serif;
     --font-head: var(--font-body);
@@ -140,6 +114,34 @@
     --code-com: oklch(0.55 0 0);
     --code-fn: oklch(0.42 0.13 30);
     --code-num: oklch(0.45 0.15 320);
+    /* 深色：炭灰底、浅灰墨，强调色提亮为浅红，表格线随前景变浅 */
+    @variant dark {
+        --background: oklch(0.19 0 0);
+        --foreground: oklch(0.92 0 0);
+        --card: oklch(0.19 0 0);
+        --card-foreground: oklch(0.92 0 0);
+        --popover: oklch(0.19 0 0);
+        --popover-foreground: oklch(0.92 0 0);
+        --muted: oklch(0.24 0 0);
+        --muted-foreground: oklch(0.72 0 0);
+        --primary: oklch(0.72 0.14 25);
+        --primary-foreground: oklch(0.19 0 0);
+        --secondary: oklch(0.26 0 0);
+        --secondary-foreground: oklch(0.92 0 0);
+        --accent: oklch(0.26 0 0);
+        --accent-foreground: oklch(0.92 0 0);
+        --border: oklch(0.85 0 0);
+        --input: oklch(0.4 0 0);
+        --ring: oklch(0.6 0 0);
+        --chart-1: oklch(0.6 0 0);
+        --chart-2: oklch(0.85 0 0);
+        --code-bg: oklch(0.23 0 0);
+        --code-kw: oklch(0.76 0.11 260);
+        --code-str: oklch(0.78 0.12 145);
+        --code-com: oklch(0.66 0 0);
+        --code-fn: oklch(0.76 0.12 30);
+        --code-num: oklch(0.76 0.13 320);
+    }
 }
 :root[data-style="sketch"] {
     /* Excalidraw 白板：白底点阵、笔触 #1e1e1e。不指定正文字体（--font-body 不定义），沿用浏览器默认字体；手绘感只靠线条、色块与荧光笔 */
@@ -149,15 +151,59 @@
     --card: oklch(1 0 0);
     --muted-foreground: oklch(0.4 0 0);
     --border: #1e1e1e;
+    --dot: oklch(0.82 0 0);
+    /* 实色浅填充（便利贴、节点、荧光笔）与深色档强调色（excalidraw/excalidraw:packages/common/src/colors.ts） */
+    --fill-1: #ffec99;
+    --fill-2: #a5d8ff;
+    --fill-3: #b2f2bb;
+    --fill-4: #ffc9c9;
+    --strong-1: #f08c00;
+    --strong-2: #1971c2;
+    --strong-3: #2f9e44;
+    --strong-4: #e03131;
     --code-bg: transparent;
     --code-kw: #1971c2;
     --code-str: #2f9e44;
     --code-com: oklch(0.55 0 0);
     --code-fn: #e03131;
     --code-num: #f08c00;
+    /* 深色：Excalidraw 暗色画布 #121212、浅墨；填充换成同色相的深色块，强调色换成浅色档，浅墨压在深色块上仍可读 */
+    @variant dark {
+        --background: #121212;
+        --foreground: #e3e3e8;
+        --card: #121212;
+        --card-foreground: #e3e3e8;
+        --popover: #121212;
+        --popover-foreground: #e3e3e8;
+        --primary: #e3e3e8;
+        --primary-foreground: #121212;
+        --secondary: #232329;
+        --secondary-foreground: #e3e3e8;
+        --muted: #232329;
+        --muted-foreground: oklch(0.75 0 0);
+        --accent: #232329;
+        --accent-foreground: #e3e3e8;
+        --border: #e3e3e8;
+        --input: oklch(0.4 0 0);
+        --ring: oklch(0.6 0 0);
+        --dot: oklch(0.33 0 0);
+        --fill-1: #5c4b0f;
+        --fill-2: #123a5a;
+        --fill-3: #1d4a27;
+        --fill-4: #5a2121;
+        --strong-1: #ffa94d;
+        --strong-2: #74c0fc;
+        --strong-3: #69db7c;
+        --strong-4: #ff8787;
+        --code-kw: #74c0fc;
+        --code-str: #69db7c;
+        --code-com: oklch(0.66 0 0);
+        --code-fn: #ff8787;
+        --code-num: #ffa94d;
+    }
 }
 [data-style="sketch"] body {
-    background-image: radial-gradient(circle, oklch(0.82 0 0) 1px, transparent 1.3px);
+    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.3px);
     background-size: 22px 22px;
 }
 [data-style="sketch"] #root > div { background: transparent; }
@@ -165,32 +211,59 @@
     --font-body: monospace, monospace;
     --font-head: var(--font-body);
     --font-code: var(--font-body);
-    --background: oklch(0.2 0.01 260);
-    --foreground: oklch(0.88 0.01 260);
-    --card: oklch(0.24 0.012 260);
-    --card-foreground: oklch(0.88 0.01 260);
-    --popover: oklch(0.24 0.012 260);
-    --popover-foreground: oklch(0.88 0.01 260);
-    --muted: oklch(0.28 0.012 260);
-    --muted-foreground: oklch(0.65 0.02 260);
-    --primary: oklch(0.8 0.16 150);
-    --primary-foreground: oklch(0.2 0.01 260);
-    --secondary: oklch(0.3 0.015 260);
-    --secondary-foreground: oklch(0.88 0.01 260);
-    --accent: oklch(0.3 0.015 260);
-    --accent-foreground: oklch(0.88 0.01 260);
-    --border: oklch(0.4 0.015 260);
-    --ring: oklch(0.8 0.16 150);
+    /* 浅色：编辑器亮色主题，近白底、深蓝灰字，绿色强调压暗到可读 */
+    --background: oklch(0.985 0.003 260);
+    --foreground: oklch(0.25 0.02 260);
+    --card: oklch(0.96 0.005 260);
+    --card-foreground: oklch(0.25 0.02 260);
+    --popover: oklch(0.96 0.005 260);
+    --popover-foreground: oklch(0.25 0.02 260);
+    --muted: oklch(0.93 0.008 260);
+    --muted-foreground: oklch(0.45 0.02 260);
+    --primary: oklch(0.5 0.13 150);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.92 0.01 260);
+    --secondary-foreground: oklch(0.25 0.02 260);
+    --accent: oklch(0.92 0.01 260);
+    --accent-foreground: oklch(0.25 0.02 260);
+    --border: oklch(0.8 0.012 260);
+    --ring: oklch(0.5 0.13 150);
     --radius: 0.25rem;
-    --chart-1: oklch(0.72 0.12 230);
-    --chart-2: oklch(0.8 0.16 150);
-    --code-bg: oklch(0.17 0.01 260);
-    --code-kw: oklch(0.72 0.15 300);
-    --code-str: oklch(0.8 0.14 140);
-    --code-com: oklch(0.55 0.02 260);
-    --code-fn: oklch(0.78 0.12 230);
-    --code-num: oklch(0.8 0.13 60);
-    color-scheme: dark;
+    --chart-1: oklch(0.55 0.12 230);
+    --chart-2: oklch(0.5 0.13 150);
+    --code-bg: oklch(0.95 0.006 260);
+    --code-kw: oklch(0.48 0.18 300);
+    --code-str: oklch(0.48 0.13 140);
+    --code-com: oklch(0.5 0.02 260);
+    --code-fn: oklch(0.48 0.13 230);
+    --code-num: oklch(0.5 0.13 60);
+    /* 深色：终端 / 编辑器暗色配色 */
+    @variant dark {
+        --background: oklch(0.2 0.01 260);
+        --foreground: oklch(0.88 0.01 260);
+        --card: oklch(0.24 0.012 260);
+        --card-foreground: oklch(0.88 0.01 260);
+        --popover: oklch(0.24 0.012 260);
+        --popover-foreground: oklch(0.88 0.01 260);
+        --muted: oklch(0.28 0.012 260);
+        --muted-foreground: oklch(0.65 0.02 260);
+        --primary: oklch(0.8 0.16 150);
+        --primary-foreground: oklch(0.2 0.01 260);
+        --secondary: oklch(0.3 0.015 260);
+        --secondary-foreground: oklch(0.88 0.01 260);
+        --accent: oklch(0.3 0.015 260);
+        --accent-foreground: oklch(0.88 0.01 260);
+        --border: oklch(0.4 0.015 260);
+        --ring: oklch(0.8 0.16 150);
+        --chart-1: oklch(0.72 0.12 230);
+        --chart-2: oklch(0.8 0.16 150);
+        --code-bg: oklch(0.17 0.01 260);
+        --code-kw: oklch(0.72 0.15 300);
+        --code-str: oklch(0.8 0.14 140);
+        --code-com: oklch(0.55 0.02 260);
+        --code-fn: oklch(0.78 0.12 230);
+        --code-num: oklch(0.8 0.13 60);
+    }
 }
 
 /* 科研风三线表：顶底粗线、表头下细线、无竖线 */

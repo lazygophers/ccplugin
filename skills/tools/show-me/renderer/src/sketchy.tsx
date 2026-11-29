@@ -9,10 +9,10 @@ import type { ChartBlock, FlowNode, GraphBlock, Page } from "@/types"
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
 
 const gen = rough.generator()
-const INK = "#1e1e1e"
-// Excalidraw 调色板浅色档（excalidraw/excalidraw:packages/common/src/colors.ts）
-export const FILLS = ["#ffec99", "#a5d8ff", "#b2f2bb", "#ffc9c9"]
-const STRONG = ["#f08c00", "#1971c2", "#2f9e44", "#e03131"]
+// 颜色取 index.css 的风格变量，深浅两套随 data-theme 切换；浅色值为 Excalidraw 调色板（excalidraw/excalidraw:packages/common/src/colors.ts）
+const INK = "var(--foreground)"
+export const FILLS = [1, 2, 3, 4].map(k => `var(--fill-${k})`)
+const STRONG = [1, 2, 3, 4].map(k => `var(--strong-${k})`)
 // 马克笔笔触：粗、圆润、弯曲小；填充一律实色，不用排线
 const PEN: Options = { stroke: INK, strokeWidth: 2.2, roughness: 1.2, bowing: 0.6 }
 // 手绘方框（流程节点、便利贴、表格框、代码框、步骤卡）：抖动与弯曲更大，线条更歪扭
@@ -96,7 +96,7 @@ function SketchFlow({ nodes }: { nodes: FlowNode[] }) {
         <g key={i}>
           <Paths d={[gen.path(rrect(p.x, p.y, w, h, 16), { ...BOX, seed: 11 + i, fill: FILLS[i % 4], fillStyle: "solid" })]} />
           <BoxText b={box} i={i} cx={p.x + w / 2} y={p.y} y0={40} gap={28} fs={[21, 14]} labelProps={{ fill: INK, className: "font-heading" }} detailProps={{ fill: INK }} />
-          <circle cx={p.x + 8} cy={p.y + 8} r={13} fill="#fff" />
+          <circle cx={p.x + 8} cy={p.y + 8} r={13} fill="var(--background)" />
           <Paths d={[gen.circle(p.x + 8, p.y + 8, 26, { ...PEN, strokeWidth: 2, seed: 40 + i })]} />
           <text x={p.x + 8} y={p.y + 14} textAnchor="middle" fontSize={16} fill={INK}>{i + 1}</text>
         </g>
@@ -238,8 +238,8 @@ export function SketchPage({ page }: { page: Page }) {
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
             <table className="w-full border-collapse text-left text-lg">
-              <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-[#1e1e1e] px-3 py-2 font-heading font-normal">{k ? <Mark c={FILLS[k % 4]}>{c}</Mark> : c}</th>)}</tr></thead>
-              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-[#1e1e1e]/40 last:border-0">{r.map((v, k) => <td key={k} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</td>)}</tr>)}</tbody>
+              <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-normal">{k ? <Mark c={FILLS[k % 4]}>{c}</Mark> : c}</th>)}</tr></thead>
+              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</td>)}</tr>)}</tbody>
             </table>
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">表 {n} · {b.caption}</figcaption>

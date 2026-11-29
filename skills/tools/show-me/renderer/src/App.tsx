@@ -174,8 +174,8 @@ export default function App({ page: raw }: { page: Page }) {
       {STYLE === "sketch" && <SketchPage page={page} />}
       {STYLE === "terminal" && <DevPage page={page} />}
       <PageFooter page={page} />
-      <PatternMark page={page} style={STYLE} />
-      <Watermark page={page} style={STYLE} />
+      <PatternMark page={page} />
+      <Watermark page={page} />
     </div>
   )
 }

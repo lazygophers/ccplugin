@@ -1,5 +1,6 @@
 {
   "style": "sketch",
+  "theme": "dark",
   "byType": {},
   "outDir": ".scratch/{topic}/reports",
   "open": true,

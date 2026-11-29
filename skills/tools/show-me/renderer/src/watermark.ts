@@ -15,8 +15,8 @@ export function embedLsb(px: Uint8ClampedArray, payload: string): boolean {
   return b === bits
 }
 
-// 背景编码图案：载荷比特按方阵排布，1 位画 3px 方块；fill-opacity 0.01，提高对比度后可见
-export function patternUrl(payload: string, dark: boolean) {
+// 背景编码图案：载荷比特按方阵排布，1 位画 3px 方块；fill-opacity 0.01，提高对比度后可见；页面把它当遮罩用，颜色由前景色决定
+export function patternUrl(payload: string) {
   const data = bytes(payload), bits = data.length * 8, side = Math.ceil(Math.sqrt(bits + 8)), cell = 3
   let d = "M0 0h" + cell * side + "v" + cell + "h-" + cell * side + "z" // 首行实心：定位标记
   for (let b = 0; b < bits; b++) {
@@ -25,7 +25,7 @@ export function patternUrl(payload: string, dark: boolean) {
     d += "M" + x + " " + y + "h" + cell + "v" + cell + "h-" + cell + "z"
   }
   const w = side * cell, h = (Math.ceil(bits / side) + 1) * cell
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><path d="' + d + '" fill="' + (dark ? "#fff" : "#000") + '" fill-opacity="0.01"/></svg>'
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><path d="' + d + '" fill="#000" fill-opacity="0.01"/></svg>'
   return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")'
 }
 

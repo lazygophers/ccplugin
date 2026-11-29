@@ -20,6 +20,7 @@
 - 字符串、布尔、数字、数组整体替换。
 - `author` 可写单个对象或数组：数组整体替换；两层都是对象时按键合并；对象与数组混合时上层整体替换下层（盖在数组上的对象须写 `name`，否则报 `author: 下层是作者数组…须写 name`）。
 - 任意键写 `null` 表示「用下一层的值」；全部为 `null` 时取内置默认。
+- `theme` 只有配置来源：项目级 > 系统级 > 内置默认 `dark`。
 - 风格决定顺序：`--style` > 内容 `style` > `byType[type]` > `style` > `sketch`（内置默认手绘风）。
 
 ## 配置项
@@ -27,6 +28,7 @@
 | 键 | 类型 | 默认 | 作用 |
 |---|---|---|---|
 | `style` | `paper` \| `sketch` \| `terminal` | `sketch` | 默认风格（手绘风） |
+| `theme` | `dark` \| `light` \| `auto` | `dark` | 明暗。生成时写进页面根元素 `<html data-theme>`，页面上不放切换按钮：`dark` 深色配色、`light` 浅色配色、`auto` 跟随读者系统设置（`prefers-color-scheme`）。三种风格各有深浅两套配色，正文对比度均 ≥ 4.5:1；页面 CSS 总带两套，体积与 `auto` 无关。内容 JSON 没有对应字段 |
 | `byType` | 对象：产物类型 → 风格 | `{}` | 按 `type` 指定风格，键限 `research plan compare review explain report spec` |
 | `outDir` | 路径模板 | `.scratch/{topic}/reports` | 输出目录，相对项目根；`{topic}` 替换为内容 `topic` |
 | `open` | boolean | `true` | 生成后用 `open`（macOS）/ `xdg-open` 打开；`--no-open` 优先 |
@@ -78,6 +80,10 @@ $ show-me config set byType.explain sketch --project
 {"action":"set","layer":"project","file":"<项目根>/.claude/.show-me/config.json","key":"byType.explain","value":"sketch"}
 $ show-me config get byType
 {"key":"byType","value":{"explain":"sketch"},"source":{"byType.explain":"project"}}
+$ show-me config set theme light
+{"action":"set","layer":"system","file":"<系统级目录>/config.json","key":"theme","value":"light"}
+$ show-me config set theme blue
+show-me: <系统级目录>/config.json: theme: 期望 dark | light | auto，实际 string "blue"        # 退出码 2，文件不变
 $ show-me config set open yes
 show-me: open: 期望 boolean，实际 "yes"        # 退出码 2，文件不变
 $ show-me config unset byType.explain --project
@@ -89,7 +95,7 @@ $ show-me config unset byType.explain --project
 系统级 `~/.claude/.show-me/config.json`：
 
 ```json
-{ "style": "paper", "author": { "name": "落心", "url": "https://github.com/<user>" } }
+{ "style": "paper", "theme": "auto", "author": { "name": "落心", "url": "https://github.com/<user>" } }
 ```
 
 项目级 `<项目根>/.claude/.show-me/config.json`：
@@ -98,10 +104,10 @@ $ show-me config unset byType.explain --project
 { "byType": { "explain": "sketch" }, "watermark": { "visible": { "text": "内部资料 · {date}" } } }
 ```
 
-合并结果：`style=paper`；`explain` 类用 `sketch`；页头作者「落心」链到个人主页；显性水印「内部资料 · 2026-11-28」。用 `show-me config show` 查看合并结果与每个键的来源：
+合并结果：`style=paper`；页面明暗跟随读者系统（`theme=auto`）；`explain` 类用 `sketch`；页头作者「落心」链到个人主页；显性水印「内部资料 · 2026-11-28」。用 `show-me config show` 查看合并结果与每个键的来源：
 
 ```json
-{ "sources": { "style": "system", "byType.explain": "project", "author.name": "system", "watermark.visible.text": "project", "open": "default" } }
+{ "sources": { "style": "system", "theme": "system", "byType.explain": "project", "author.name": "system", "watermark.visible.text": "project", "open": "default" } }
 ```
 
 多位作者（系统级或项目级）：
