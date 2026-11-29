@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "我们组要选一个本地分析用的数据库，帮我调研一下 SQLite、DuckDB、PostgreSQL 三个在「单机跑几十 GB 日志分析」场景下的取舍，出一份报告给我看，最后给推荐。",
-      "expected_output": "一页科研风（默认 paper）离线 HTML 调研报告：结论先行、对比表、指标或图表、出处、固定页脚；回复给一句结论与文件绝对路径",
+      "expected_output": "一页手绘风（默认 sketch）离线 HTML 调研报告：结论先行、对比表、指标或图表、出处、固定页脚；回复给一句结论与文件绝对路径",
       "files": [],
       "assertions": [
         "outputs 目录下有一个给用户阅读的 HTML 文件",

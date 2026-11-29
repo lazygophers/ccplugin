@@ -34,7 +34,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
    | `report` | 进度报告、复盘 |
    | `spec` | 规格说明 |
 
-2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `node <本 SKILL.md 所在目录>/scripts/show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `paper`）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份不读。
+2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `node <本 SKILL.md 所在目录>/scripts/show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `sketch` 手绘风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份不读。
 3. **写内容 JSON**，写到项目 `.scratch/<topic>/content.json`。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
 4. **渲染**：
 
@@ -42,7 +42,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
    node <本 SKILL.md 所在目录>/scripts/show-me.mjs render .scratch/<topic>/content.json
    ```
 
-   stdout 一行 JSON：`{"path": "<绝对路径>", "style": "paper", "version": 1}`。退出码 0 成功，2 为输入或配置错误（stderr 列出文件、键名、期望类型），1 为内部错误。
+   stdout 一行 JSON：`{"path": "<绝对路径>", "style": "sketch", "version": 1}`。退出码 0 成功，2 为输入或配置错误（stderr 列出文件、键名、期望类型），1 为内部错误。
 5. **回复用户**：一句结论 + 产物文件的绝对路径链接（取 stdout 的 `path`）。不在回复里复述页面内容。
 
 同一 topic 再次渲染时自动写成下一版（`<topic>-v2.html`…），旧版保留；v≥2 时页头链接上一版。内容里写 `changes`（字符串数组）会在正文前显示「与上一版的变更」。
@@ -61,7 +61,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 
 ## 风格选择
 
-`paper` 科研风 / `sketch` 手绘风 / `terminal` 程序员风。决定顺序：`--style` > 内容 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。每页只打包一种，换风格用 `--style` 重渲染。
+`paper` 科研风 / `sketch` 手绘风 / `terminal` 程序员风。决定顺序：`--style` > 内容 `style` > 配置 `byType[type]` > 配置 `style` > `sketch`（默认手绘风）。每页只打包一种，换风格用 `--style` 重渲染。
 
 ## 命令
 

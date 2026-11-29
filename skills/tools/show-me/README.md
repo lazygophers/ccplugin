@@ -20,7 +20,7 @@ npx skills add lazygophers/ccplugin --skill show-me -g
 
 ```bash
 node scripts/show-me.mjs render .scratch/<topic>/content.json
-# stdout: {"path": "<绝对路径>", "style": "paper", "version": 1}
+# stdout: {"path": "<绝对路径>", "style": "sketch", "version": 1}
 ```
 
 内容 JSON 必填 `topic`、`type`、`title`、`summary`、`blocks`、`references`，字段见 [references/content-schema.md](references/content-schema.md)。同一 topic 再次渲染写成 `<topic>-v2.html`…，旧版保留。
@@ -33,7 +33,7 @@ node scripts/show-me.mjs render .scratch/<topic>/content.json
 | 手绘风 | `sketch` | 原理讲解、复盘 |
 | 程序员风 | `terminal` | 技术方案、代码相关进度 |
 
-决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `paper`。页面只打包选中的那一种风格，没有风格切换；换风格要重新渲染。
+决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `sketch`（内置默认手绘风）。页面只打包选中的那一种风格，没有风格切换；换风格要重新渲染。
 
 ## 配置
 

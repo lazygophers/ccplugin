@@ -20,13 +20,13 @@
 - 字符串、布尔、数字、数组整体替换。
 - `author` 可写单个对象或数组：数组整体替换；两层都是对象时按键合并；对象与数组混合时上层整体替换下层（盖在数组上的对象须写 `name`，否则报 `author: 下层是作者数组…须写 name`）。
 - 任意键写 `null` 表示「用下一层的值」；全部为 `null` 时取内置默认。
-- 风格决定顺序：`--style` > 内容 `style` > `byType[type]` > `style` > `paper`。
+- 风格决定顺序：`--style` > 内容 `style` > `byType[type]` > `style` > `sketch`（内置默认手绘风）。
 
 ## 配置项
 
 | 键 | 类型 | 默认 | 作用 |
 |---|---|---|---|
-| `style` | `paper` \| `sketch` \| `terminal` | `paper` | 默认风格 |
+| `style` | `paper` \| `sketch` \| `terminal` | `sketch` | 默认风格（手绘风） |
 | `byType` | 对象：产物类型 → 风格 | `{}` | 按 `type` 指定风格，键限 `research plan compare review explain report spec` |
 | `outDir` | 路径模板 | `.scratch/{topic}/reports` | 输出目录，相对项目根；`{topic}` 替换为内容 `topic` |
 | `open` | boolean | `true` | 生成后用 `open`（macOS）/ `xdg-open` 打开；`--no-open` 优先 |
