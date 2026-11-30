@@ -65,7 +65,7 @@ export type Page = {
   watermark?: string | null                  // 缺省「署名 · 日期」；null 关闭
   blocks: Block[]; conclusion?: string
   changes?: string[]                         // 与上一版的变更，v≥2 时显示在正文前
-  references: { text: string; source: string }[]
+  references: { text: string; source: string; link?: string }[]
   topic?: string; type?: string; style?: Style
   showme?: ShowMe                            // 由 CLI 写入，内容 JSON 不提供
 }

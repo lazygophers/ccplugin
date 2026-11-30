@@ -114,10 +114,13 @@
 
 ```bash
 show-me config [show]                              # 合并结果 + sources（每个键来自 default / system / project）+ 两份文件路径与 exists
+show-me config list                                # 人读格式：每个配置项一行 = 生效值 + 来源（项目/全局/默认）+ 全部可选值
 show-me config get <key>                           # {"key","value","source"}；对象键的 source 为其下各叶子键的来源
 show-me config set <key> <value> [--project]       # 默认写系统级，--project 写项目级
 show-me config unset <key> [--project]             # 删除该层的该键
 ```
+
+- `config list` 输出（人读，不 JSON）：首两行标来源优先级与项目/全局配置文件路径（含是否存在）；之后每个配置项一行，格式 `<键> = <生效值>  [来源]  可选: <可选值>`。可选值从配置 schema 生成：枚举键列全部取值，布尔列 `true | false`，数值列范围，`byType.<类型>` 列七个类型各自的生效值或「未设置」，`author` 列结构说明（单对象或非空数组）。不接受 `--project`（总是展示两层合并结果）。
 
 - `<key>` 为点路径：`style`、`byType.explain`、`author.url`、`watermark.visible.text` 等；不在配置项表内的键报 `<key>: 未知键（可用：…）`，退出码 2。
 - `author` 是数组（多位作者）时，`author.name` / `author.url` 点路径的 `get` / `set` / `unset` 报错（`author.name: author 当前是数组（多位作者），不支持点路径…`，退出码 2，文件不变）；用 `config get author` 读、`config set author '<JSON 数组>'` 整体写。

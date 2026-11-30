@@ -3,7 +3,7 @@
 import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync, statSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { tmpdir, homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { execFile, spawnSync } from "node:child_process"
 import { createServer } from "node:http"
@@ -439,6 +439,43 @@ test("config / config show：合并结果、每个键的来源层、两份配置
     assert.equal(s.sources["byType.review"], "project")
     assert.equal(s.sources.style, "default")
   }
+})
+
+test("config list：每行生效值+来源（项目/全局/默认）+可选值；三层来源、null 回退、byType 未设置键、author 两种形态；不写真实配置文件", () => {
+  // list 只读：真实系统/项目配置文件（无 SHOW_ME_HOME 重定向的路径）跑完字节不变
+  const realSys = join(homedir(), ".claude", ".show-me", "config.json")
+  const realProj = join(dirname(dirname(dirname(CLI))), ".claude", ".show-me", "config.json")
+  const snap = (p: string): string | null => { try { return readFileSync(p, "utf8") } catch { return null } }
+  const before = [snap(realSys), snap(realProj)]
+  const sb = sandbox({
+    system: { style: "terminal", author: [{ name: "甲" }] },
+    project: { theme: "light", watermark: { visible: { opacity: 0.1 } }, byType: { review: "paper" } },
+  })
+  const out = run(sb, ["config", "list"])
+  assert.equal(out.status, 0, out.stderr)
+  const s = out.stdout, line = (k: string) => s.split("\n").find(l => l.startsWith(k + " ="))!
+  // 三层来源各至少一项，且注明中文来源词
+  assert.match(line("style"), /= terminal  \[全局\]/)
+  assert.match(line("theme"), /= light  \[项目\]/)
+  assert.match(line("watermark.visible.enabled"), /= false  \[默认\]/)
+  // 可选值从 SCHEMA 生成：枚举、布尔、数值范围、说明性字符串
+  assert.match(line("style"), /可选: paper \| sketch \| terminal/)
+  assert.match(line("open"), /= false  \[全局\].*可选: true \| false/)
+  assert.match(line("watermark.visible.opacity"), /= 0.1  \[项目\].*可选: 数值 0–1/)
+  assert.match(line("outDir"), /路径模板，可含 \{topic\}/)
+  // null 回退：project 写 null 回落全局
+  const sb2 = sandbox({ system: { style: "terminal" }, project: { style: null } })
+  assert.match(run(sb2, ["config", "list"]).stdout, /^style = terminal  \[全局\]/m)
+  // byType 七个键：已设置键生效，未设置键标「未设置」
+  assert.match(s, /^byType\.review = paper  \[项目\]/m)
+  assert.match(s, /^byType\.research = 未设置  \[默认\]  可选: paper \| sketch \| terminal/m)
+  // author 数组与单对象两种形态，数组整体替换来源标在 author 上
+  assert.match(s, /^author = \[\{"name":"甲"\}\]  \[全局\]/m)
+  const sb3 = sandbox({ system: { author: { name: "乙" } } })
+  assert.match(run(sb3, ["config", "list"]).stdout, /^author = \{"name":"乙"\}  \[全局\]/m)
+  // 未写任何真实配置文件；list 不接受 --project
+  assert.deepEqual([snap(realSys), snap(realProj)], before)
+  assert.equal(run(sb, ["config", "list", "--project"]).status, 2)
 })
 
 // 各风格专有组件的文案标记：paper::PaperPage「TECHNICAL NOTE」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」

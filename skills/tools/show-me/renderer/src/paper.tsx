@@ -3,8 +3,19 @@ import { EChartsView } from "@/echarts"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, type Item } from "@/layout"
+import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
+
+// 编号参考文献列表；附录节内与页脚回退共用（节内不放 h2，避免节标题字重探针计入）
+function PaperRefs({ refs }: { refs: Page["references"] }) {
+  return (
+    <ol className="flex flex-col gap-1">
+      {refs.map((r, i) => (
+        <li key={i} className="grid grid-cols-[2em_1fr]"><span>{i + 1}.</span><span><SourceRef r={r} /></span></li>
+      ))}
+    </ol>
+  )
+}
 
 /* 科研风：海报横幅 + Distill 署名块 → 看板 KPI → Nature 摘要 → Tufte 正文与旁注 → Distill 宽图 → 编号参考文献 */
 
@@ -294,6 +305,7 @@ export function PaperPage({ page }: { page: Page }) {
                 <span className="text-primary">{s.n}</span>{s.title}
               </h2>)}>
               {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+              {s.appendix && page.references.length > 0 && <PaperRefs refs={page.references} />}
             </Fold>
           </section>
         ))}
@@ -303,15 +315,11 @@ export function PaperPage({ page }: { page: Page }) {
         </section>}
       </SectionGrid>
 
-      <footer className="border-t-2 border-foreground pt-4 text-sm leading-6">
+      {!secs.some(s => s.appendix) && <footer className="border-t-2 border-foreground pt-4 text-sm leading-6">
         <section className="flex flex-col gap-1">
           <h2 className="font-heading text-base font-bold">参考文献</h2>
-          <ol className="flex flex-col gap-1">
-            {page.references.map((r, i) => (
-              <li key={i} className="grid grid-cols-[2em_1fr]"><span>{i + 1}.</span><span>{r.text}. <span className="font-mono text-xs text-muted-foreground">{r.source}</span></span></li>
-            ))}
-          </ol>
-        </section>      </footer>
+          <PaperRefs refs={page.references} />
+        </section>      </footer>}
     </article>
   )
 }

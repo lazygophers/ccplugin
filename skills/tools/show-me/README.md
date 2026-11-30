@@ -67,6 +67,7 @@ sh scripts/show-me.sh show-me.mjs render .scratch/<feature>/content.json
 | `render <content.json> [--out <file>] [--no-open] [--style paper\|sketch\|terminal]` | 渲染页面 |
 | `decode <file \| ->` | 从 HTML、粘贴文本（`-` 读 stdin）或 PNG 读出隐水印载荷 |
 | `config [show]` | 打印合并后的配置与每个键的来源 |
+| `config list` | 人读格式：每个配置项一行（生效值、来源 项目/全局/默认、全部可选值） |
 | `config get <key>` | 读取单个键（点路径，如 `watermark.visible.text`） |
 | `config set <key> <value> [--project]` | 写入系统级（默认）或项目级配置 |
 | `config unset <key> [--project]` | 删除该层的该键 |

@@ -9,7 +9,7 @@ import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
-import { END_ID, Fold, measure, secId, sections, SectionGrid, TocLayout, type Item } from "@/layout"
+import { END_ID, Fold, measure, secId, sections, SectionGrid, SourceRef, TocLayout, type Item } from "@/layout"
 import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
@@ -177,6 +177,9 @@ function DevPage({ page }: { page: Page }) {
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
             <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>{s.title}</h2>}>
               {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"># {it.b.point}</p>}{block(it)}</div>)}
+              {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
+                {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
+              </section>}
             </Fold>
           </section>
         ))}
@@ -185,10 +188,10 @@ function DevPage({ page }: { page: Page }) {
         <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>结论</h2>
         <p className={measure}>{page.conclusion}</p>
       </section>}
-      <Separator />
+      {!secs.some(s => s.appendix) && <><Separator />
       <section className="flex flex-col text-xs text-muted-foreground">
-        {page.references.map((r, i) => <p key={i}>[{i + 1}] {r.text} — {r.source}</p>)}
-      </section>
+        {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
+      </section></>}
     </article>
   )
 }

@@ -1,7 +1,7 @@
 ---
 name: show-me
 version: 0.1.0
-argument-hint: "[config [show | get <key> | set <key> <value> | unset <key>] [--project]]"
+argument-hint: "[config [list | show | get <key> | set <key> <value> | unset <key>] [--project]]"
 description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲解、画图讲解也用它：用户要求讲清楚、画出来、用图讲某样东西怎么工作时（架构图、依赖图、调用链、原理图解，"讲讲原理", "画个图"），以及调研报告、技术方案、对比选型、评审与审计结论、进度报告、复盘、规格说明（research report, proposal, comparison, review, status report, retrospective, spec, "write it up", "给我一份报告"）。凡是要交给人阅读的成品都用它，用户没点名也用。模型只写内容 JSON，预编译渲染器负责排版、配色、图表、页脚与水印，每页取三种风格（科研风 paper / 手绘风 sketch / 程序员风 terminal）之一，页面只打包这一种。不用于：闲聊、一两句能答完的问题、原样转述命令输出、commit message / 邮件 / Slack 消息等指定格式成品、派给 agent 的内部回报。
 ---
 
@@ -19,7 +19,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
   sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs $ARGUMENTS
   ```
 
-  然后用一两句话告诉用户结果：`show`（或只有 `config`）列出每个键的值与来源层（default 内置默认 / system 系统级 / project 项目级）；`get` 报值与来源；`set` / `unset` 报写入的层与文件路径。退出码 2 时原样转述 stderr 里的键名与期望类型。
+  然后用一两句话告诉用户结果：`show`（或只有 `config`）列出每个键的值与来源层（default 内置默认 / system 系统级 / project 项目级）；`list` 每个配置项一行 = 生效值 + 来源（项目/全局/默认）+ 全部可选值（从 schema 生成）；`get` 报值与来源；`set` / `unset` 报写入的层与文件路径。退出码 2 时原样转述 stderr 里的键名与期望类型。
 - 无参数：走下面的主流程出页。
 
 ## 主流程
@@ -61,7 +61,8 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 - `steps` / `flow` / `stack` / `wireframe` 的子项写 `detail`，不是 `list` 的 `text`；`conclusion` 不写「一句话：」前缀。
 - 数据用结构化块（`table` / `kv` / `chart` / `flow` / `graph` / `steps`），不要把表格写进段落。
 - 画关系图：有分叉或合并（git 分支、调用树、架构依赖）用 `graph`，纯顺序步骤用 `flow`；复杂图（时序、状态、ER、甘特）用 `mermaid`。
-- 事实性结论在 `references` 给出处，一条 `source` 只写一种：URL、`file::symbol`（代码不只写文件）或命令原文，且只列本轮实际读过的；凭记忆的知识不列为出处，确需提及时在该条 `text` 末尾标「未核对」。
+- 事实性结论在 `references` 给出处，一条 `source` 只写一种：URL、`file::symbol`（代码不只写文件）或命令原文，且只列本轮实际读过的；凭记忆的知识不列为出处，确需提及时在该条 `text` 末尾标「未核对」。来源列表渲染在附录折叠节（`details[data-appendix]`，加载时折叠、点标题展开）内，页面无附录节时在页脚。
+- `source` 链接约定：尽可能用 http(s) URL，渲染成 `text` 文字链接（不显示裸 URL）；必须用本地路径时不用绝对路径，写相对产物 HTML 位置的路径，且只有该条数据带 `link` 字段（生成侧核实目标存在）才渲染成链接，否则显示为纯文本。
 - 图片只用本地文件路径（相对内容 JSON 所在目录）或 `data:` URI；远程 URL 会被拒绝，页面必须离线。
 - 篇幅上限：全页面板（`heading`）≤ 8 个，每面板 ≤ 3 块（引导句不计）；`summary.point` ≤ 30 字；`summary.text` ≤ 150 字；每段 ≤ 3 句、≤ 120 字；`list` / `steps` ≤ 5 项、每项 ≤ 70 字；`table` / `kv` ≤ 8 行；`flow` / `graph` ≤ 8 节点、节点 `detail` ≤ 40 字；`code` ≤ 15 行；`references` ≤ 10 条；信息单元（表格的格、`list` / `steps` 的项、代码行）每节 ≤ 20、全页 ≤ 80。超出就删次要内容或移进附录。超限时 CLI 在 stderr 逐项警告，页面照常生成、退出码不变。
 - 不写样式、颜色、字号；不写页脚、水印、署名、生成时间，这些由 CLI 按配置填写。
@@ -77,6 +78,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 | `render <content.json> [--out <file>] [--no-open] [--style paper\|sketch\|terminal]` | 渲染；`--out` 指定输出文件（版本号按该目录计算），`--no-open` 不打开浏览器 |
 | `decode <file \| ->` | 从 HTML、粘贴文本（`-` 读 stdin）或 PNG 读出隐水印载荷 |
 | `config [show]` | 打印合并后的配置、每个键的来源（default / system / project）与两份配置文件路径、是否存在 |
+| `config list` | 每个配置项一行 = 生效值 + 来源（项目/全局/默认）+ 全部可选值（从 schema 生成）；不接受 `--project` |
 | `config get <key>` | 读取单个键（点路径，如 `watermark.visible.text`），输出值与来源 |
 | `config set <key> <value> [--project]` | 写入系统级（默认）或项目级配置；值按键类型解析，校验不通过不写 |
 | `config unset <key> [--project]` | 删除该层的该键，空对象一并清理 |

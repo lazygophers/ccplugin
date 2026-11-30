@@ -5,7 +5,7 @@ import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circ
 import { EChartsView } from "@/echarts"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
-import { END_ID, Fold, measure, secId, sections, SectionGrid, type Item } from "@/layout"
+import { END_ID, Fold, measure, secId, sections, SectionGrid, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, FlowNode, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
@@ -344,6 +344,9 @@ export function SketchPage({ page }: { page: Page }) {
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-5">
             <Fold s={s} className="mt-5 flex flex-col gap-5" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} size={48} />{s.title}</h2>}>
               {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+              {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">
+                {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
+              </div>}
             </Fold>
           </section>
         ))}
@@ -353,9 +356,9 @@ export function SketchPage({ page }: { page: Page }) {
         <p className="flex items-start gap-3 text-2xl leading-relaxed"><Icon kind="star" seed={98} className="mt-1 size-8" /><span><span className="font-heading">一句话：</span>{page.conclusion.replace(/^一句话[：:]\s*/, "")}</span></p>
       </RoughBox></div>}
 
-      <footer className="flex flex-col gap-1 text-sm opacity-70">
-        {page.references.map((r, i) => <p key={i}>[{i + 1}] {r.text} — <span className="font-mono">{r.source}</span></p>)}
-      </footer>
+      {!secs.some(s => s.appendix) && <footer className="flex flex-col gap-1 text-sm opacity-70">
+        {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
+      </footer>}
     </main>
   )
 }

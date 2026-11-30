@@ -47,6 +47,16 @@ export function Fold({ s, head, className, children }: { s: Section; head: React
   )
 }
 
+// 来源条目：http(s) 与本地路径都渲染成文字链接（条目标题作链接文字，不暴露裸 URL）；
+// 浏览器无法探测 file:// 目标是否存在，本地链接只在生成方核实目标存在并写入 references[].link
+// （相对 HTML 文件位置的路径）时生成，未给 link 的本地路径保持纯文本。source 字符串本身不变，兼容旧数据
+export function SourceRef({ r, mono }: { r: Page["references"][number]; mono?: boolean }) {
+  const href = /^https?:\/\//i.test(r.source) ? r.source : r.link
+  return href
+    ? <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{r.text}</a>
+    : <>{r.text} — <span className={mono ? "font-mono" : undefined}>{r.source}</span></>
+}
+
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
 export const secId = (si: number) => "sec-" + si
 export const END_ID = "sec-end"

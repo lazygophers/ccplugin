@@ -875,8 +875,51 @@ export function configGet(key: string, opts: LoadOpts = {}) {
   return { key, value: getIn(config, parts) ?? null, source: key in sources ? sources[key] : sub }
 }
 
+// config list 的人读格式：每行 = 键 = 生效值 [来源] 可选值；可选值从 SCHEMA 生成，不另维护枚举
+const SOURCE_CN: Record<string, string> = { project: "项目", system: "全局", default: "默认" }
+const STR_NOTE: Record<string, string> = {
+  outDir: "路径模板，可含 {topic}",
+  logo: "null 或 .png / .svg 路径",
+  "watermark.visible.text": "文本模板，可含 {author} {date}",
+}
+const choices = (path: string, sc: Schema): string => {
+  if (sc.t === "enum") return sc.of.join(" | ")
+  if (sc.t === "boolean") return "true | false"
+  if (sc.t === "number") return `数值 ${sc.min}–${sc.max}`
+  if (sc.t === "url") return "http(s) URL"
+  return STR_NOTE[path] ?? "字符串"
+}
+function collectLeaves(sc: Schema, path: string, out: { path: string; sc: Schema }[]): void {
+  if (sc.t === "object") for (const [k, sub] of Object.entries(sc.keys)) collectLeaves(sub, path ? path + "." + k : k, out)
+  else if (sc.t === "map") for (const k of sc.keyOf) collectLeaves(sc.value, path + "." + k, out)
+  else out.push({ path, sc })
+}
+export function configList(opts: LoadOpts = {}) {
+  const { files, config, sources } = loadConfig(opts)
+  const cn = (n: string): string => SOURCE_CN[n] ?? n
+  const ex = (p: string): string => p + (existsSync(p) ? "（存在）" : "（不存在）")
+  const lines = [
+    "来源优先级：项目 < 全局 < 默认（上层覆盖下层；写 null 回退下一层）",
+    `项目配置：${ex(files.project)}　全局配置：${ex(files.system)}`,
+    "",
+  ]
+  const leaves: { path: string; sc: Schema }[] = []
+  collectLeaves(SCHEMA, "", leaves)
+  for (const { path, sc } of leaves) {
+    if (sc.t === "authors") {
+      lines.push(`author = ${JSON.stringify(config.author)}  [${cn(sources.author ?? sources["author.name"] ?? "default")}]  可选: 单对象或非空数组 [{name, url?, avatar?}]，name 必填；数组与对象不逐键合并`)
+      continue
+    }
+    const v = getIn(config as J, path.split("."))
+    const src = sources[path] ?? "default"
+    const shown = v === undefined ? "未设置" : typeof v === "string" ? v : JSON.stringify(v)
+    lines.push(`${path} = ${shown}  [${v === undefined ? "默认" : cn(src)}]  可选: ${choices(path, sc)}`)
+  }
+  return lines.join("\n")
+}
+
 // ---------- 入口 ----------
-const USAGE = "用法：\n  show-me render <content.json> [--out <file>] [--no-open] [--style paper|sketch|terminal]\n  show-me decode <file | ->\n  show-me config [show | get <key> | set <key> <value> | unset <key>] [--project]"
+const USAGE = "用法：\n  show-me render <content.json> [--out <file>] [--no-open] [--style paper|sketch|terminal]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
 
 export function main(argv: string[]): string | Promise<string> {
   const [cmd, ...rest] = argv
@@ -911,6 +954,7 @@ export function main(argv: string[]): string | Promise<string> {
     const [sub = "show", key, value] = args
     const need = (n: number): void => { if (args.length !== n) throw new UserError(USAGE) }
     if (sub === "show") { need(args.length ? 1 : 0); if (project) throw new UserError("config show 不接受 --project（总是展示两层合并结果）"); return JSON.stringify(configShow(), null, 2) }
+    if (sub === "list") { need(args.length ? 1 : 0); if (project) throw new UserError("config list 不接受 --project（总是展示两层合并结果）"); return configList() }
     if (sub === "get") { need(2); return JSON.stringify(configGet(key!)) }
     if (sub === "set") { need(3); return JSON.stringify(configSet(key!, value!, { project })) }
     if (sub === "unset") { need(2); return JSON.stringify(configUnset(key!, { project })) }
