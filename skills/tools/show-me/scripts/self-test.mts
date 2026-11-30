@@ -372,7 +372,7 @@ test("audience：非法值 exit 2 列 14 值；缺省等价 general；14 个合�
   const none = run(sb, ["render", writeContent(sb), "--no-open"])
   assert.equal(none.status, 0, none.stderr)
   assert.equal(pageData(readFileSync(JSON.parse(none.stdout).path, "utf8")).audience, "general")
-  const all14 = ["architect", "backend", "bigdata", "fullstack", "frontend", "general", "investor", "kid-5", "manager", "ops", "product", "qa", "researcher", "student"]
+  const all14 = ["architect", "backend", "bigdata", "frontend", "fullstack", "general", "investor", "kid-5", "manager", "ops", "product", "qa", "researcher", "student"]
   for (const a of all14) {
     const r = run(sb, ["render", writeContent(sb, { audience: a }), "--no-open", "--out", join(sb.root, "aud.html")])
     assert.equal(r.status, 0, a + ": " + r.stderr)

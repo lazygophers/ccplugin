@@ -15,7 +15,7 @@
 | 列表 | 要点、风险与限制 | `list`：`items` |
 | 流程图 | 纯顺序步骤或数据流 | `flow`：`caption`、`nodes` |
 | 有向图 | 分叉与合并：git 分支、调用树、架构依赖 | `graph`：`caption`、`nodes`、`edges` |
-| 对比表 | 方案对比 | `table`：`caption`、`columns`、`rows`，可选 `point`（结论 ≤30 字，每节最多 1 个）、`note`（表后解读） |
+| 对比表 | 方案对比 | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |
 | 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（缺省 / `bar` 自绘柱状图；其余走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`） |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
@@ -35,4 +35,4 @@
 | 页脚 | 左：show-me v<版本> · github.com/lazygophers/ccplugin（锁定）；右：文档 v<N> · 生成时间；不含作者名 | CLI 填写 |
 | 显性水印 | 版权标识（默认关闭） | 配置 `watermark.visible.enabled` |
 
-其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading` 写 `appendix: true`（默认折叠，不计信息单元上限）+ 任意块；风险与限制用 `list`。
+其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading` 写 `appendix: true`（默认折叠）+ 任意块；风险与限制用 `list`。

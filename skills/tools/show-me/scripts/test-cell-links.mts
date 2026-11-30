@@ -17,12 +17,14 @@ const CONTENT = {
   summary: { point: "一句话结论", text: "摘要。", points: ["要点一"] },
   blocks: [
     { type: "heading", text: "链接" },
-    // 表头带链接（与单元格同一路径）、http 链接、本地相对链接、普通文字、数字、非链接方括号、无效链接
+    // 表头带链接（与单元格同一路径）、http 链接、本地相对链接、普通文字、数字、非链接方括号、无效链接、危险协议
     { type: "table", caption: "对照表", columns: ["名称", "[文档](https://example.com/docs)", "数值"], rows: [
       ["主仓", "[GitHub](https://github.com/lazygophers/ccplugin)", "42"],
       ["规格", "[规格说明](spec-v2.html)", "7"],
       ["括号", "方括号 [占位] 不是链接", "3"],
       ["无效", "[坏]() 保持原文", "9"],
+      ["危险", "[点我](javascript:alert(1)) [拒绝](javascript:alert) 保持原文", "5"],
+      ["协议相对", "[外站](//example.com/path) 保持原文", "6"],
     ] },
     { type: "kv", caption: "键值表", columns: ["键", "值"], rows: [
       ["[仓库](https://example.com/repo)", "见 [手册](./manual.html)"],
@@ -42,6 +44,9 @@ const FN = String(() => {
     plainBracket: txt.includes("[占位]"),
     plainNum: txt.includes("42"),
     invalidLiteral: txt.includes("[坏]()"),
+    dangerPlain: txt.includes("[点我](javascript:alert(1))") && txt.includes("[拒绝](javascript:alert)"),
+    protocolRelativePlain: txt.includes("[外站](//example.com/path)"),
+    jsHref: links.some(l => (l.href ?? "").toLowerCase().startsWith("javascript:")),
   }
 })
 const probe = (dir: string, html: string): Promise<any> => new Promise((ok, no) => {
@@ -95,5 +100,10 @@ test("table/kv 单元格与表头的 [文字](地址)：三风格生成链接、
     assert.ok(x.plainBracket, at + "方括号普通文字丢失")
     assert.ok(x.plainNum, at + "数字丢失")
     assert.ok(x.invalidLiteral, at + "无效链接未保持原文")
+    // 危险协议：javascript: 链接保持普通文字，生成的链接里无 javascript: href
+    assert.ok(x.dangerPlain, at + "危险协议链接未保持原文")
+    assert.ok(x.protocolRelativePlain, at + "协议相对地址未保持原文")
+    assert.ok(!x.links.some((l: any) => (l.href ?? "").startsWith("//")), at + "出现协议相对 href")
+    assert.ok(!x.jsHref, at + "出现 javascript: href：" + JSON.stringify(x.links))
   }
 })

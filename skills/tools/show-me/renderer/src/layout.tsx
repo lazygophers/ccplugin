@@ -63,7 +63,8 @@ export function CellText({ text }: { text: string }) {
   const out: React.ReactNode[] = []
   let last = 0, k = 0
   for (const m of text.matchAll(/\[([^\]\n]+)\]\(([^()\s]+)\)/g)) {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(m[2]) && !/^https?:\/\//i.test(m[2])) continue
+    // 协议相对地址（//host）同样拒绝：只放行 http(s) 与无协议路径
+    if (m[2].startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(m[2]) && !/^https?:\/\//i.test(m[2]))) continue
     if (m.index! > last) out.push(text.slice(last, m.index))
     out.push(<a key={k++} href={m[2]} target="_blank" rel="noreferrer" className="underline underline-offset-2">{m[1]}</a>)
     last = m.index + m[0].length

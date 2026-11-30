@@ -59,7 +59,7 @@ export const STYLES = ["paper", "sketch", "terminal"]
 export const THEMES = ["dark", "light", "auto"]
 export const TYPES = ["research", "plan", "compare", "review", "explain", "report", "spec"]
 // content.json 顶层 audience 字段：内容按目标读者组织表述，渲染器不感知（spec「show-me 受众体系」）
-export const AUDIENCES = ["architect", "backend", "bigdata", "fullstack", "frontend", "general", "investor", "kid-5", "manager", "ops", "product", "qa", "researcher", "student"]
+export const AUDIENCES = ["architect", "backend", "bigdata", "frontend", "fullstack", "general", "investor", "kid-5", "manager", "ops", "product", "qa", "researcher", "student"]
 export const MAX_BYTES = 1.5 * 1024 * 1024
 const MARKER = '<script type="application/json" id="page-data"></script>'
 const REPO_URL = "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md"
@@ -291,7 +291,7 @@ export function validateContent(c: Content, file: string): string[] {
   if (typeof c.topic !== "string" || !TOPIC_RE.test(c.topic) || c.topic.includes("..")) e.push(at("topic") + ": 期望安全文件名（字母、数字、. _ -，不以符号开头，≤80 字符），实际 " + JSON.stringify(c.topic))
   if (!TYPES.includes(c.type)) e.push(at("type") + ": 期望 " + TYPES.join(" | ") + "，实际 " + JSON.stringify(c.type))
   if (c.style !== undefined && c.style !== null && !STYLES.includes(c.style)) e.push(at("style") + ": 期望 " + STYLES.join(" | ") + "，实际 " + JSON.stringify(c.style))
-  if (c.audience !== undefined && !AUDIENCES.includes(c.audience)) e.push(at("audience") + ": 期望 " + AUDIENCES.join(" | ") + "，实际 " + JSON.stringify(c.audience))
+  if (c.audience !== undefined && (c.audience === null || !AUDIENCES.includes(c.audience))) e.push(at("audience") + ": 期望 " + AUDIENCES.join(" | ") + "，实际 " + JSON.stringify(c.audience))
   if (typeof c.title !== "string" || !c.title) e.push(at("title") + ": 期望非空 string")
   if (c.subtitle !== undefined && typeof c.subtitle !== "string") e.push(at("subtitle") + ": 期望 string")
   if (c.meta !== undefined && !isObj(c.meta)) e.push(at("meta") + ": 期望 object")
