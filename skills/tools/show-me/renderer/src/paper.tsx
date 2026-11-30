@@ -168,7 +168,7 @@ export function PaperPage({ page }: { page: Page }) {
             <figure className="flex flex-col gap-2">
               <Caption label={`表 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
               <Table data-cards>
-                <TableHeader><TableRow>{b.columns.map(c => <TableHead key={c}><CellText text={c} /></TableHead>)}</TableRow></TableHeader>
+                <TableHeader><TableRow>{b.columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow></TableHeader>
                 <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} data-label={b.columns[k]} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{mono.has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</TableCell>)}</TableRow>)}</TableBody>
               </Table>
               {b.note && <p data-note className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
@@ -243,7 +243,7 @@ export function PaperPage({ page }: { page: Page }) {
           <Row mark={m} note={b.point} main={
             <ol data-steps className="flex flex-col gap-2">
               {b.items.map((s, j) => (
-                <li key={s.title} className="grid grid-cols-[2.5em_1fr]">
+                <li key={`${j}-${s.title}`} className="grid grid-cols-[2.5em_1fr]">
                   <span className="text-primary">({j + 1})</span>
                   <span><b>{s.title}。</b>{s.detail ?? s.text}</span>
                 </li>
@@ -263,7 +263,7 @@ export function PaperPage({ page }: { page: Page }) {
           {page.subtitle && <p className="text-lg italic text-muted-foreground">{page.subtitle}</p>}
           <p data-headpoint className="mt-2 text-[28px] font-semibold leading-snug">{page.summary.point}</p>
           {page.summary.points.length > 0 && <ol data-headpoints className="flex flex-col gap-1">
-            {page.summary.points.map((p, i) => <li key={p}><span className="text-primary">{i + 1}.</span> {p}</li>)}
+            {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">{i + 1}.</span> {p}</li>)}
           </ol>}
         </div>
       </header>

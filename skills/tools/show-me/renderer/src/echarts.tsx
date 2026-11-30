@@ -114,7 +114,7 @@ function FallbackTable({ b }: { b: ChartBlock }) {
   return (
     <div data-chart-fallback className="px-2 py-3 text-sm">
       <table className="w-full border-collapse text-left text-[13px]">
-        <thead><tr>{cols.map(c => <th key={c} className="border-b px-3 py-1.5 font-semibold">{c}</th>)}</tr></thead>
+        <thead><tr>{cols.map((c, k) => <th key={k} className="border-b px-3 py-1.5 font-semibold">{c}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i} className="border-b border-border/40">{r.map((v, j) => <td key={j} className="px-3 py-1.5">{v}</td>)}</tr>)}</tbody>
       </table>
       <p className="px-3 pt-2 text-xs opacity-70">第三方图表库未安装，显示为数据表。</p>

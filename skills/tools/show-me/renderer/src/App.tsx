@@ -23,7 +23,7 @@ function DataTable({ columns, rows, caption, mono }: { columns: string[]; rows: 
     <Table data-cards>
       {caption && <TableCaption>{caption}</TableCaption>}
       <TableHeader>
-        <TableRow>{columns.map(c => <TableHead key={c}><CellText text={c} /></TableHead>)}</TableRow>
+        <TableRow>{columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((r, i) => (
@@ -143,7 +143,7 @@ function DevPage({ page }: { page: Page }) {
       case "steps": return (
         <ol data-steps className="flex flex-col gap-1">
           {b.items.map((s, j) => (
-            <li key={s.title} className="flex gap-3">
+            <li key={`${j}-${s.title}`} className="flex gap-3">
               <span className="text-primary">{String(j + 1).padStart(2, "0")}</span>
               <span className="font-bold">{s.title}</span>
               <span className="text-muted-foreground">{s.detail ?? s.text}</span>
@@ -163,7 +163,7 @@ function DevPage({ page }: { page: Page }) {
         <div className="flex flex-col gap-3 p-4">
           <p data-headpoint className="text-[28px] font-semibold leading-snug"><span className="text-primary">&gt; </span>{page.summary.point}</p>
           {page.summary.points.length > 0 && <ul data-headpoints className="flex flex-col">
-            {page.summary.points.map(p => <li key={p}><span className="text-primary">✓ </span>{p}</li>)}
+            {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">✓ </span>{p}</li>)}
           </ul>}
           <p data-summary className={`text-muted-foreground ${measure}`}>{page.summary.text}</p>
         </div>

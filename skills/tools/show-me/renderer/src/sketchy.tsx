@@ -242,7 +242,7 @@ export function SketchPage({ page }: { page: Page }) {
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
             <table data-cards className="w-full border-collapse text-left text-lg">
-              <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
+              <thead><tr>{b.columns.map((c, k) => <th key={k} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
             </table>
           </RoughBox>
@@ -299,7 +299,7 @@ export function SketchPage({ page }: { page: Page }) {
           <Point text={b.point} i={i} />
           <ol data-steps className={`flex flex-col gap-4 ${measure}`}>
             {b.items.map((s, j) => (
-              <li key={s.title}>
+              <li key={`${j}-${s.title}`}>
                 <RoughBox seed={50 + j} fill={PLAIN} round={false} className="px-4 py-3">
                   <div className="flex items-start gap-3">
                     <NumCircle n={j + 1} seed={60 + j} />
@@ -325,7 +325,7 @@ export function SketchPage({ page }: { page: Page }) {
         </RoughBox>
         <ul data-headpoints className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {page.summary.points.map((p, j) => (
-            <li key={p}>
+            <li key={`${j}-${p}`}>
               <RoughBox seed={20 + j} fill={PLAIN} rotate={[1.2, -0.8, 0.6][j % 3]} round={false} className="h-full px-4 py-3">
                 <span className="flex gap-2 text-lg leading-7"><Icon kind="check" seed={30 + j} className="size-6" />{p}</span>
               </RoughBox>
