@@ -9,7 +9,7 @@ import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
-import { END_ID, Fold, measure, secId, sections, SectionGrid, SourceRef, TocLayout, type Item } from "@/layout"
+import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, SourceRef, TocLayout, type Item } from "@/layout"
 import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
@@ -23,11 +23,11 @@ function DataTable({ columns, rows, caption, mono }: { columns: string[]; rows: 
     <Table data-cards>
       {caption && <TableCaption>{caption}</TableCaption>}
       <TableHeader>
-        <TableRow>{columns.map(c => <TableHead key={c}>{c}</TableHead>)}</TableRow>
+        <TableRow>{columns.map(c => <TableHead key={c}><CellText text={c} /></TableHead>)}</TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((r, i) => (
-          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} data-label={columns[j]} className="whitespace-normal align-top">{mono?.has(j) ? <code className="text-primary">{v}</code> : v}</TableCell>)}</TableRow>
+          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} data-label={columns[j]} className="whitespace-normal align-top">{mono?.has(j) ? <code className="text-primary"><CellText text={String(v)} /></code> : <CellText text={String(v)} />}</TableCell>)}</TableRow>
         ))}
       </TableBody>
     </Table>

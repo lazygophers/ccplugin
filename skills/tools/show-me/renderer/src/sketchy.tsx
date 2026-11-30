@@ -5,7 +5,7 @@ import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circ
 import { EChartsView } from "@/echarts"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
-import { END_ID, Fold, measure, secId, sections, SectionGrid, SourceRef, type Item } from "@/layout"
+import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, FlowNode, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
@@ -242,8 +242,8 @@ export function SketchPage({ page }: { page: Page }) {
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
             <table data-cards className="w-full border-collapse text-left text-lg">
-              <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-semibold">{c}</th>)}</tr></thead>
-              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</td>)}</tr>)}</tbody>
+              <thead><tr>{b.columns.map((c, k) => <th key={c} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
+              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
             </table>
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">表 {n} · {b.caption}</figcaption>
