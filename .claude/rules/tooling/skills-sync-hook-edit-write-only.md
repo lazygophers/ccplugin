@@ -11,3 +11,8 @@
 固定动作：改过 `skills/**` 的任务收尾，不信 hook，直接跑
 `rsync`（命令见项目 CLAUDE.md）再 `diff -rq skills/<类>/<name> ~/.agents/skills/<name>`，
 差异只剩 `.ask-me` 才算同步完。派 agent 改 skill 时把这条写进派单。
+
+派单前核对该 agent 有没有可用的 Bash 工具：定义上「All tools」不保证
+（先例：caveman:cavecrew-builder 改完 README 无 Bash 可用，rsync / diff /
+git add 全跑不了）。没有 Bash 的 builder agent 只负责改文件，任务书写明
+同步、diff 核对、暂存三步回落主对话补跑；要 agent 一条龙就派带 Bash 的。
