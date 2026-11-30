@@ -26,7 +26,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`，写本节结论。表格单元格、表头与 `kv` 键值支持 `[文字](地址)` 链接：放行 http(s) 与相对路径，其余协议（javascript: 等）与不成对括号按普通文字原样显示。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`，写本节结论。表格单元格、表头、`kv` 键值与节标题（`heading.text`，正文标题与目录同步生效）支持 `[文字](地址)` 链接：放行 http(s) 与相对路径，其余协议（javascript: 等）与不成对括号按普通文字原样显示。
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
