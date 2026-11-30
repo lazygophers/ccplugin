@@ -36,8 +36,8 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
    | `report` | 进度报告、复盘 |
    | `spec` | 规格说明 |
 
-2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `sketch` 手绘风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份不读。
-3. **写内容 JSON**，写到项目 `.scratch/<feature>/content.json`。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
+2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `sketch` 手绘风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份风格指南不读；受众写作规则同时只读 [references/audiences.md](references/audiences.md) 中所选受众的那一节，其余 13 节不读。
+3. **写内容 JSON**，写到项目 `.scratch/<feature>/content.json`。确定受众：用户当轮明确指定了读者（如「给后端工程师看」）→ `audience` 取对应值；没有 → `general`；不从说话方式猜测。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
 4. **渲染**：
 
    ```bash
@@ -52,20 +52,24 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 ## 写内容的规则
 
 - `topic` 使用所属 feature 目录名，即 `.scratch/<feature>/` 的 `<feature>`，与 spec / ticket 的归属单位一致，使调研 Markdown 和渲染 HTML 落在同一 `reports/`。也可在渲染时用 `--out` 显式指定该 feature 的 `reports/` 内的输出文件。
+- 图多字少：优先用图、表、流程块承载信息，文字做引导和解读；这是原则而非硬指标，无字数或结构上限。
 - 先写结论：`summary.point` 是一句话结论；`points` 至多 3 条，写读者最需要知道的事，有待拍板项时必须含它。
-- 每节第一句写本节结论：每个 `heading` 后第一块是一句 `paragraph`（≤40 字），写本节得出的结论，不写方法、体例或「本节介绍…」；这一句兼作与上一节的过渡。
-- 按读者的问题排节。要读者拍板的文档（方案、评审、选型），第一节写「需要你决定的事」（`steps` 或 `list`，每项写待选项与推荐）；之后依次是推荐方案、依据、代价与风险；规则原文、脚本、完整数据放附录（末尾的 `heading` 写 `appendix: true`，默认折叠，不计信息单元上限）。读者照做、不用拍板的操作步骤放末节，标题写「需要你做的事」。
+- 每节第一句写本节结论：每个 `heading` 后第一块是一句 `paragraph`，写本节得出的结论，不写方法、体例或「本节介绍…」；这一句兼作与上一节的过渡。
+- 按读者的问题排节。要读者拍板的文档（方案、评审、选型），第一节写「需要你决定的事」（`steps` 或 `list`，每项写待选项与推荐）；之后依次是推荐方案、依据、代价与风险；规则原文、脚本、完整数据放附录（末尾的 `heading` 写 `appendix: true`，默认折叠）。读者照做、不用拍板的操作步骤放末节，标题写「需要你做的事」。
 - 每件事只写一处：同一事项不在两节重复，别处用名称指过去；`conclusion` 写下一步行动，不复述 `summary.point`。
 - 一个 `heading` 开一个面板，每个面板回答一个子问题；面板内的图、表、代码各带 `caption`。
-- 表 / 图（`table` / `kv` / `chart` / `flow` / `graph` / `diff` / `mermaid`）的 `point`（≤30 字）写读者看完该得出的结论，不复述 `caption`；每节只给最关键的一块写 `point`，最多 1 个，页面只给它和页头结论加强调。`table` / `kv` 需要跨行比较时加 `note` 写表后解读。本节有表 / 图却没有 `point` 时 CLI 在 stderr 警告。
+- 表 / 图（`table` / `kv` / `chart` / `flow` / `graph` / `diff` / `mermaid`）的 `point` 写读者看完该得出的结论，不复述 `caption`；每节只给最关键的一块写 `point`，最多 1 个，页面只给它和页头结论加强调。`table` / `kv` 需要跨行比较时加 `note` 写表后解读。本节有表 / 图却没有 `point` 时 CLI 在 stderr 警告。
 - `steps` / `flow` / `stack` / `wireframe` 的子项写 `detail`，不是 `list` 的 `text`；`conclusion` 不写「一句话：」前缀。
 - 数据用结构化块（`table` / `kv` / `chart` / `flow` / `graph` / `steps`），不要把表格写进段落。
 - 画关系图：有分叉或合并（git 分支、调用树、架构依赖）用 `graph`，纯顺序步骤用 `flow`；复杂图（时序、状态、ER、甘特）用 `mermaid`。
 - 事实性结论在 `references` 给出处，一条 `source` 只写一种：URL、`file::symbol`（代码不只写文件）或命令原文，且只列本轮实际读过的；凭记忆的知识不列为出处，确需提及时在该条 `text` 末尾标「未核对」。来源列表渲染在附录折叠节（`details[data-appendix]`，加载时折叠、点标题展开）内，页面无附录节时在页脚。
 - `source` 链接约定：尽可能用 http(s) URL，渲染成 `text` 文字链接（不显示裸 URL）；必须用本地路径时不用绝对路径，写相对产物 HTML 位置的路径，且只有该条数据带 `link` 字段（生成侧核实目标存在）才渲染成链接，否则显示为纯文本。
 - 图片只用本地文件路径（相对内容 JSON 所在目录）或 `data:` URI；远程 URL 会被拒绝，页面必须离线。
-- 篇幅上限：全页面板（`heading`）≤ 8 个，每面板 ≤ 3 块（引导句不计）；`summary.point` ≤ 30 字；`summary.text` ≤ 150 字；每段 ≤ 3 句、≤ 120 字；`list` / `steps` ≤ 5 项、每项 ≤ 70 字；`table` / `kv` ≤ 8 行；`flow` / `graph` ≤ 8 节点、节点 `detail` ≤ 40 字；`code` ≤ 15 行；`references` ≤ 10 条；信息单元（表格的格、`list` / `steps` 的项、代码行）每节 ≤ 20、全页 ≤ 80。超出就删次要内容或移进附录。超限时 CLI 在 stderr 逐项警告，页面照常生成、退出码不变。
 - 不写样式、颜色、字号；不写页脚、水印、署名、生成时间，这些由 CLI 按配置填写。
+
+## 派单附最小上下文
+
+把内容 JSON 或整份报告派给别的 agent 写时，任务书直接附本 SKILL.md、所选 [references/styles/<风格>.md](references/styles/) 与 [references/audiences.md](references/audiences.md) 所选受众那一节的绝对路径，被派方按路径直读；禁止让被派方全目录检索这些文件。
 
 ## 风格选择
 
@@ -93,7 +97,6 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 | `blocks[i].<字段>: <块> 块缺少必填字段` | 块缺字段 | 按 content-schema 补齐 |
 | `blocks[i].items[j].detail: steps 子项缺 detail（不是 text）` | 子项写成了 `text` | 改名为 `detail` |
 | stderr `警告: blocks[i].point: … 块缺 point` | 本节有表 / 图却没有 `point`（页面照常生成） | 给本节最关键的一块补 `point` 后重渲染 |
-| stderr `警告: …: 本节信息单元 N，上限 20` 等「上限」警告 | 超出篇幅上限（页面照常生成） | 删次要内容、合并重复项，或移进附录 |
 | `logo: 路径必须在项目根内` / `outDir: 不得指向项目根之外` | 项目级配置越界 | 改成项目根内的相对路径 |
 | `页面须离线` | 图片 src 是远程 URL | 先下载到本地，再写相对路径 |
 | `产物 N 字节，超过上限` | 内联图片过大 | 压缩或移除图片 |
@@ -102,6 +105,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 ## 参考
 
 - 内容 JSON schema 与示例：见 [references/content-schema.md](references/content-schema.md)
+- 受众写作规则（`audience` 14 类读者，只读所选那一节）：见 [references/audiences.md](references/audiences.md)
 - 内容块清单（块 → 用途 → 必填字段）：见 [references/blocks.md](references/blocks.md)
 - 配置（两层、配置项、合并与校验）：见 [references/config.md](references/config.md)
 - 水印与 decode：见 [references/watermark.md](references/watermark.md)

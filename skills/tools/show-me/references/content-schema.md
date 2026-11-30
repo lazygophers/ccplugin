@@ -9,10 +9,11 @@
 | `topic` | string | 是 | 主题短名，决定输出文件 `<topic>-v<N>.html` 与 `outDir` 的 `{topic}`。只允许字母（含中文）、数字、`. _ -`，首字符为字母或数字，≤80 字符，不含 `..` |
 | `type` | `research` \| `plan` \| `compare` \| `review` \| `explain` \| `report` \| `spec` | 是 | 产物类型，参与风格决定（`byType`），显示在页头 |
 | `style` | `paper` \| `sketch` \| `terminal` | 否 | 仅在用户点名风格时写；优先于配置 |
+| `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；仅在用户当轮明确指定读者时写，缺省等价 `general`，不从说话方式猜测；写作规则见 [references/audiences.md](references/audiences.md)；不进 config，无命令行参数 |
 | `title` | string | 是 | 标题 |
 | `subtitle` | string | 否 | 副标题 |
 | `meta` | object | 否 | `author`（页头作者文字：string 或 string 数组，数组用「、」连接，不带链接；缺省取配置全部作者 `name`，各带 `url` 链接与 `avatar` 头像；写了 `meta.author` 时不显示头像；作者名全页只在页头作者处出现一次）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`） |
-| `summary` | object | 是 | `point`：一句话结论（≤30 字）；`text`：摘要段落；`points`：至多 3 条要点 |
+| `summary` | object | 是 | `point`：一句话结论；`text`：摘要段落；`points`：至多 3 条要点 |
 | `kpis` | Kpi[] | 否 | 指标卡（2–4 个），仅科研风显示；缺省或 `[]` 不显示 |
 | `blocks` | Block[] | 是 | 正文块，至少 1 个 |
 | `conclusion` | string | 否 | 文末一句话结论；不写「一句话：」前缀，手绘风渲染器会加 |
@@ -25,11 +26,11 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（≤30 字，不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`（≤40 字），写本节结论。篇幅上限（含信息单元：每节 ≤ 20、全页 ≤ 80）见 SKILL.md「写内容的规则」，超限只警告。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`，写本节结论。
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
-| `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`appendix: true` 为附录节（规则原文、脚本、完整数据），默认折叠、点标题展开，不计信息单元上限；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
+| `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`appendix: true` 为附录节（规则原文、脚本、完整数据），默认折叠、点标题展开；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
 | `paragraph` | `text` | | 正文段落，行长约 44 字 |
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
 | `flow` | `caption`、`nodes` | `point` | 纯顺序步骤。`nodes: {id, label, detail}[]`，单行从左到右，一行放不下（缩放后说明字号低于 12px）时自动折成蛇形多排；节点按文字加宽、超宽折行 |
