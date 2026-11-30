@@ -11,3 +11,20 @@
 3. **独立调 `tsc` 报 `TS2688: Cannot find type definition file for 'node'`**：
    tsc 没找到 @types。加 `--typeRoots <装了依赖的目录>/node_modules/@types
    --types node`（先例：show-me 指向 `renderer/node_modules/@types`）。
+
+## worktree 里跑 skill 自测/构建：先补齐 gitignored 产物，tsc 用主仓 @types
+
+新建 worktree 没有 gitignored 的构建产物，skill 自测会大面积假失败（先例：
+show-me self-test 29 fail、tsc 127 errors）。验证前确认主仓产物与待测源码
+匹配；仅供读取的缺失产物可从主 checkout 软链补齐：
+
+```sh
+ln -s <主仓>/skills/tools/show-me/assets/renderer-*.html <worktree>/skills/tools/show-me/assets/
+ln -s <主仓>/skills/tools/show-me/scripts/*.mjs <worktree>/skills/tools/show-me/scripts/
+ln -s <主仓>/skills/tools/show-me/renderer/node_modules <worktree>/skills/tools/show-me/renderer/node_modules
+```
+
+先核对来源存在且目标缺失，禁止覆盖已有文件；构建可能写入的产物应在 worktree
+独立生成，避免经软链改写主仓。各 skill 按其 gitignored 清单类推。show-me
+使用 `renderer/node_modules/.bin/tsc`；报 TS2688 时 `--typeRoots` 指向主仓的
+`renderer/node_modules/@types`。
