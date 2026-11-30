@@ -157,6 +157,48 @@ export async function test() {
     await completeAsk(idleRoot, askB.askId, 'completed');
     assert.equal(await hasPendingAsk(idleRoot), false, '提问都结束了，服务该收摊');
 
+    const expiryRoot = path.join(temporaryRoot, 'expiry');
+    const form = { title: '过期测试', questions: [{ id: 'q1', type: 'text', text: '回答' }] };
+    const old = await createAsk(form, { dataDir: expiryRoot, cwd: temporaryRoot });
+    const fresh = await createAsk(form, { dataDir: expiryRoot, cwd: temporaryRoot });
+    const storedFile = path.join(expiryRoot, 'asks', old.askId, 'ask.json');
+    const stored = await readJson<{ createdAt: string }>(storedFile);
+    stored.createdAt = new Date(Date.now() - 24 * 60 * 60 * 1000 - 1000).toISOString();
+    await atomicWriteJson(storedFile, stored);
+    assert.equal((await loadAskBundle(expiryRoot, old.askId)).ask.status, 'expired');
+    assert.equal((await resumeAsk(expiryRoot, old.askId)).status, 'expired');
+    await assert.rejects(submitAnswers(expiryRoot, old.askId, { answers: [{ questionId: 'q1', customText: '迟到' }] }), /过期/);
+    assert.equal(await hasPendingAsk(expiryRoot), true);
+    await submitAnswers(expiryRoot, fresh.askId, { answers: [{ questionId: 'q1', customText: '及时' }] });
+    const freshFile = path.join(expiryRoot, 'asks', fresh.askId, 'ask.json');
+    const freshStored = await readJson<{ createdAt: string }>(freshFile);
+    freshStored.createdAt = stored.createdAt;
+    await atomicWriteJson(freshFile, freshStored);
+    assert.equal((await resumeAsk(expiryRoot, fresh.askId)).status, 'submitted');
+    assert.equal(await hasPendingAsk(expiryRoot), false);
+
+    // 在过期点之前进入提交的操作持有标记，读状态必须等它写完。
+    const racing = await createAsk(form, { dataDir: expiryRoot, cwd: temporaryRoot });
+    const racingDir = path.join(expiryRoot, 'asks', racing.askId);
+    const racingFile = path.join(racingDir, 'ask.json');
+    const racingStored = await readJson<{ createdAt: string; status: string; submittedAt?: string }>(racingFile);
+    racingStored.createdAt = stored.createdAt;
+    await atomicWriteJson(racingFile, racingStored);
+    const marker = path.join(racingDir, `submit-${process.pid}-abcdef.lock`);
+    await fs.writeFile(marker, '');
+    let finished = false;
+    const reading = loadAskBundle(expiryRoot, racing.askId).then((value) => { finished = true; return value; });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(finished, false, '提交写入期间不得判为过期');
+    const answer = await readJson<Record<string, unknown>>(path.join(expiryRoot, 'asks', fresh.askId, 'answers.json'));
+    answer.askId = racing.askId;
+    await atomicWriteJson(path.join(racingDir, 'answers.json'), answer);
+    racingStored.status = 'submitted';
+    racingStored.submittedAt = String(answer.submittedAt);
+    await atomicWriteJson(racingFile, racingStored);
+    await fs.rm(marker);
+    assert.equal((await reading).ask.status, 'submitted');
+
 
   // ---- readJson 的错误分支 ----
   {

@@ -22,6 +22,7 @@ interface Question extends ConditionQuestion {
 interface AskInfo {
   status: string;
   updatedAt: string;
+  createdAt: string;
   title: string;
   summary?: string;
   projectName?: string;
@@ -1603,7 +1604,7 @@ function renderSubmitDock(container: HTMLElement): void {
         ? (directReturn
             ? '答案已返回 Agent，可以回到会话查看后续处理。'
             : '答案已提交，请回到 Agent 会话回复「已提交」。')
-        : '本次提问已结束，以上内容只读。',
+        : bundle.ask.status === 'expired' ? '本次提问已过期，无法再提交答案。' : '本次提问已结束，以上内容只读。',
     ));
     const status = element('div', 'dock-status');
     status.append(element(
@@ -1645,7 +1646,7 @@ function render(): void {
 
 async function loadBundle(force = false): Promise<void> {
   const next = (await api(`/api/asks/${encodeURIComponent(askId)}`)) as AskBundle;
-  const changed = force || next.ask.updatedAt !== lastUpdatedAt;
+  const changed = force || next.ask.updatedAt !== lastUpdatedAt || next.ask.status !== bundle?.ask.status;
   const firstLoad = !bundle;
   bundle = next;
   lastUpdatedAt = next.ask.updatedAt;
@@ -1713,7 +1714,13 @@ if (!askId) {
 } else {
   loadBundle(true)
     .then(() => {
-      setInterval(() => loadBundle(false).catch((error: unknown) => reportClientError('poll', error)), 3000);
+      setInterval(() => {
+        if (bundle?.ask.status === 'waiting_for_user' && Date.now() - Date.parse(bundle.ask.createdAt) >= 24 * 60 * 60 * 1000) {
+          bundle.ask.status = 'expired';
+          render();
+        }
+        if (bundle?.ask.status !== 'expired') loadBundle(false).catch((error: unknown) => reportClientError('poll', error));
+      }, 3000);
     })
     .catch((error: unknown) => {
       reportClientError('load', error);

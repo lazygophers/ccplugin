@@ -60,7 +60,7 @@ const strArg = (value: string | boolean | string[] | undefined): string | undefi
 async function waitForSubmission(dataRoot: string, askId: string, signal: AbortSignal) {
   while (!signal.aborted) {
     const ask = await readAsk(dataRoot, askId);
-    if (ask.status === 'submitted') return ask;
+    if (ask.status === 'submitted' || ask.status === 'expired') return ask;
     if (ask.status !== 'waiting_for_user') throw new Error(`Ask Me form is ${ask.status}`);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -120,7 +120,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     log('ask-created', { askId: created.askId, deliveryMode: 'direct' });
     if (!args['no-open']) openBrowser(url);
     try {
-      await waitForSubmission(dataRoot, created.askId, abortController.signal);
+      const terminal = await waitForSubmission(dataRoot, created.askId, abortController.signal);
+      if (terminal.status === 'expired') {
+        print({ status: 'expired', askId: created.askId, url });
+        await stopIdleServer(dataRoot);
+        return;
+      }
       // 转后台时 stdout 会和 stderr 混在一起，这行是「结果已就绪」的唯一可靠信号。
       process.stderr.write(`ask-me-submitted: ${created.askId}\n`);
       // 下面 completeAsk 会删掉提问目录，两个路径写进 stdout 就是死链，不往外给。

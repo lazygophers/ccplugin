@@ -13,7 +13,7 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
 
 | 路径 | 何时走 | 答案怎么回来 |
 |---|---|---|
-| **标准路径 `ask`** | 默认。后台运行，阻塞到用户提交 | 进程退出，harness 推完成通知，读 stdout 文件 |
+| **标准路径 `ask`** | 默认。后台运行，等待用户提交或提问过期 | 进程退出，harness 推完成通知，读 stdout 文件 |
 | **故障恢复 `resume`** | 仅「故障速查」表列出的情况 | `status: "submitted"` 里就是完整答案 |
 | **手动回退 `create`** | `ask` 确实用不了的最后手段（create 页面提交后停留为只读终态页，不自动关闭——用户预期「提交后自动关」的普通提问别用 create，预期错位会当 bug 报） | 用户回复「已提交」后跑 `resume` |
 
@@ -59,7 +59,7 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
    用 harness 的后台机制启动（Claude Code 里是 Bash 工具的 `run_in_background: true`）。stdout 是结果 JSON，必须落文件；stderr 是给人看的进度行（URL、`ask-me-id`），留在控制台用户当场就能看到。
 
 5. **确认启动成功后，把页面 URL 复述到回复第一行。**用 `TaskOutput` 只读一次后台任务输出，必须同时确认 `Ask Me ready at <url>` 和 `ask-me-id: <id>` 两行，才报告表单已发出并给出 URL。浏览器由脚本自动打开，URL 供浏览器未弹出时手动打开。缺少任一行或有明确报错时，不宣称已发出、不猜 URL；按「故障速查」处理：启动秒退且无 id 时读报错、修正 JSON 后重跑；有 id 且退出非 0 时用 `resume`。不要新增等待、`sleep` 或轮询。
-6. 🛑 **STOP：输出 URL 后立刻结束本轮，什么都不用等。**`ask` 没有超时，会一直阻塞到用户提交；用户提交后进程退出，harness 主动把任务完成通知推给你，那就是唤醒信号。
+6. 🛑 **STOP：输出 URL 后立刻结束本轮，什么都不用等。**`ask` 在用户提交或表单自创建起满 24 小时仍未提交时退出；harness 的任务完成通知是唤醒信号。过期时 stdout 返回 `{status:"expired", askId, url}`，没有答案，按实际情况重新提问。
 7. 收到完成通知后，读完 `<run>.stdout.json` 中的完整问题和答案，答案字段有疑问时读 [references/answerset.schema.json](references/answerset.schema.json)，再继续原工作流。stdout 是一个对象：`{status:"submitted", askId, title, url, questions, answers}`（不带 `questionsPath` / `answersPath`：提问目录已清理）——**顶层 `answers` 是 AnswerSet 对象，答案数组在 `answers.answers[]`**，每条 `{questionId, selectedOptionIds, customText, supplementaryText}`；题面在 `questions.questions[]`，被分支隐藏的题 id 在 `answers.hiddenQuestionIds`。🔴 标准 `ask` 已在 stdout 写完后自动清理提问目录，**这个文件是答案唯一副本**（删了 `resume` 只会报 `ENOENT … ask.json`）：先用一条命令读出并核对答案，确认读到后**再单独一条命令**只删除本次创建的 `<questions.json>` 和 `<run>.stdout.json`（不要清理其他请求文件，不要用 `;` 把解析和 `rm` 串在一起）。使用 `create` 时立即运行 `sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh complete --id <askId>`（自定义数据目录带 `--data-dir`）。`complete` 先校验答案已提交，再只删除指定提问目录及其索引项，然后输出收尾状态（`status` / `askId` / `serverStopped`，不含问题和答案）；答案读取失败时保留文件，按故障速查恢复。
 8. 若还需要更多独立问题，再创建一份 QuestionSet JSON 并再次调用 `ask`——每次 `ask` 天然独立，互不干扰。
 
@@ -69,7 +69,7 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
 
 - URL 格式是 `http://127.0.0.1:<port>/<askId>`，不带 `/ask/`；`askId` 是随机 12 位十六进制字符串，不是标准完整 UUID。每次 `ask` 都会打开浏览器：提交后先保存 `answers.json`，再把完整问题、答案和 URL 写入 stdout，最后退出命令；页面在提交 3 秒后关闭。标准 `ask` 在 stdout 写完后立即调用 `complete` 清理；若使用 `create`，答案保留到 Agent 读完并执行 `complete`。
 - 用户填到一半的答案每改一下就写进 `<ask 目录>/draft.json`（停手 400 毫秒落一次，关标签页时补发一次）。刷新、关页重开、服务重启都接得回来；提交成功后这份草稿被删掉。**别把 `draft.json` 当答案读**，它是半成品，不过校验；正式答案只有 `answers.json`。
-- 常驻服务不需要手动清理，它自己管进退——退出规则见上一条与「故障速查」表里「表单挂了很久没人答」那一行。最后一次提问收尾（`complete` / `cancel` / 直连 `ask` 自动收尾 / `serve` 空闲退出）会把数据目录整目录删掉；异常退出留下的 `.ask-me` 残壳可以整目录手动删除，里面没有别的状态。
+- 常驻服务不需要手动清理，退出规则见「故障速查」。过期记录保留供 `status` / `resume` 查询，创建新提问时清理已创建满 7 天的过期记录；已提交未读取的答案始终保留到 `complete`。
 - 仅当浏览器打开由外部单独管理时才用 `--no-open`。仅当必须固定 localhost 端口时才用 `--port <number>`。
 
 ## 故障速查：出什么事，做什么
@@ -89,7 +89,7 @@ sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh resume --id <askId>
 | `<run>.stdout.json` 为空或不是合法 JSON | 同上，用 `resume` 重取结果 | 数据确实不存在时据实说明答案已丢，用同一批问题重新 `ask` |
 | 换了新的 Agent 会话，拿不到原来的后台任务 | 从对话里最近的 `ask-me-id` 标记取 id 后 `resume` | 标记也丢了就跑不带 `--id` 的 `resume` 列候选 |
 | `resume` 返回 `{"status":"waiting"}` | 用户还没提交：什么都不做，当场结束本轮，继续等 harness 的完成通知 | 🔴 不重开表单、不重发问题、不催用户、不 `sleep` |
-| 表单挂了很久没人答，担心服务一直占着 | 什么都不做：有提问等着答服务就该一直跑，全部答完后 24 小时无访问自行退出，数据目录被删立即退出，`complete` / `cancel` 结束最后一个提问时当场停掉 | 🔴 不要手动 kill 进程；空闲时长要改就用 `ASK_ME_IDLE_TIMEOUT_MINUTES` |
+| 表单挂了很久没人答 | 每张表单自创建起 24 小时未提交即过期；`resume --id` 返回 `expired`，已提交答案不受影响 | 服务的空闲退出另由 `ASK_ME_IDLE_TIMEOUT_MINUTES` 控制，不改变表单有效期；创建新提问时清理创建已满 7 天的过期提问 |
 | 本地浏览器连不上临时服务 | 先看 `<dataRoot>/server.log` 最后一行确认服务为什么退出（`received SIGTERM` / `idle for N minutes` / `data directory is gone` / 崩溃栈），再走 `create` 分离式流程（见「手动回退与恢复」） | 仍连不上才退到 `AskUserQuestion` |
 | harness 没有 Bash 或等价的执行工具 | 用 `ToolSearch` 确认工具确实不存在，退到 `AskUserQuestion` | `AskUserQuestion` 也拿不到时才用对话里的编号文本问题 |
 | Bash 被插件换成 MCP 沙箱工具（如 context-mode 的 `ctx_execute`）：沙箱里没有 harness 后台任务、没有完成通知，stderr 用户也看不见 | 用沙箱跑 `create` 取 URL（不带 `--no-open` 时浏览器照常自动打开），回复第一行给 URL，并明说「提交后回我一句」；用户回话后 `resume` 取答案 | 🔴 别把 `ask` 丢进沙箱后台冒充后台任务——没有完成通知唤醒，只能干等；也不要 `sleep` 轮询 |

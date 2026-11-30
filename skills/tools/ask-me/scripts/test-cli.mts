@@ -94,6 +94,34 @@ export async function test() {
     assert.equal(manualOut.status, 'created');
     assert.equal(manualOut.url, undefined, '--no-serve 不该回 url');
 
+    // 实际 ask 等待进程在创建时间跨过 24 小时后退出，而不是伪造已提交。
+    const expiryRoot = path.join(temporaryRoot, 'expiry-cli');
+    const expiredResult = await new Promise<{ code: number | null; stdout: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [ASK_ME_SCRIPT, 'ask', '--input', manualFile, '--data-dir', expiryRoot, '--no-open'], {
+        cwd: temporaryRoot, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      let changed = false;
+      const timer = setTimeout(() => { child.kill(); reject(new Error('expiry CLI timed out')); }, 15000);
+      child.stdout.on('data', (chunk) => { stdout += String(chunk); });
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk);
+        const match = stderr.match(/ask-me-id: ([a-f0-9]+)/);
+        if (!match || changed) return;
+        changed = true;
+        const file = path.join(expiryRoot, 'asks', match[1]!, 'ask.json');
+        void fs.readFile(file, 'utf8').then((text) => {
+          const ask = JSON.parse(text);
+          ask.createdAt = new Date(Date.now() - 24 * 60 * 60 * 1000 - 1000).toISOString();
+          return fs.writeFile(file, JSON.stringify(ask));
+        }).catch(reject);
+      });
+      child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout }); });
+    });
+    assert.equal(expiredResult.code, 0);
+    assert.equal(JSON.parse(expiredResult.stdout).status, 'expired');
+
     // stdin 输入：--input - 从管道读。
     const piped = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
       const child = spawn(process.execPath, [ASK_ME_SCRIPT, 'create', '--input', '-', '--data-dir', dataRoot, '--no-serve', '--no-open'], {
