@@ -344,7 +344,7 @@ const sysFile = (sb: Sandbox) => join(sb.home, "config.json")
 const projFile = (sb: Sandbox) => join(sb.root, ".claude", ".show-me", "config.json")
 const ok = (sb: Sandbox, args: string[]): any => { const r = run(sb, args); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout) }
 
-test("篇幅上限只警告：每节信息单元 > 20、全页 > 80、每节 point > 1、列表项 > 70 字；退出码 0，未超限不警告", () => {
+test("篇幅上限已移除：超限内容不警告、照常渲染，退出码 0", () => {
   const sb = sandbox()
   const rows = (n: number) => Array.from({ length: n }, (_, i) => ["k" + i, "v" + i])
   const sec = (t: string, extra: JPatch[] = []): JPatch[] => [{ type: "heading", text: t }, { type: "paragraph", text: t + "的结论。" }, ...extra]
@@ -356,18 +356,28 @@ test("篇幅上限只警告：每节信息单元 > 20、全页 > 80、每节 poi
       ...sec("丁", [{ type: "table", caption: "t", point: "p", columns: ["a", "b"], rows: rows(8) }]),
       ...sec("戊", [{ type: "table", caption: "t", point: "p", columns: ["a", "b"], rows: rows(8) }]),
     ],
+    summary: { point: "结".repeat(31), text: "摘".repeat(151), points: ["要点一"] },
+    references: Array.from({ length: 11 }, (_, i) => ({ text: "r" + i, source: "s" + i + ".md" })),
   })
   const r = run(sb, ["render", big, "--no-open", "--out", join(sb.root, "big.html")])
   assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stderr, /blocks\[0\]: 本节信息单元（[^）]*） 22，上限 20/)
-  assert.match(r.stderr, /blocks\[0\]: 本节 point 个数 2，上限 1/)
-  assert.match(r.stderr, /blocks\[6\]\.items\[0\]: 字数 71，上限 70/)
-  assert.match(r.stderr, /blocks: 全页信息单元（[^）]*） 87，上限 80/)
-  assert.ok(!/blocks\[(4|8|11|14)\]: 本节信息单元/.test(r.stderr), "未超限的节不警告：" + r.stderr)
-  assert.equal(sm.units({ type: "codes", panes: [{ code: "a\nb" }, { code: "c" }] }), 3)
-  const ok = writeContent(sb, { blocks: sec("甲", [{ type: "table", caption: "t", point: "p", columns: ["a", "b"], rows: rows(2) }]) })
-  const q = run(sb, ["render", ok, "--no-open", "--out", join(sb.root, "ok.html")])
-  assert.equal(q.status, 0, q.stderr); assert.ok(!q.stderr.includes("警告"), q.stderr)
+  assert.ok(!r.stderr.includes("上限"), r.stderr)
+})
+
+test("audience：非法值 exit 2 列 14 值；缺省等价 general；14 个合法值全部过校验", () => {
+  const sb = sandbox()
+  const bad = run(sb, ["render", writeContent(sb, { audience: "ceo" }), "--no-open"])
+  assert.equal(bad.status, 2)
+  assert.match(bad.stderr, /audience.*期望.*architect.*bigdata.*general.*kid-5.*student.*实际 "ceo"/s)
+  const none = run(sb, ["render", writeContent(sb), "--no-open"])
+  assert.equal(none.status, 0, none.stderr)
+  assert.equal(pageData(readFileSync(JSON.parse(none.stdout).path, "utf8")).audience, "general")
+  const all14 = ["architect", "backend", "bigdata", "fullstack", "frontend", "general", "investor", "kid-5", "manager", "ops", "product", "qa", "researcher", "student"]
+  for (const a of all14) {
+    const r = run(sb, ["render", writeContent(sb, { audience: a }), "--no-open", "--out", join(sb.root, "aud.html")])
+    assert.equal(r.status, 0, a + ": " + r.stderr)
+    assert.ok(!r.stderr.includes("audience"), a + ": " + r.stderr)
+  }
 })
 
 test("config set → get 往返（系统级），保留文件中其他键，按类型解析值", () => {
