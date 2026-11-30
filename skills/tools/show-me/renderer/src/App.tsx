@@ -169,7 +169,7 @@ function DevPage({ page }: { page: Page }) {
         </div>
       </Window>
       <div className="flex flex-col gap-1">
-        <p className="text-muted-foreground">{page.subtitle} · {page.meta.date}</p>
+        <p className="text-muted-foreground">{page.subtitle && `${page.subtitle} · `}{page.meta.date}</p>
         <MetaLine page={page} author className="text-xs text-muted-foreground" />
       </div>
       <SectionGrid>
