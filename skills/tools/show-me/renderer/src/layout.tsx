@@ -65,7 +65,7 @@ export function mdSegments(text: string): MdSeg[] {
   const clean = text.replace(/⁠[​‌]{8,}⁠/g, "")
   const out: MdSeg[] = []
   let last = 0
-  const pattern = /`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g
+  const pattern = /`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*([^*\n]+)\*\*|(?<!\w)__([^_\n]+)__(?!\w)|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!\w)_([^_\n]+)_(?!\w)/g
   for (const m of clean.matchAll(pattern)) {
     if (m[3] && (m[3].startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(m[3]) && !/^https?:\/\//i.test(m[3])))) continue
     if (m.index > last) out.push({ t: "text", v: clean.slice(last, m.index) })

@@ -19,11 +19,12 @@ const CONTENT = {
   kpis: [{ label: "覆盖", value: "4", note: "支持 **粗体** 注" }],
   blocks: [
     { type: "heading", text: "正文" },
-    { type: "paragraph", text: "**粗体** 与 *斜体* 加 `行内码` 与 [站点](https://example.com/site)。坏写法：[x](javascript:alert(1))、[y](//host/path)、[z]()、不成对 ** 与单独 * 保持原文。码内 `**不嵌套**` 与 `</script>` 不逃逸。" },
+    { type: "paragraph", text: "**粗体** 与 *斜体*、_下划线斜体_、__下划线粗体__ 加 `行内码` 与 [站点](https://example.com/site)。标识符 foo_bar_baz 和 foo__bar__baz 保持原文。坏写法：[x](javascript:alert(1))、[y](//host/path)、[z]()、不成对 ** 与单独 * 保持原文。码内 `**不嵌套**` 与 `</script>` 不逃逸。" },
     { type: "list", items: [{ text: "清单项 **粗** 与 `码`" }] },
     { type: "code", caption: "代码 **题注**", lang: "js", filename: "a.js", code: "const s = '**not md**';" },
     { type: "diff", caption: "差异 *题注*", patch: "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new", note: "差异注 **粗**" },
     { type: "kv", point: "**重点** 注", caption: "键值 `题注`", columns: ["键", "值"], rows: [["k", "v"]], note: "表注 `码`" },
+    { type: "stack", caption: "层叠", layers: [{ label: "层", detail: "描述" }], note: "层注 **原文**" },
   ],
   conclusion: "收束 **粗** 与 [尾链](https://example.com/end)",
   references: [{ text: "出处", source: "x.md" }],
@@ -36,6 +37,7 @@ const FN = String(() => {
     strong: inC("strong").map(e => e.textContent),
     em: inC("em").map(e => e.textContent),
     codes: inC("code").map(e => e.textContent),
+    svgText: inC("svg text").map(e => e.textContent),
     links: inC("a").map(a => [a.getAttribute("href"), a.textContent]),
     txt: document.body.innerText,
   }
@@ -70,8 +72,11 @@ test("正文行内 Markdown：三风格渲染 strong/em/code/a，坏写法保持
     const at = style + "："
     assert.ok(x, at + "未取到探针结果")
     // 四种语法各自渲染成对应元素，三风格一致
-    for (const t of ["粗体", "加粗", "粗", "重点"]) assert.ok(x.strong.includes(t), at + "strong 缺 " + t + "：" + JSON.stringify(x.strong) + " text=" + x.txt)
-    for (const t of ["斜体", "题注"]) assert.ok(x.em.includes(t), at + "em 缺 " + t + "：" + JSON.stringify(x.em))
+    for (const t of ["粗体", "加粗", "粗", "重点", "下划线粗体"]) assert.ok(x.strong.includes(t), at + "strong 缺 " + t + "：" + JSON.stringify(x.strong) + " text=" + x.txt)
+    for (const t of ["斜体", "题注", "下划线斜体"]) assert.ok(x.em.includes(t), at + "em 缺 " + t + "：" + JSON.stringify(x.em))
+    for (const t of ["foo_bar_baz", "foo__bar__baz"]) assert.ok(x.txt.includes(t), at + "标识符未保持原文：" + t)
+    // stack.note 标在 SVG 箭头旁，按原文显示：** 不解析
+    assert.ok(x.svgText.includes("层注 **原文**"), at + "stack.note 未按原文显示：" + JSON.stringify(x.svgText))
     for (const t of ["行内码", "码", "题注", "</script>"]) assert.ok(x.codes.includes(t), at + "code 缺 " + t + "：" + JSON.stringify(x.codes))
     for (const [href, text] of [["https://example.com/site", "站点"], ["https://example.com/pt", "链"], ["https://example.com/end", "尾链"]])
       assert.ok(x.links.some((l: any) => l[0] === href && l[1] === text), at + "链接缺失 " + href + "：" + JSON.stringify(x.links))
