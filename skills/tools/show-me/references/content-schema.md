@@ -9,7 +9,7 @@
 | `topic` | string | 是 | 主题短名，决定输出文件 `<topic>-v<N>.html` 与 `outDir` 的 `{topic}`。只允许字母（含中文）、数字、`. _ -`，首字符为字母或数字，≤80 字符，不含 `..` |
 | `type` | `research` \| `plan` \| `compare` \| `review` \| `explain` \| `report` \| `spec` | 是 | 产物类型，参与风格决定（`byType`），显示在页头 |
 | `style` | `paper` \| `sketch` \| `terminal` | 否 | 仅在用户点名风格时写；优先于配置 |
-| `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；仅在用户当轮明确指定读者时写，缺省等价 `general`，不从说话方式猜测；写作规则见 [references/audiences.md](references/audiences.md)；不进 config，无命令行参数 |
+| `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；仅在用户当轮明确指定读者时写，缺省等价 `general`，不从说话方式猜测；写作规则见 [audiences.md](audiences.md)；不进 config，无命令行参数 |
 | `title` | string | 是 | 标题 |
 | `subtitle` | string | 否 | 副标题 |
 | `meta` | object | 否 | `author`（页头作者文字：string 或 string 数组，数组用「、」连接，不带链接；缺省取配置全部作者 `name`，各带 `url` 链接与 `avatar` 头像；写了 `meta.author` 时不显示头像；作者名全页只在页头作者处出现一次）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`） |

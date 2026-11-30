@@ -36,7 +36,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
    | `report` | 进度报告、复盘 |
    | `spec` | 规格说明 |
 
-2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `sketch` 手绘风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份风格指南不读；受众写作规则同时只读 [references/audiences.md](references/audiences.md) 中所选受众的那一节，其余 13 节不读。
+2. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `sketch` 手绘风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份风格指南不读；确定受众后，同时只读 [references/audiences.md](references/audiences.md) 中所选受众的那一节，其余 13 节不读。
 3. **写内容 JSON**，写到项目 `.scratch/<feature>/content.json`。确定受众：用户当轮明确指定了读者（如「给后端工程师看」）→ `audience` 取对应值；没有 → `general`；不从说话方式猜测。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
 4. **渲染**：
 
