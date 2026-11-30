@@ -9,7 +9,7 @@ import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
-import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, SourceRef, TocLayout, type Item } from "@/layout"
+import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
 import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
@@ -21,7 +21,7 @@ function withChanges(page: Page): Page {
 function DataTable({ columns, rows, caption, mono }: { columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number> }) {
   return (
     <Table data-cards>
-      {caption && <TableCaption>{caption}</TableCaption>}
+      {caption && <TableCaption><InlineText text={caption} /></TableCaption>}
       <TableHeader>
         <TableRow>{columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow>
       </TableHeader>
@@ -63,7 +63,7 @@ function ChartTabs({ block, chartLabel }: { block: ChartBlock; chartLabel: strin
 }
 
 /* ---------- 程序员风：技术文档 + 终端 / 编辑器配色 ---------- */
-function Window({ title, badge, children }: { title: string; badge?: string; children: React.ReactNode }) {
+function Window({ title, badge, children }: { title: React.ReactNode; badge?: string; children: React.ReactNode }) {
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="flex items-center gap-2 border-b py-2">
@@ -83,47 +83,47 @@ function DevPage({ page }: { page: Page }) {
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "text-muted-foreground"} ${measure}`}>{b.text}</p>
+      case "paragraph": return <p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "text-muted-foreground"} ${measure}`}><InlineText text={b.text} /></p>
       case "flow": return (
-        <Window title={`fig.${n} — ${b.caption}`} badge="architecture">
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="architecture">
           <div className="p-4"><Flow nodes={b.nodes} style="terminal" cols={b.nodes.length} /></div>
         </Window>)
       case "graph": return (
-        <Window title={`fig.${n} — ${b.caption}`} badge="graph">
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="graph">
           <div className="flex justify-center p-4"><Graph block={b} style="terminal" /></div>
         </Window>)
       case "list": return (
         <ul className={`flex flex-col gap-1 ${measure}`}>
-          {b.items.map((x, j) => <li key={j} className="flex gap-3"><span className="text-primary">{b.ordered ? String(j + 1).padStart(2, "0") : "-"}</span><span>{x.title && <span className="font-bold">{x.title}: </span>}<span className="text-muted-foreground">{x.text}</span></span></li>)}
+          {b.items.map((x, j) => <li key={j} className="flex gap-3"><span className="text-primary">{b.ordered ? String(j + 1).padStart(2, "0") : "-"}</span><span>{x.title && <span className="font-bold">{x.title}: </span>}<span className="text-muted-foreground"><InlineText text={x.text} /></span></span></li>)}
         </ul>)
       case "kv":
       case "table": return (
-        <Window title={`table.${n} — ${b.caption}`} badge={b.type === "kv" ? "config" : "compare"}>
+        <Window title={<>{`table.${n} — `}<InlineText text={b.caption} /></>} badge={b.type === "kv" ? "config" : "compare"}>
           <DataTable columns={b.columns} rows={b.rows} mono={b.type === "kv" || b.mono ? cellMono(b) : undefined} />
-          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// {b.note}</p>}
+          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
       case "stack": return (
-        <Window title={`fig.${n} — ${b.caption}`} badge="layers">
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="layers">
           <div className="p-4"><StackFig layers={b.layers} note={b.note} /></div>
         </Window>)
       case "wireframe": return (
-        <Window title={`fig.${n} — ${b.caption}`} badge="layout">
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="layout">
           <div className="grid grid-cols-1 items-center gap-6 p-4 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <Wireframe regions={b.regions} />
-            <ol className="flex flex-col gap-1">{b.regions.map((r, j) => <li key={j}><span className="text-primary">{circled(j)} </span><span className="font-bold">{r.label}</span> <span className="text-muted-foreground">{r.detail}</span></li>)}</ol>
+            <ol className="flex flex-col gap-1">{b.regions.map((r, j) => <li key={j}><span className="text-primary">{circled(j)} </span><span className="font-bold">{r.label}</span> <span className="text-muted-foreground"><InlineText text={r.detail} /></span></li>)}</ol>
           </div>
         </Window>)
       case "codes": return (
         <CodePanes panes={b.panes} wrap={(t, l, body) => <Window title={t} badge={l}><div className="[&_pre]:whitespace-pre-wrap [&_pre]:break-all">{body}</div></Window>} />)
       case "chart": return (
-        <Window title={`fig.${n} — ${b.caption} (${b.unit})`} badge={b.kind && b.kind !== "bar" ? b.kind : "sample data"}>
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} />{` (${b.unit})`}</>} badge={b.kind && b.kind !== "bar" ? b.kind : "sample data"}>
           <div className="flex flex-col gap-2 p-4">
             <ChartTabs block={b} chartLabel={b.kind && b.kind !== "bar" ? b.kind : "chart"} />
-            {b.note && <p className="text-xs text-muted-foreground">// {b.note}</p>}
+            {b.note && <p className="text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
           </div>
         </Window>)
       case "image": return (
-        <Window title={`fig.${n} — ${b.caption}`} badge="image">
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="image">
           <div className="flex justify-center p-4"><WmImg page={page} src={b.src} alt={b.alt ?? b.caption} className="max-h-[36rem] max-w-full" /></div>
         </Window>)
       case "code": return (
@@ -131,14 +131,14 @@ function DevPage({ page }: { page: Page }) {
           <Code code={b.code} lang={b.lang} />
         </Window>)
       case "diff": return (
-        <Window title={`fig.${n} — ${b.caption}`} badge={b.view === "split" ? "diff split" : "diff"}>
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge={b.view === "split" ? "diff split" : "diff"}>
           <DiffView block={b} />
-          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// {b.note}</p>}
+          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
       case "mermaid": return (
-        <Window title={`fig.${n} — ${b.caption}`} badge="mermaid">
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="mermaid">
           <div className="px-4 py-3"><MermaidView block={b} /></div>
-          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// {b.note}</p>}
+          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
       case "steps": return (
         <ol data-steps className="flex flex-col gap-1">
@@ -146,7 +146,7 @@ function DevPage({ page }: { page: Page }) {
             <li key={`${j}-${s.title}`} className="flex gap-3">
               <span className="text-primary">{String(j + 1).padStart(2, "0")}</span>
               <span className="font-bold">{s.title}</span>
-              <span className="text-muted-foreground">{s.detail ?? s.text}</span>
+              <span className="text-muted-foreground"><InlineText text={s.detail ?? s.text} /></span>
             </li>
           ))}
         </ol>)
@@ -161,11 +161,11 @@ function DevPage({ page }: { page: Page }) {
       </header>
       <Window title="TL;DR" badge="summary">
         <div className="flex flex-col gap-3 p-4">
-          <p data-headpoint className="text-[28px] font-semibold leading-snug"><span className="text-primary">&gt; </span>{page.summary.point}</p>
+          <p data-headpoint className="text-[28px] font-semibold leading-snug"><span className="text-primary">&gt; </span><InlineText text={page.summary.point} /></p>
           {page.summary.points.length > 0 && <ul data-headpoints className="flex flex-col">
-            {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">✓ </span>{p}</li>)}
+            {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">✓ </span><InlineText text={p} /></li>)}
           </ul>}
-          <p data-summary className={`text-muted-foreground ${measure}`}>{page.summary.text}</p>
+          <p data-summary className={`text-muted-foreground ${measure}`}><InlineText text={page.summary.text} /></p>
         </div>
       </Window>
       <div className="flex flex-col gap-1">
@@ -176,7 +176,7 @@ function DevPage({ page }: { page: Page }) {
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
             <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span><CellText text={s.title} /></h2>}>
-              {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"># {it.b.point}</p>}{block(it)}</div>)}
+              {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"># <InlineText text={it.b.point} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
               </section>}
@@ -186,7 +186,7 @@ function DevPage({ page }: { page: Page }) {
       </SectionGrid>
       {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
         <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>结论</h2>
-        <p className={measure}>{page.conclusion}</p>
+        <p className={measure}><InlineText text={page.conclusion} /></p>
       </section>}
       {!secs.some(s => s.appendix) && <><Separator />
       <section className="flex flex-col text-xs text-muted-foreground">

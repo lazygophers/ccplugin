@@ -50,6 +50,9 @@ plugins/**/__pycache__/
 # Claude 工作目录
 .claude/scripts/.ruff_cache/
 
+# worktree 里软链主仓依赖
+skills/tools/show-me/renderer/node_modules
+
 
 # Desktop 构建产物
 desktop/node_modules/

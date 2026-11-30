@@ -57,28 +57,48 @@ export function SourceRef({ r, mono }: { r: Page["references"][number]; mono?: b
     : <>{r.text} — <span className={mono ? "font-mono" : undefined}>{r.source}</span></>
 }
 
-// 行内 Markdown 链接 [文字](地址) 的分段解析：http(s) 直链，本地相对路径相对生成的 HTML；
-// 带其他协议（javascript: 等）的地址、协议相对地址（//host）与不成对的括号一律不消费，按普通文字原样保留
-// （只放行 http(s) 与无协议路径，同 SourceRef 的安全口径）；CellText 与目录项共用，安全口径单点维护
-export type MdSeg = { t: "text"; v: string } | { t: "link"; v: string; href: string }
+// 不安全链接和不成对的语法保持原文；代码片段内不解析其他语法。
+export type MdSeg = { t: "text" | "strong" | "em" | "code"; v: string } | { t: "link"; v: string; href: string }
 export function mdSegments(text: string): MdSeg[] {
+  // 暂存零宽水印以免拆散语法，再放回可见文字中，保留复制溯源。
+  const marks = text.match(/⁠[​‌]{8,}⁠/g) ?? []
+  const clean = text.replace(/⁠[​‌]{8,}⁠/g, "")
   const out: MdSeg[] = []
   let last = 0
-  for (const m of text.matchAll(/\[([^\]\n]+)\]\(([^()\s]+)\)/g)) {
-    if (m[2].startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(m[2]) && !/^https?:\/\//i.test(m[2]))) continue
-    if (m.index! > last) out.push({ t: "text", v: text.slice(last, m.index) })
-    out.push({ t: "link", v: m[1], href: m[2] })
+  const pattern = /`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g
+  for (const m of clean.matchAll(pattern)) {
+    if (m[3] && (m[3].startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(m[3]) && !/^https?:\/\//i.test(m[3])))) continue
+    if (m.index > last) out.push({ t: "text", v: clean.slice(last, m.index) })
+    if (m[1]) out.push({ t: "code", v: m[1] })
+    else if (m[2]) out.push({ t: "link", v: m[2], href: m[3] })
+    else if (m[4] || m[5]) out.push({ t: "strong", v: m[4] || m[5] })
+    else out.push({ t: "em", v: m[6] || m[7] })
     last = m.index + m[0].length
   }
-  if (last < text.length) out.push({ t: "text", v: text.slice(last) })
+  if (last < clean.length) out.push({ t: "text", v: clean.slice(last) })
+  // 零宽水印放回末段，复制正文仍可 decode 溯源
+  if (out.length && marks.length) out[out.length - 1].v += marks.join("")
   return out
 }
 
-// 表格单元格与表头里的 Markdown 链接渲染
+function segmentContent(s: MdSeg) {
+  if (s.t === "strong") return <strong>{s.v}</strong>
+  if (s.t === "em") return <em>{s.v}</em>
+  if (s.t === "code") return <code>{s.v}</code>
+  return s.v
+}
+
+// 表格单元格与表头里的行内 Markdown 渲染
 export function CellText({ text }: { text: string }) {
+  return <InlineText text={text} />
+}
+
+// 正文文字载体的行内 Markdown（粗体/斜体/行内码/链接）：三风格共用；text 缺省不渲染
+export function InlineText({ text }: { text?: string }) {
+  if (!text) return null
   return <>{mdSegments(text).map((s, i) => <Fragment key={i}>{s.t === "link"
     ? <a href={s.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{s.v}</a>
-    : s.v}</Fragment>)}</>
+    : segmentContent(s)}</Fragment>)}</>
 }
 
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
@@ -118,7 +138,7 @@ function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) 
               if (sg.t === "link") return <a key={i} href={sg.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{sg.v}</a>
               const num = numDone ? "" : e.num
               numDone = true
-              return <a key={i} href={"#" + e.id} aria-current={e.id === active ? "location" : undefined}>{num}{sg.v}</a>
+              return <a key={i} href={"#" + e.id} aria-current={e.id === active ? "location" : undefined}>{num}{segmentContent(sg)}</a>
             })}
           </li>
         )

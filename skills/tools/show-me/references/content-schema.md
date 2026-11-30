@@ -26,7 +26,9 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`，写本节结论。表格单元格、表头、`kv` 键值与节标题（`heading.text`，正文标题与目录同步生效）支持 `[文字](地址)` 链接：放行 http(s) 与相对路径，其余协议（javascript: 等）与不成对括号按普通文字原样显示。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`，写本节结论。
+
+行内 Markdown：纯文字字段支持四种行内语法——`**粗体**`（含 `__粗体__`）、`*斜体*`（含 `_斜体_`）、`` `行内码` ``、`[文字](地址)` 链接。支持范围：`summary`（point / text / points）、`paragraph.text`、`list` / `steps` 的 `text` 与 `detail`、`point`、`note`（table / kv / chart / code / diff / mermaid / stack）、`kpi.note`、`conclusion`、`changes`、`caption`、wireframe `regions[].detail`、表格单元格与表头、`kv` 键值、节标题（`heading.text`，正文标题与目录同步生效）。不支持（按原文显示）：SVG 文本（flow / graph 节点标签与 detail、stack 图层 label / detail / note）、`code` / `codes` / `diff` 的代码与补丁本体、`wireframe regions[].label`、`list` / `steps` 的 `title`、`mermaid.code`。链接安全口径：只放行 http(s) 与相对路径；其余协议（javascript: 等）、`//` 开头的协议相对地址与不成对语法一律按普通文字原样显示，宁可保持原文不可渲染错。行内码内部不嵌套解析其他语法。
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|

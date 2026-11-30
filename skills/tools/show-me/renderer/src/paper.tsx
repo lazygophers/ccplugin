@@ -3,7 +3,7 @@ import { EChartsView } from "@/echarts"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, SourceRef, type Item } from "@/layout"
+import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
 
 // 编号参考文献列表；附录节内与页脚回退共用（节内不放 h2，避免节标题字重探针计入）
@@ -64,7 +64,7 @@ function RangeChart({ block }: { block: ChartBlock }) {
   )
 }
 
-function Caption({ label, title, mark, children }: { label: string; title: string; mark?: number; children?: React.ReactNode }) {
+function Caption({ label, title, mark, children }: { label: string; title: React.ReactNode; mark?: number; children?: React.ReactNode }) {
   return (
     <figcaption className="text-[15px] leading-6">
       <b>{label}</b> | <b>{title}</b>{mark ? <sup className="text-primary">{mark}</sup> : null}{children ? <>　{children}</> : null}
@@ -94,15 +94,15 @@ export function PaperPage({ page }: { page: Page }) {
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "indent-8"} ${measure}`}>{b.text}</p>} />
+      case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "indent-8"} ${measure}`}><InlineText text={b.text} /></p>} />
       case "flow": {
         const m = ++mark
         return (
           <Row full main={
             <figure className="flex flex-col gap-3">
               <div className="border-y border-foreground/20 py-4"><Flow nodes={b.nodes} style="paper" cols={b.nodes.length} /></div>
-              <Caption label={`图 ${n}`} title={b.caption} mark={m}>
-                <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point ? `${b.point}：` : ""}{b.nodes.map(x => x.label).join(" → ")}。</span>
+              <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={m}>
+                <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point && <><InlineText text={b.point} />：</>}{b.nodes.map(x => x.label).join(" → ")}。</span>
               </Caption>
             </figure>} />)
       }
@@ -112,8 +112,8 @@ export function PaperPage({ page }: { page: Page }) {
           <Row full main={
             <figure className="flex flex-col gap-3">
               <div className="flex justify-center border-y border-foreground/20 py-4"><Graph block={b} style="paper" /></div>
-              <Caption label={`图 ${n}`} title={b.caption} mark={b.point ? m : undefined}>
-                {b.point && <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point}。</span>}
+              <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={b.point ? m : undefined}>
+                {b.point && <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> <InlineText text={b.point} />。</span>}
               </Caption>
             </figure>} />)
       }
@@ -124,7 +124,7 @@ export function PaperPage({ page }: { page: Page }) {
             {b.items.map((x, j) => (
               <li key={j} className="grid grid-cols-[2.5em_1fr]">
                 <span className="text-primary">{b.ordered ? `(${j + 1})` : "•"}</span>
-                <span>{x.title && <b>{x.title}：</b>}{x.text}</span>
+                <span>{x.title && <b>{x.title}：</b>}<InlineText text={x.text} /></span>
               </li>
             ))}
           </Tag>} />
@@ -132,10 +132,10 @@ export function PaperPage({ page }: { page: Page }) {
       case "stack": {
         const m = ++mark
         return (
-          <Row mark={b.point ? m : undefined} note={b.point} main={
+          <Row mark={b.point ? m : undefined} note={b.point && <InlineText text={b.point} />} main={
             <figure className="flex flex-col gap-2">
               <div className="border-y border-foreground/20 py-3"><StackFig layers={b.layers} note={b.note} /></div>
-              <Caption label={`图 ${n}`} title={b.caption} />
+              <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} />
             </figure>} />)
       }
       case "wireframe": return (
@@ -144,15 +144,15 @@ export function PaperPage({ page }: { page: Page }) {
             <div className="grid grid-cols-1 items-center gap-8 border-y border-foreground/20 py-4 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
               <Wireframe regions={b.regions} />
               <ol className={`flex flex-col gap-1 ${measure}`}>
-                {b.regions.map((r, j) => <li key={j} className="grid grid-cols-[2em_1fr]"><span className="text-primary">{circled(j)}</span><span><b>{r.label}：</b>{r.detail}</span></li>)}
+                {b.regions.map((r, j) => <li key={j} className="grid grid-cols-[2em_1fr]"><span className="text-primary">{circled(j)}</span><span><b>{r.label}：</b><InlineText text={r.detail} /></span></li>)}
               </ol>
             </div>
-            <Caption label={`图 ${n}`} title={b.caption} />
+            <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} />
           </figure>} />)
       case "codes": return (
         <Row full main={
           <figure className="flex flex-col gap-2">
-            <Caption label={`清单 ${n}`} title={b.caption} />
+            <Caption label={`清单 ${n}`} title={<InlineText text={b.caption} />} />
             <CodePanes panes={b.panes} wrap={(t, _l, body) => (
               <div className="flex h-full flex-col border-y border-foreground/30">
                 <p className="border-b border-foreground/15 px-4 py-1 text-sm font-semibold">{t}</p>
@@ -164,33 +164,33 @@ export function PaperPage({ page }: { page: Page }) {
         const m = ++mark
         const mono = cellMono(b)
         return (
-          <Row mark={b.point ? m : undefined} note={b.point} main={
+          <Row mark={b.point ? m : undefined} note={b.point && <InlineText text={b.point} />} main={
             <figure className="flex flex-col gap-2">
-              <Caption label={`表 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
+              <Caption label={`表 ${n}`} title={<InlineText text={b.caption} />} mark={b.point ? m : undefined} />
               <Table data-cards>
                 <TableHeader><TableRow>{b.columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow></TableHeader>
                 <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} data-label={b.columns[k]} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{mono.has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</TableCell>)}</TableRow>)}</TableBody>
               </Table>
-              {b.note && <p data-note className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
+              {b.note && <p data-note className={`text-[15px] leading-6 ${measure}`}><InlineText text={b.note} /></p>}
             </figure>} />)
       }
       case "chart": {
         const m = ++mark
         // kind 缺省 / bar 走 Tufte 自绘区间图；其余 kind 走 ECharts（未装库时组件内降级数据表）
         if (b.kind != null && b.kind !== "bar") return (
-          <Row mark={b.point ? m : undefined} note={b.point} main={
+          <Row mark={b.point ? m : undefined} note={b.point && <InlineText text={b.point} />} main={
             <figure className="flex flex-col gap-2">
               <div className="border-y border-foreground/20 py-4"><EChartsView block={b} /></div>
-              <Caption label={`图 ${n}`} title={b.caption} mark={b.point ? m : undefined}><span className="text-muted-foreground">{b.note}</span></Caption>
+              <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={b.point ? m : undefined}><span className="text-muted-foreground"><InlineText text={b.note} /></span></Caption>
             </figure>} />)
         const last = b.series[b.series.length - 1]
         const vals = b.data.map(d => Number(d[last.key]))
         return (
           <>
-            <Row mark={m} note={<><span>{[b.point, b.note].filter(Boolean).join("。")}</span><Spark values={vals} className="mt-2 h-6 w-24" /><span className="block">{last.label} 分布（深红 = 最大值）</span></>} main={
+            <Row mark={m} note={<><span><InlineText text={[b.point, b.note].filter(Boolean).join("。")} /></span><Spark values={vals} className="mt-2 h-6 w-24" /><span className="block">{last.label} 分布（深红 = 最大值）</span></>} main={
               <figure className="flex flex-col gap-2">
                 <RangeChart block={b} />
-                <Caption label={`图 ${n}`} title={b.caption} mark={m}><span className="text-muted-foreground">各阶段 {b.series.map(s => s.label).join(" 与 ")}，单位 {b.unit}。</span></Caption>
+                <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={m}><span className="text-muted-foreground">各阶段 {b.series.map(s => s.label).join(" 与 ")}，单位 {b.unit}。</span></Caption>
               </figure>} />
             {b.total && <Row main={
               <div className="flex items-baseline justify-between gap-4 py-1 text-[17px]">
@@ -202,50 +202,50 @@ export function PaperPage({ page }: { page: Page }) {
       case "image": {
         const m = ++mark
         return (
-          <Row mark={b.point ? m : undefined} note={b.point} main={
+          <Row mark={b.point ? m : undefined} note={b.point && <InlineText text={b.point} />} main={
             <figure className="flex flex-col gap-2">
               <div className="flex justify-center border-y border-foreground/20 py-3"><WmImg page={page} src={b.src} alt={b.alt ?? b.caption} className="max-h-[36rem] max-w-full" /></div>
-              <Caption label={`图 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
+              <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={b.point ? m : undefined} />
             </figure>} />)
       }
       case "code": {
         const m = ++mark
         return (
-          <Row mark={m} note={<>{b.point}。文件 <code className="font-mono">{b.filename}</code>，语言 {b.lang}。</>} main={
+          <Row mark={m} note={<><InlineText text={b.point} />。文件 <code className="font-mono">{b.filename}</code>，语言 {b.lang}。</>} main={
             <figure className="flex flex-col gap-2">
-              <Caption label={`清单 ${n}`} title={b.caption} mark={m} />
+              <Caption label={`清单 ${n}`} title={<InlineText text={b.caption} />} mark={m} />
               <div className="border-y border-foreground/30"><Code code={b.code} lang={b.lang} /></div>
             </figure>} />)
       }
       case "diff": {
         const m = ++mark
         return (
-          <Row mark={b.point ? m : undefined} note={b.point} main={
+          <Row mark={b.point ? m : undefined} note={b.point && <InlineText text={b.point} />} main={
             <figure className="flex flex-col gap-2">
-              <Caption label={`清单 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
+              <Caption label={`清单 ${n}`} title={<InlineText text={b.caption} />} mark={b.point ? m : undefined} />
               <div className="border-y border-foreground/30"><DiffView block={b} /></div>
-              {b.note && <p className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
+              {b.note && <p className={`text-[15px] leading-6 ${measure}`}><InlineText text={b.note} /></p>}
             </figure>} />)
       }
       case "mermaid": {
         const m = ++mark
         return (
-          <Row mark={b.point ? m : undefined} note={b.point} main={
+          <Row mark={b.point ? m : undefined} note={b.point && <InlineText text={b.point} />} main={
             <figure className="flex flex-col gap-2">
-              <Caption label={`图 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
+              <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={b.point ? m : undefined} />
               <div className="border-y border-foreground/20 py-4"><MermaidView block={b} /></div>
-              {b.note && <p className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
+              {b.note && <p className={`text-[15px] leading-6 ${measure}`}><InlineText text={b.note} /></p>}
             </figure>} />)
       }
       case "steps": {
         const m = ++mark
         return (
-          <Row mark={m} note={b.point} main={
+          <Row mark={m} note={b.point && <InlineText text={b.point} />} main={
             <ol data-steps className="flex flex-col gap-2">
               {b.items.map((s, j) => (
                 <li key={`${j}-${s.title}`} className="grid grid-cols-[2.5em_1fr]">
                   <span className="text-primary">({j + 1})</span>
-                  <span><b>{s.title}。</b>{s.detail ?? s.text}</span>
+                  <span><b>{s.title}。</b><InlineText text={s.detail ?? s.text} /></span>
                 </li>
               ))}
             </ol>} />)
@@ -261,16 +261,16 @@ export function PaperPage({ page }: { page: Page }) {
           <p className="text-sm tracking-[0.3em] text-primary">TECHNICAL NOTE · 技术简报</p>
           <h1 className="font-heading text-4xl font-bold leading-tight min-[1440px]:text-5xl">{page.title}</h1>
           {page.subtitle && <p className="text-lg italic text-muted-foreground">{page.subtitle}</p>}
-          <p data-headpoint className="mt-2 text-[28px] font-semibold leading-snug">{page.summary.point}</p>
+          <p data-headpoint className="mt-2 text-[28px] font-semibold leading-snug"><InlineText text={page.summary.point} /></p>
           {page.summary.points.length > 0 && <ol data-headpoints className="flex flex-col gap-1">
-            {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">{i + 1}.</span> {p}</li>)}
+            {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">{i + 1}.</span> <InlineText text={p} /></li>)}
           </ol>}
         </div>
       </header>
 
       {/* 期刊式摘要框 */}
       <section className="border-y border-foreground/60 bg-muted/60 px-6 py-5">
-        <p data-summary className={measure}><b>摘要　</b>{page.summary.text}</p>
+        <p data-summary className={measure}><b>摘要　</b><InlineText text={page.summary.text} /></p>
       </section>
 
       {/* Distill 署名块 */}
@@ -291,7 +291,7 @@ export function PaperPage({ page }: { page: Page }) {
               <span className="text-4xl font-semibold tabular-nums">{k.value}<span className="ml-1 text-base font-normal text-muted-foreground">{k.unit}</span></span>
               {k.spark && <Spark values={k.spark} className="mb-1 h-8 w-20" />}
             </span>
-            <span className="text-xs text-muted-foreground">{k.note}</span>
+            <span className="text-xs text-muted-foreground"><InlineText text={k.note} /></span>
           </div>
         ))}
       </section>}
@@ -311,7 +311,7 @@ export function PaperPage({ page }: { page: Page }) {
         ))}
         {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
           <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold"><span className="text-primary">{secs.length + 1}</span>结论</h2>
-          <p className={`indent-8 ${measure}`}>{page.conclusion}</p>
+          <p className={`indent-8 ${measure}`}><InlineText text={page.conclusion} /></p>
         </section>}
       </SectionGrid>
 
