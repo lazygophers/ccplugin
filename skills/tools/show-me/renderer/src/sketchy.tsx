@@ -314,7 +314,7 @@ export function SketchPage({ page }: { page: Page }) {
   }
 
   return (
-    <main className="flex flex-col gap-12 px-8 pb-16 pt-10 text-lg">
+    <main className="flex flex-col gap-12 px-12 pb-16 pt-12 text-lg">
       <header className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <h1 className="font-heading text-4xl leading-tight min-[1440px]:text-5xl">{page.title}</h1>
@@ -341,8 +341,8 @@ export function SketchPage({ page }: { page: Page }) {
 
       <SectionGrid className="gap-x-12 gap-y-14">
         {secs.map((s, si) => (
-          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-5">
-            <Fold s={s} className="mt-5 flex flex-col gap-5" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} size={48} /><CellText text={s.title} /></h2>}>
+          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
+            <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} size={48} /><CellText text={s.title} /></h2>}>
               {s.items.map(it => <div key={it.i} data-block={it.b.type} className="rounded-xl border-2 border-dashed border-foreground/50 p-4">{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}

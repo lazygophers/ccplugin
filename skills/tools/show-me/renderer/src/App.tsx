@@ -9,7 +9,7 @@ import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
-import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
+import { END_ID, Fold, secId, sections, SectionGrid, CellText, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
 import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
@@ -83,7 +83,7 @@ function DevPage({ page }: { page: Page }) {
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "text-muted-foreground"} ${measure}`}><InlineText text={b.text} /></p>
+      case "paragraph": return <p data-lead={lead || undefined} className={lead ? "font-semibold" : "text-muted-foreground"}><InlineText text={b.text} /></p>
       case "flow": return (
         <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="architecture">
           <div className="p-4"><Flow nodes={b.nodes} style="terminal" cols={b.nodes.length} /></div>
@@ -93,7 +93,7 @@ function DevPage({ page }: { page: Page }) {
           <div className="flex justify-center p-4"><Graph block={b} style="terminal" /></div>
         </Window>)
       case "list": return (
-        <ul className={`flex flex-col gap-1 ${measure}`}>
+        <ul className="flex flex-col gap-1">
           {b.items.map((x, j) => <li key={j} className="flex gap-3"><span className="text-primary">{b.ordered ? String(j + 1).padStart(2, "0") : "-"}</span><span>{x.title && <span className="font-bold">{x.title}: </span>}<span className="text-muted-foreground"><InlineText text={x.text} /></span></span></li>)}
         </ul>)
       case "kv":
@@ -153,7 +153,7 @@ function DevPage({ page }: { page: Page }) {
     }
   }
   return (
-    <article className="flex flex-col gap-6 px-8 py-10 text-sm leading-7">
+    <article className="flex flex-col gap-7 p-12 text-sm leading-7">
       {/* 页头：标题 → TL;DR（一句话结论 → 要点 → 摘要）→ 副标题与元信息 */}
       <header className="flex flex-col gap-1">
         <p className="text-muted-foreground">~/docs/{page.topic ?? "show-me"} <span className="text-primary">v{page.meta.version ?? 1}</span> $ cat {page.topic ?? "index"}.md</p>
@@ -165,7 +165,7 @@ function DevPage({ page }: { page: Page }) {
           {page.summary.points.length > 0 && <ul data-headpoints className="flex flex-col">
             {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">✓ </span><InlineText text={p} /></li>)}
           </ul>}
-          <p data-summary className={`text-muted-foreground ${measure}`}><InlineText text={page.summary.text} /></p>
+          <p data-summary className="text-muted-foreground"><InlineText text={page.summary.text} /></p>
         </div>
       </Window>
       <div className="flex flex-col gap-1">
@@ -174,8 +174,8 @@ function DevPage({ page }: { page: Page }) {
       </div>
       <SectionGrid>
         {secs.map((s, si) => (
-          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
-            <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span><CellText text={s.title} /></h2>}>
+          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
+            <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span><CellText text={s.title} /></h2>}>
               {s.items.map(it => <div key={it.i} data-block={it.b.type} className="rounded-md border border-foreground/30 p-4">{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"># <InlineText text={it.b.point} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
@@ -184,9 +184,9 @@ function DevPage({ page }: { page: Page }) {
           </section>
         ))}
       </SectionGrid>
-      {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
+      {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-7">
         <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>结论</h2>
-        <p className={`${measure} rounded-md border border-foreground/30 p-4`}><InlineText text={page.conclusion} /></p>
+        <p className="rounded-md border border-foreground/30 p-4"><InlineText text={page.conclusion} /></p>
       </section>}
       {!secs.some(s => s.appendix) && <><Separator />
       <section className="flex flex-col text-xs text-muted-foreground">

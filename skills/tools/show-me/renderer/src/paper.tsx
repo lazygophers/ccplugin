@@ -75,7 +75,7 @@ function Caption({ label, title, mark, children }: { label: string; title: React
 // 一行 = 主栏 + 边栏旁注（Tufte）；宽屏下旁注在右侧栏，窄屏下旁注落到主栏下方
 function Row({ main, note, mark, full }: { main: React.ReactNode; note?: React.ReactNode; mark?: number; full?: boolean }) {
   return (
-    <div className={full ? "flex flex-col gap-3" : "grid grid-cols-1 gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_14em]"}>
+    <div className={full ? "flex flex-col gap-3" : "grid grid-cols-1 gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_12em]"}>
       <div className="min-w-0">{main}</div>
       {note && (
         <aside className="border-l border-foreground/20 pl-3 text-[13px] leading-5 text-muted-foreground">
@@ -254,7 +254,7 @@ export function PaperPage({ page }: { page: Page }) {
   }
 
   return (
-    <article className="flex flex-col gap-8 px-8 pb-16 pt-8 text-[17px] leading-8">
+    <article className="flex flex-col gap-8 px-12 pb-16 pt-12 text-[17px] leading-8">
       {/* 海报式标题横幅：标题 → 一句话结论 → 要点；摘要与署名块在其后 */}
       <header className="border-b-2 border-t-[6px] border-b-foreground border-t-primary">
         <div className="flex flex-col gap-3 py-8">
@@ -299,8 +299,8 @@ export function PaperPage({ page }: { page: Page }) {
 
       <SectionGrid className="gap-x-12 gap-y-10">
         {secs.map((s, si) => (
-          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
-            <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && (
+          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
+            <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && (
               <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold">
                 <span className="text-primary">{s.n}</span><CellText text={s.title} />
               </h2>)}>
@@ -309,7 +309,7 @@ export function PaperPage({ page }: { page: Page }) {
             </Fold>
           </section>
         ))}
-        {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
+        {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-7">
           <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold"><span className="text-primary">{secs.length + 1}</span>结论</h2>
           <p className={`border-t border-foreground/30 pt-4 indent-8 ${measure}`}><InlineText text={page.conclusion} /></p>
         </section>}
