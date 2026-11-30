@@ -302,7 +302,7 @@ export function PaperPage({ page }: { page: Page }) {
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
             <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && (
               <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold">
-                <span className="text-primary">{s.n}</span>{s.title}
+                <span className="text-primary">{s.n}</span><CellText text={s.title} />
               </h2>)}>
               {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <PaperRefs refs={page.references} />}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import type { Block, Kpi, Page } from "@/types"
 import { cn } from "@/lib/utils"
 
@@ -57,29 +57,37 @@ export function SourceRef({ r, mono }: { r: Page["references"][number]; mono?: b
     : <>{r.text} — <span className={mono ? "font-mono" : undefined}>{r.source}</span></>
 }
 
-// 表格单元格与表头里的 Markdown 链接 [文字](地址)：http(s) 直链，本地相对路径相对生成的 HTML；
-// 带其他协议（javascript: 等）的地址与不成对的括号一律不消费，按普通文字原样显示（只放行 http(s) 与无协议路径，同 SourceRef 的安全口径）
-export function CellText({ text }: { text: string }) {
-  const out: React.ReactNode[] = []
-  let last = 0, k = 0
+// 行内 Markdown 链接 [文字](地址) 的分段解析：http(s) 直链，本地相对路径相对生成的 HTML；
+// 带其他协议（javascript: 等）的地址、协议相对地址（//host）与不成对的括号一律不消费，按普通文字原样保留
+// （只放行 http(s) 与无协议路径，同 SourceRef 的安全口径）；CellText 与目录项共用，安全口径单点维护
+export type MdSeg = { t: "text"; v: string } | { t: "link"; v: string; href: string }
+export function mdSegments(text: string): MdSeg[] {
+  const out: MdSeg[] = []
+  let last = 0
   for (const m of text.matchAll(/\[([^\]\n]+)\]\(([^()\s]+)\)/g)) {
-    // 协议相对地址（//host）同样拒绝：只放行 http(s) 与无协议路径
     if (m[2].startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(m[2]) && !/^https?:\/\//i.test(m[2]))) continue
-    if (m.index! > last) out.push(text.slice(last, m.index))
-    out.push(<a key={k++} href={m[2]} target="_blank" rel="noreferrer" className="underline underline-offset-2">{m[1]}</a>)
+    if (m.index! > last) out.push({ t: "text", v: text.slice(last, m.index) })
+    out.push({ t: "link", v: m[1], href: m[2] })
     last = m.index + m[0].length
   }
-  if (last < text.length) out.push(text.slice(last))
-  return <>{out}</>
+  if (last < text.length) out.push({ t: "text", v: text.slice(last) })
+  return out
+}
+
+// 表格单元格与表头里的 Markdown 链接渲染
+export function CellText({ text }: { text: string }) {
+  return <>{mdSegments(text).map((s, i) => <Fragment key={i}>{s.t === "link"
+    ? <a href={s.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{s.v}</a>
+    : s.v}</Fragment>)}</>
 }
 
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
 export const secId = (si: number) => "sec-" + si
 export const END_ID = "sec-end"
-export type TocEntry = { id: string; label: string }
+export type TocEntry = { id: string; num: string; label: string }
 export const tocEntries = (page: Page): TocEntry[] => [
-  ...sections(page.blocks).flatMap((s, si) => (s.title ? [{ id: secId(si), label: (s.n ? s.n + "　" : "") + s.title }] : [])),
-  ...(page.conclusion ? [{ id: END_ID, label: "结论" }] : []),
+  ...sections(page.blocks).flatMap((s, si) => (s.title ? [{ id: secId(si), num: s.n ? s.n + "　" : "", label: s.title }] : [])),
+  ...(page.conclusion ? [{ id: END_ID, num: "", label: "结论" }] : []),
 ]
 
 // 当前节：视口上部 30% 内最靠上的节
@@ -96,15 +104,25 @@ function useActive(ids: string[]) {
   return active
 }
 
+// 目录项里的节标题可含 Markdown 链接：普通文字段锚到节，链接段直达目标（<a> 不嵌套，样式上移到 li）
 function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) {
   return (
     <ol className="flex flex-col gap-1">
-      {entries.map(e => (
-        <li key={e.id}>
-          <a href={"#" + e.id} aria-current={e.id === active ? "location" : undefined}
-            className="block rounded-sm border-l-2 border-transparent px-2 py-1 leading-5 opacity-75 hover:opacity-100 aria-[current]:border-primary aria-[current]:font-bold aria-[current]:text-primary aria-[current]:opacity-100">{e.label}</a>
-        </li>
-      ))}
+      {entries.map(e => {
+        const segs = mdSegments(e.label)
+        if (!segs.some(s => s.t === "text")) segs.unshift({ t: "text", v: "" })
+        let numDone = false
+        return (
+          <li key={e.id} className={cn("rounded-sm border-l-2 border-transparent px-2 py-1 leading-5 opacity-75 hover:opacity-100", e.id === active && "border-primary font-bold text-primary opacity-100")}>
+            {segs.map((sg, i) => {
+              if (sg.t === "link") return <a key={i} href={sg.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{sg.v}</a>
+              const num = numDone ? "" : e.num
+              numDone = true
+              return <a key={i} href={"#" + e.id} aria-current={e.id === active ? "location" : undefined}>{num}{sg.v}</a>
+            })}
+          </li>
+        )
+      })}
     </ol>
   )
 }

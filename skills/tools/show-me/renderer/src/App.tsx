@@ -175,7 +175,7 @@ function DevPage({ page }: { page: Page }) {
       <SectionGrid>
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-4">
-            <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>{s.title}</h2>}>
+            <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span><CellText text={s.title} /></h2>}>
               {s.items.map(it => <div key={it.i}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"># {it.b.point}</p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
