@@ -107,7 +107,7 @@ test("配置：项目级 > 系统级 > 默认，对象逐键合并，数组/字�
   assert.equal(config.open, false)
 })
 
-test("风格决定顺序：--style > 内容 style > byType[type] > style > sketch", () => {
+test("风格决定顺序：--style > 内容 style > byType[type] > style > terminal", () => {
   const sb = sandbox({ system: { style: "terminal" }, project: { byType: { explain: "sketch" } } })
   const f = writeContent(sb)
   const r1 = JSON.parse(run(sb, ["render", f, "--no-open"]).stdout); assert.equal(r1.style, "sketch")
@@ -117,19 +117,20 @@ test("风格决定顺序：--style > 内容 style > byType[type] > style > sketc
   assert.equal(JSON.parse(run(sb, ["render", f, "--no-open"]).stdout).style, "paper")
   assert.equal(JSON.parse(run(sb, ["render", f, "--no-open", "--style", "terminal"]).stdout).style, "terminal")
   const bare = sandbox()
-  assert.equal(JSON.parse(run(bare, ["render", writeContent(bare), "--no-open"]).stdout).style, "sketch")
+  assert.equal(JSON.parse(run(bare, ["render", writeContent(bare), "--no-open"]).stdout).style, "terminal")
 })
 
-test("无任何配置：内置默认风格为手绘风 sketch，render 输出与 config get style 一致", () => {
+test("无任何配置：内置默认风格为程序员风 terminal，render 输出与 config get style 一致", () => {
   const sb = sandbox()
   rmSync(join(sb.home, "config.json")); rmSync(join(sb.root, ".claude"), { recursive: true, force: true })
-  assert.equal(sm.DEFAULTS.style, "sketch")
+  assert.equal(sm.DEFAULTS.style, "terminal")
+  assert.equal(sm.DEFAULTS.open, false)
   const g = run(sb, ["config", "get", "style"]); assert.equal(g.status, 0, g.stderr)
-  assert.deepEqual(JSON.parse(g.stdout), { key: "style", value: "sketch", source: "default" })
+  assert.deepEqual(JSON.parse(g.stdout), { key: "style", value: "terminal", source: "default" })
   const rr = run(sb, ["render", writeContent(sb), "--no-open", "--out", join(sb.root, "bare.html")]); assert.equal(rr.status, 0, rr.stderr)
   const r = JSON.parse(rr.stdout)
-  assert.equal(r.style, "sketch")
-  assert.equal(pageData(readFileSync(r.path, "utf8")).showme.style, "sketch")
+  assert.equal(r.style, "terminal")
+  assert.equal(pageData(readFileSync(r.path, "utf8")).showme.style, "terminal")
 })
 
 test("null 表示用下一层的值", () => {

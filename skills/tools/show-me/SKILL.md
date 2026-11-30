@@ -73,7 +73,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 
 ## 风格选择
 
-`paper` 科研风 / `sketch` 手绘风 / `terminal` 程序员风。决定顺序：`--style` > 内容 `style` > 配置 `byType[type]` > 配置 `style` > `sketch`（默认手绘风）。每页只打包一种，换风格用 `--style` 重渲染。
+`paper` 科研风 / `sketch` 手绘风 / `terminal` 程序员风。决定顺序：`--style` > 内容 `style` > 配置 `byType[type]` > 配置 `style` > `terminal`（默认程序员风）。每页只打包一种，换风格用 `--style` 重渲染。
 
 ## 命令
 
@@ -100,7 +100,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 | `logo: 路径必须在项目根内` / `outDir: 不得指向项目根之外` | 项目级配置越界 | 改成项目根内的相对路径 |
 | `页面须离线` | 图片 src 是远程 URL | 先下载到本地，再写相对路径 |
 | `产物 N 字节，超过上限` | 内联图片过大 | 压缩或移除图片 |
-| 浏览器没有打开 | 配置 `open: false` 或用了 `--no-open` | 直接给用户文件链接 |
+| 浏览器没有打开 | 默认不自动打开（配置 `open: true` 可打开），`--no-open` 也可显式禁止 | 直接给用户文件链接 |
 
 ## 参考
 

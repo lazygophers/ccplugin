@@ -115,7 +115,7 @@ export const SCHEMA: Schema = { t: "object", keys: {
 } }
 
 export const DEFAULTS: Config = {
-  style: "sketch", theme: "dark", byType: {}, outDir: ".scratch/{topic}/reports", open: true,
+  style: "terminal", theme: "dark", byType: {}, outDir: ".scratch/{topic}/reports", open: false,
   author: [{ name: "lazygophers/ccplugin", url: REPO_URL }] as Author[], logo: null,
   watermark: {
     visible: { enabled: false, text: "{author} · {date}", opacity: 0.06 },

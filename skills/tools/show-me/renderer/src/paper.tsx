@@ -304,14 +304,14 @@ export function PaperPage({ page }: { page: Page }) {
               <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold">
                 <span className="text-primary">{s.n}</span><CellText text={s.title} />
               </h2>)}>
-              {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className="border-t border-foreground/30 pt-4">{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <PaperRefs refs={page.references} />}
             </Fold>
           </section>
         ))}
         {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-4">
           <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold"><span className="text-primary">{secs.length + 1}</span>结论</h2>
-          <p className={`indent-8 ${measure}`}><InlineText text={page.conclusion} /></p>
+          <p className={`border-t border-foreground/30 pt-4 indent-8 ${measure}`}><InlineText text={page.conclusion} /></p>
         </section>}
       </SectionGrid>
 

@@ -332,7 +332,7 @@ export function SketchPage({ page }: { page: Page }) {
             </li>
           ))}
         </ul>
-        <p data-summary className={`${measure} text-lg leading-8`}><InlineText text={page.summary.text} /></p>
+        <p data-summary className={`${measure} rounded-xl border-2 border-dashed border-foreground/50 p-4 text-lg leading-8`}><InlineText text={page.summary.text} /></p>
         <div className="flex flex-col gap-1">
           <p className="text-sm opacity-75"><Authors page={page} /> · {page.meta.date}</p>
           <MetaLine page={page} className="text-sm opacity-70" />
@@ -343,7 +343,7 @@ export function SketchPage({ page }: { page: Page }) {
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-5">
             <Fold s={s} className="mt-5 flex flex-col gap-5" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} size={48} /><CellText text={s.title} /></h2>}>
-              {s.items.map(it => <div key={it.i}>{block(it)}</div>)}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className="rounded-xl border-2 border-dashed border-foreground/50 p-4">{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
               </div>}

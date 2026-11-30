@@ -1,9 +1,9 @@
 {
-  "style": "sketch",
+  "style": "terminal",
   "theme": "dark",
   "byType": {},
   "outDir": ".scratch/{topic}/reports",
-  "open": true,
+  "open": false,
   "author": [
     {
       "name": "lazygophers/ccplugin",
