@@ -9,8 +9,10 @@
 - 子会话里没有 Edit/Write 工具的 agent
 
 固定动作：改过 `skills/**` 的任务收尾，不信 hook，直接跑
-`rsync`（命令见项目 CLAUDE.md）再 `diff -rq skills/<类>/<name> ~/.agents/skills/<name>`，
-差异只剩 `.ask-me` 才算同步完。派 agent 改 skill 时把这条写进派单。
+`rsync`（命令见项目 CLAUDE.md）再 `diff -rq skills/<类>/<name> ~/.agents/skills/<name>`。
+diff 的 `EXIT=1` 属预期；差异全部为「Only in <仓库侧>」的 gitignored 产物
+（`.mjs` 编译产物、`node_modules`、`.ask-me`）才算同步完，出现内容差异即未同步。
+派 agent 改 skill 时把这条写进派单。
 
 派单前核对该 agent 有没有可用的 Bash 工具：定义上「All tools」不保证
 （先例：caveman:cavecrew-builder 改完 README 无 Bash 可用，rsync / diff /
