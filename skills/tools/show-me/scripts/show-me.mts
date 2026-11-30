@@ -39,6 +39,7 @@ export interface Content {
   topic: string
   type: string
   style?: string
+  audience?: string
   title: string
   subtitle?: string
   meta?: { author?: string | string[]; date?: string; [k: string]: J }
@@ -57,6 +58,8 @@ export const STYLES = ["paper", "sketch", "terminal"]
 // 明暗：auto 跟随读者系统 prefers-color-scheme；页面 CSS 总带深浅两套配色
 export const THEMES = ["dark", "light", "auto"]
 export const TYPES = ["research", "plan", "compare", "review", "explain", "report", "spec"]
+// content.json 顶层 audience 字段：内容按目标读者组织表述，渲染器不感知（spec「show-me 受众体系」）
+export const AUDIENCES = ["architect", "backend", "bigdata", "fullstack", "frontend", "general", "investor", "kid-5", "manager", "ops", "product", "qa", "researcher", "student"]
 export const MAX_BYTES = 1.5 * 1024 * 1024
 const MARKER = '<script type="application/json" id="page-data"></script>'
 const REPO_URL = "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md"
@@ -264,7 +267,7 @@ function checkOutDir(root: string, tpl: string, topic: string, file: string): st
 }
 
 // ---------- 内容 JSON ----------
-const TOP = ["topic", "type", "style", "title", "subtitle", "meta", "summary", "kpis", "blocks", "conclusion", "changes", "references"]
+const TOP = ["topic", "type", "style", "audience", "title", "subtitle", "meta", "summary", "kpis", "blocks", "conclusion", "changes", "references"]
 export const BLOCKS: Record<string, string[]> = {
   heading: ["text"], paragraph: ["text"], list: ["items"], flow: ["caption", "nodes"], graph: ["caption", "nodes", "edges"],
   table: ["caption", "columns", "rows"], kv: ["caption", "columns", "rows"], chart: ["caption", "unit", "series", "data"],
@@ -288,6 +291,7 @@ export function validateContent(c: Content, file: string): string[] {
   if (typeof c.topic !== "string" || !TOPIC_RE.test(c.topic) || c.topic.includes("..")) e.push(at("topic") + ": 期望安全文件名（字母、数字、. _ -，不以符号开头，≤80 字符），实际 " + JSON.stringify(c.topic))
   if (!TYPES.includes(c.type)) e.push(at("type") + ": 期望 " + TYPES.join(" | ") + "，实际 " + JSON.stringify(c.type))
   if (c.style !== undefined && c.style !== null && !STYLES.includes(c.style)) e.push(at("style") + ": 期望 " + STYLES.join(" | ") + "，实际 " + JSON.stringify(c.style))
+  if (c.audience !== undefined && !AUDIENCES.includes(c.audience)) e.push(at("audience") + ": 期望 " + AUDIENCES.join(" | ") + "，实际 " + JSON.stringify(c.audience))
   if (typeof c.title !== "string" || !c.title) e.push(at("title") + ": 期望非空 string")
   if (c.subtitle !== undefined && typeof c.subtitle !== "string") e.push(at("subtitle") + ": 期望 string")
   if (c.meta !== undefined && !isObj(c.meta)) e.push(at("meta") + ": 期望 object")
@@ -324,72 +328,24 @@ export function validateContent(c: Content, file: string): string[] {
     })
   })
   if (e.length) throw new UserError(e.join("\n"))
-  return sizeWarnings(c, at)
+  return pointWarnings(c, at)
 }
 
-// 篇幅上限（SKILL.md「写内容的规则」）：超限只警告，不拦截、退出码不变
-export const UNIT_SEC = 20, UNIT_PAGE = 80
-const len = (s: J): number => typeof s === "string" ? [...s].length : 0
-// 数组字段统一从这里取：来源不可信，元素按对象处理
-const arr = (x: J): Record<string, J>[] => Array.isArray(x) ? x : []
-const lines = (s: J): number => typeof s === "string" ? s.split("\n").length : 0
-// 信息单元：表格的格、list / steps 的项、代码行
-export function units(b: Block): number {
-  if (b.type === "table" || b.type === "kv") return arr(b.rows).reduce((n, r) => n + arr(r).length, 0)
-  if (b.type === "list" || b.type === "steps") return arr(b.items).length
-  if (b.type === "code") return lines(b.code)
-  if (b.type === "diff") return lines(b.patch ?? b.before ?? "")
-  if (b.type === "mermaid") return lines(b.code)
-  if (b.type === "codes") return arr(b.panes).reduce((n, x) => n + lines(x?.code), 0)
-  return 0
-}
-function sizeWarnings(c: Content, at: (k: string) => string): string[] {
+// 表与图缺 point（读者该得出的结论）只警告不失败，旧内容 JSON 仍能渲染
+function pointWarnings(c: Content, at: (k: string) => string): string[] {
   const w: string[] = []
-  const over = (k: string, n: number, max: number, what: string): void => { if (n > max) w.push(at(k) + ": " + what + " " + n + "，上限 " + max + "，已照常渲染") }
-  over("summary.point", len(c.summary.point), 30, "字数")
-  over("summary.text", len(c.summary.text), 150, "字数")
-  over("references", c.references.length, 10, "条数")
-  over("blocks", c.blocks.filter(b => b.type === "heading").length, 8, "面板（heading）数")
   // 按 heading 切节；首个 heading 之前的块自成一节
-  const secs: { i: number; items: [Block, number][]; appendix?: boolean }[] = []
+  const secs: { items: [Block, number][] }[] = []
   c.blocks.forEach((b: Block, i: number) => {
-    if (b.type === "heading") secs.push({ i, items: [], appendix: b.appendix === true })
-    else { if (!secs.length) secs.push({ i: -1, items: [] }); secs.at(-1)!.items.push([b, i]) }
+    if (b.type === "heading") secs.push({ items: [] })
+    else { if (!secs.length) secs.push({ items: [] }); secs.at(-1)!.items.push([b, i]) }
   })
-  let total = 0
   for (const s of secs) {
-    const k = s.i < 0 ? "blocks" : "blocks[" + s.i + "]"
-    // 附录节（默认折叠）不计信息单元：超限内容可以移进附录
-    const n = s.appendix ? 0 : s.items.reduce((a, [b]) => a + units(b), 0)
-    total += n
-    over(k, n, UNIT_SEC, "本节信息单元（表格的格、列表 / 步骤项、代码行）")
-    const body = s.items.length - (s.items[0]?.[0].type === "paragraph" ? 1 : 0)
-    over(k, body, 3, "本节块数（节首句不计）")
     const pts = s.items.filter(([b]) => typeof b.point === "string" && b.point)
-    over(k, pts.length, 1, "本节 point 个数")
-    // 每节最多 1 个 point：本节有表 / 图却一个 point 都没有时，只在第一块表 / 图上警告
+    // 本节有表 / 图却一个 point 都没有时，只在第一块表 / 图上警告
     const fig = s.items.find(([b]) => POINT_BLOCKS.includes(b.type))
-    if (fig && !pts.length) w.push(at("blocks[" + fig[1] + "].point") + ": " + fig[0].type + " 块缺 point（本节没有 point；写读者看完该得出的结论，≤30 字），已照常渲染")
-    for (const [b, i] of s.items) {
-      const p = "blocks[" + i + "]"
-      over(p + ".point", len(b.point), 30, "字数")
-      if (b.type === "paragraph") {
-        over(p + ".text", len(b.text), 120, "字数")
-        over(p + ".text", (String(b.text).match(/[。！？!?]+/g) ?? []).length, 3, "句数")
-      }
-      if (b.type === "list" || b.type === "steps") {
-        over(p + ".items", arr(b.items).length, 5, "项数")
-        arr(b.items).forEach((x, j) => over(p + ".items[" + j + "]", len(x?.title) + len(b.type === "list" ? x?.text : x?.detail), 70, "字数"))
-      }
-      if (b.type === "table" || b.type === "kv") over(p + ".rows", arr(b.rows).length, 8, "行数")
-      if (b.type === "flow" || b.type === "graph") {
-        over(p + ".nodes", arr(b.nodes).length, 8, "节点数")
-        arr(b.nodes).forEach((x, j) => over(p + ".nodes[" + j + "].detail", len(x?.detail), 40, "字数"))
-      }
-      if (b.type === "code") over(p + ".code", lines(b.code), 15, "行数")
-    }
+    if (fig && !pts.length) w.push(at("blocks[" + fig[1] + "].point") + ": " + fig[0].type + " 块缺 point（本节没有 point；写读者看完该得出的结论），已照常渲染")
   }
-  over("blocks", total, UNIT_PAGE, "全页信息单元（表格的格、列表 / 步骤项、代码行）")
   return w
 }
 
@@ -711,6 +667,7 @@ export async function render(contentFile: string, { out, style: cliStyle, noOpen
   })
   const page = {
     ...content,
+    audience: content.audience ?? "general",
     subtitle: content.subtitle ?? "",
     summary: { ...content.summary, points: content.summary.points ?? [], text: zw ? withZw(content.summary.text, zw) : content.summary.text },
     blocks,
