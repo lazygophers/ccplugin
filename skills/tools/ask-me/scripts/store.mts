@@ -25,7 +25,7 @@ declare global {
   }
 }
 
-export type AskStatus = 'waiting_for_user' | 'submitted' | 'completed' | 'cancelled';
+export type AskStatus = 'waiting_for_user' | 'submitted' | 'completed' | 'cancelled' | 'expired';
 export type DeliveryMode = 'direct' | 'manual';
 
 export interface Ask {
@@ -165,8 +165,42 @@ export async function ensureDataRoot(requested?: string, cwd = process.cwd()): P
   return fallback;
 }
 
-export async function readAsk(dataRoot: string, askId: string): Promise<Ask> {
+const ASK_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+function expired(ask: Ask): boolean {
+  return ask.status === 'waiting_for_user' && Date.now() - Date.parse(ask.createdAt) >= ASK_LIFETIME_MS;
+}
+
+async function readStoredAsk(dataRoot: string, askId: string): Promise<Ask> {
   return readJson<Ask>(path.join(askDirectory(dataRoot, askId), 'ask.json'));
+}
+
+export async function readAsk(dataRoot: string, askId: string): Promise<Ask> {
+  const directory = askDirectory(dataRoot, askId);
+  let ask = await readStoredAsk(dataRoot, askId);
+  if (!expired(ask)) return ask;
+  // A submission that entered before the deadline must finish writing before expiry is observed.
+  for (;;) {
+    const markers = (await fs.readdir(directory)).filter((name) => /^submit-\d+-[a-f0-9]+\.lock$/.test(name));
+    let active = false;
+    for (const marker of markers) {
+      const pid = Number(marker.split('-')[1]);
+      try { process.kill(pid, 0); active = true; }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') { active = true; continue; }
+        await fs.rm(path.join(directory, marker), { force: true });
+      }
+    }
+    if (!active) break;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  ask = await readStoredAsk(dataRoot, askId);
+  if (expired(ask)) {
+    const answers = await readJson<AnswerSet | null>(path.join(directory, 'answers.json'), null);
+    if (answers) { ask.status = 'submitted'; ask.submittedAt = answers.submittedAt; }
+    else ask.status = 'expired';
+  }
+  return ask;
 }
 
 export async function writeAsk(dataRoot: string, ask: Ask): Promise<Ask> {
@@ -210,6 +244,11 @@ export interface CreateAskOptions {
 export async function createAsk(input: unknown, options: CreateAskOptions = {}): Promise<CreateAskResult> {
   const cwd = options.cwd || process.cwd();
   const dataRoot = await ensureDataRoot(options.dataDir, cwd);
+  for (const oldAsk of await listAsks(dataRoot)) {
+    if (oldAsk.status === 'expired' && Date.now() - Date.parse(oldAsk.createdAt) >= 7 * ASK_LIFETIME_MS) {
+      await completeAsk(dataRoot, oldAsk.askId, 'cancelled');
+    }
+  }
   const deliveryMode = options.deliveryMode || 'manual';
   if (!['direct', 'manual'].includes(deliveryMode)) {
     throw new Error('deliveryMode must be direct or manual');
@@ -292,7 +331,7 @@ export async function loadAskBundle(dataRoot: string, askId: string): Promise<As
 export async function saveDraft(dataRoot: string, askId: string, payload: { answers?: unknown }) {
   const directory = askDirectory(dataRoot, askId);
   const ask = await readAsk(dataRoot, askId);
-  if (ask.status !== 'waiting_for_user') throw new Error('Ask is not accepting answers');
+  if (ask.status !== 'waiting_for_user') throw new Error(ask.status === 'expired' ? '提问已过期，无法提交答案' : 'Ask is not accepting answers');
   const draft = {
     schemaVersion: SCHEMA_VERSION,
     askId,
@@ -305,12 +344,17 @@ export async function saveDraft(dataRoot: string, askId: string, payload: { answ
 
 export async function submitAnswers(dataRoot: string, askId: string, payload: { submissionId?: unknown; answers?: unknown }) {
   const directory = askDirectory(dataRoot, askId);
-  const ask = await readAsk(dataRoot, askId);
+  const marker = path.join(directory, `submit-${process.pid}-${randomBytes(8).toString('hex')}.lock`);
+  const handle = await fs.open(marker, 'wx');
+  const acceptedAt = Date.now();
+  try {
+  const ask = await readStoredAsk(dataRoot, askId);
+  if (ask.status === 'waiting_for_user' && acceptedAt - Date.parse(ask.createdAt) >= ASK_LIFETIME_MS) ask.status = 'expired';
   const existing = await readJson<AnswerSet | null>(path.join(directory, 'answers.json'), null);
   if (existing) {
     return { duplicate: true as const, answerSet: existing, ask };
   }
-  if (ask.status !== 'waiting_for_user') throw new Error('Ask is not accepting answers');
+  if (ask.status !== 'waiting_for_user') throw new Error(ask.status === 'expired' ? '提问已过期，无法提交答案' : 'Ask is not accepting answers');
 
   const questions = await readJson<StoredQuestionSet>(path.join(directory, 'questions.json'));
   const validated = validateAnswers(questions, payload.answers);
@@ -346,6 +390,10 @@ export async function submitAnswers(dataRoot: string, askId: string, payload: { 
     lastSubmittedAskId: askId,
   });
   return { duplicate: false as const, answerSet, ask };
+  } finally {
+    await handle.close();
+    await fs.rm(marker, { force: true });
+  }
 }
 
 async function listAsks(dataRoot: string): Promise<Ask[]> {
@@ -372,6 +420,7 @@ async function listAsks(dataRoot: string): Promise<Ask[]> {
 
 export type ResumeResult =
   | { status: 'waiting'; askId: string | null }
+  | { status: 'expired'; askId: string }
   | { status: 'ambiguous'; candidates: { askId: string; title: string; summary?: string; workspace?: string; submittedAt?: string }[] }
   | Awaited<ReturnType<typeof submittedAskResult>>;
 
@@ -383,6 +432,7 @@ export async function resumeAsk(dataRoot: string, requestedAskId: string | null 
     candidates = (await listAsks(dataRoot)).filter((ask) => ask.status === 'submitted');
   }
 
+  if (requestedAskId && candidates[0]?.status === 'expired') return { status: 'expired', askId: requestedAskId };
   const submitted = candidates.filter((ask) => ask.status === 'submitted');
 
   if (submitted.length === 0) {
@@ -446,10 +496,10 @@ export async function hasPendingAsk(dataRoot: string): Promise<boolean> {
   const index = await readJson<AskIndex | null>(path.join(dataRoot, 'index.json'), null);
   if (!index?.asks?.length) return false;
   for (const entry of index.asks) {
-    const ask = await readJson<Ask | null>(
-      path.join(dataRoot, 'asks', entry.askId, 'ask.json'),
-      null,
-    );
+    const ask = await readAsk(dataRoot, entry.askId).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
     if (ask?.status === 'waiting_for_user') return true;
   }
   return false;

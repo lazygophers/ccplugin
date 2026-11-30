@@ -170,13 +170,13 @@ Markdown 按 GFM 渲染：标题、粗体、斜体、行内代码、代码块、
 
 ## 状态
 
-一次提问：`waiting_for_user` → `submitted` → `completed` / `cancelled`。
+一次提问：`waiting_for_user` → `submitted` → `completed` / `cancelled`；`waiting_for_user` 满 24 小时无人提交则转为 `expired`（按 `createdAt` 判定，重启、换浏览器后仍准确），过期的表单拒绝提交。
 
 ## 服务生命周期
 
 常驻服务由 `ask` 和 `create` 自动拉起，也自动退出，不需要手动管理进程：
 
-- 只要还有任何 `waiting_for_user` 的提问，服务一直运行。
+- 只要还有任何 `waiting_for_user` 的提问，服务一直运行；待答表单过期后视同没有待答，服务按空闲规则退出。
 - 全部答完后，再有 24 小时无 HTTP 请求即退出。`ASK_ME_IDLE_TIMEOUT_MINUTES` 或 `serve --idle-timeout <分钟>` 可改这个时长。
 - 数据目录被删除时立即退出。
 - idle 退出（或收尾清空所有提问）时会把数据目录一并删掉。
