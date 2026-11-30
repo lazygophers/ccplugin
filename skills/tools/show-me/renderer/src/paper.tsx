@@ -3,7 +3,7 @@ import { EChartsView } from "@/echarts"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, SourceRef, type Item } from "@/layout"
+import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
 
 // 编号参考文献列表；附录节内与页脚回退共用（节内不放 h2，避免节标题字重探针计入）
@@ -168,8 +168,8 @@ export function PaperPage({ page }: { page: Page }) {
             <figure className="flex flex-col gap-2">
               <Caption label={`表 ${n}`} title={b.caption} mark={b.point ? m : undefined} />
               <Table data-cards>
-                <TableHeader><TableRow>{b.columns.map(c => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
-                <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} data-label={b.columns[k]} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{mono.has(k) ? <code className="font-mono text-[0.85em]">{v}</code> : v}</TableCell>)}</TableRow>)}</TableBody>
+                <TableHeader><TableRow>{b.columns.map(c => <TableHead key={c}><CellText text={c} /></TableHead>)}</TableRow></TableHeader>
+                <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} data-label={b.columns[k]} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{mono.has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</TableCell>)}</TableRow>)}</TableBody>
               </Table>
               {b.note && <p data-note className={`text-[15px] leading-6 ${measure}`}>{b.note}</p>}
             </figure>} />)

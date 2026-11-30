@@ -57,6 +57,21 @@ export function SourceRef({ r, mono }: { r: Page["references"][number]; mono?: b
     : <>{r.text} — <span className={mono ? "font-mono" : undefined}>{r.source}</span></>
 }
 
+// 表格单元格与表头里的 Markdown 链接 [文字](地址)：http(s) 直链，本地相对路径相对生成的 HTML；
+// 带其他协议（javascript: 等）的地址与不成对的括号一律不消费，按普通文字原样显示（只放行 http(s) 与无协议路径，同 SourceRef 的安全口径）
+export function CellText({ text }: { text: string }) {
+  const out: React.ReactNode[] = []
+  let last = 0, k = 0
+  for (const m of text.matchAll(/\[([^\]\n]+)\]\(([^()\s]+)\)/g)) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(m[2]) && !/^https?:\/\//i.test(m[2])) continue
+    if (m.index! > last) out.push(text.slice(last, m.index))
+    out.push(<a key={k++} href={m[2]} target="_blank" rel="noreferrer" className="underline underline-offset-2">{m[1]}</a>)
+    last = m.index + m[0].length
+  }
+  if (last < text.length) out.push(text.slice(last))
+  return <>{out}</>
+}
+
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
 export const secId = (si: number) => "sec-" + si
 export const END_ID = "sec-end"
