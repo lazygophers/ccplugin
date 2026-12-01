@@ -41,7 +41,7 @@ export function PageFooter({ page }: { page: Page }) {
   return (
     <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-2">
       <span>{SKILL.name} v{page.showme?.version ?? "0.0.0"} · <a href={SKILL.url} className={link}>{SKILL.repo}</a></span>
-      <span className="sm:text-right">文档 v{m.version ?? 1} · 生成于 {m.generated ?? m.date}</span>
+      <span className="sm:text-right">文档 v{m.version ?? 1}</span>
     </footer>
   )
 }

@@ -1425,7 +1425,8 @@ test("timeline 排版组件 / 列表符 / 自卡片块无第二层边框：真�
         // paper 无卡片形本：保留节分隔横线（border-t），双层检查不适用
         assert.notEqual(x.wrap.table, "0px/0px", style + "：分隔横线保留")
       } else {
-        assert.equal(x.wrap.table, "0px/0px", style + "：table 外层无边框（自卡片）")
+        if (style === "terminal") assert.notEqual(x.wrap.table, "0px/0px", style + "：table 外层边框保留")
+        else assert.equal(x.wrap.table, "0px/0px", style + "：table 外层无边框（自卡片）")
         assert.equal(x.wrap.code, "0px/0px", style + "：code 外层无边框（自卡片）")
         assert.equal(x.wrap.callout, "0px/0px", style + "：callout 外层无边框（自带框）")
         if (style === "terminal") assert.ok(x.card.table && x.card.code, style + "：内层窗口卡片仍在")

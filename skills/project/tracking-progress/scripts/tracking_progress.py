@@ -375,6 +375,14 @@ def iter_visible(root: Path):
                 yield Path(dirpath) / name
 
 
+def file_stat(path: Path):
+    try:
+        return path.stat()
+    except OSError as e:
+        log_error("scan.stat", e, str(path))
+        return None
+
+
 def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
     efforts: dict[str, Effort] = {}
     unparsed: list[Path] = []
@@ -395,31 +403,34 @@ def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
         return pool[key]
 
     for path in sorted(iter_md(scratch)):
-        name = path.name.lower()
-        effort = effort_for(path)
-        if name == "map.md":
-            effort.is_map = True
-            # 地图行也要进任务集:还没建票面文件的条目靠它暴露为「未建票」
-            effort.tasks.extend(parse_checklist_file(path, effort.name))
-            continue
-        if name == "spec.md":
-            effort.has_spec = True
-            continue
-        # Ticket files live anywhere: issues/, impl/, or the effort root.
-        if name not in KNOWN_FILENAMES and path.parent != scratch / "session":
-            task = parse_issue_file(path, effort.name)
-            if task:
-                effort.tasks.append(task)
+        try:
+            name = path.name.lower()
+            effort = effort_for(path)
+            if name == "map.md":
+                effort.is_map = True
+                # 地图行也要进任务集:还没建票面文件的条目靠它暴露为「未建票」
+                effort.tasks.extend(parse_checklist_file(path, effort.name))
                 continue
-        found = parse_checklist_file(path, effort.name)
-        if found:
-            effort.tasks.extend(found)
-        elif name not in KNOWN_FILENAMES and not path.stem.startswith("00"):
-            # `00-INDEX.md` / `00-graph.md` are task indexes, not tasks.
-            if len(path.relative_to(scratch).parts) == 1:
-                # 顶层单文件:本身就是个 feature(如 平台管理页-重设计.md)
-                sf = effort_for_single(path, efforts, scratch)
-                sf.single = path
+            if name == "spec.md":
+                effort.has_spec = True
+                continue
+            # Ticket files live anywhere: issues/, impl/, or the effort root.
+            if name not in KNOWN_FILENAMES and path.parent != scratch / "session":
+                task = parse_issue_file(path, effort.name)
+                if task:
+                    effort.tasks.append(task)
+                    continue
+            found = parse_checklist_file(path, effort.name)
+            if found:
+                effort.tasks.extend(found)
+            elif name not in KNOWN_FILENAMES and not path.stem.startswith("00"):
+                # `00-INDEX.md` / `00-graph.md` are task indexes, not tasks.
+                if len(path.relative_to(scratch).parts) == 1:
+                    # 顶层单文件:本身就是个 feature(如 平台管理页-重设计.md)
+                    sf = effort_for_single(path, efforts, scratch)
+                    sf.single = path
+        except OSError as e:
+            log_error("scan.read", e, str(path))
 
     absorb_root_checklist(efforts)
     for effort in efforts.values():
@@ -430,7 +441,10 @@ def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
         # spec 级 reports/:一次性报告,收尾迁 .scratch/report/<feature>/ 保留
         rdr = effort.path / "reports"
         if effort.name != ROOT and rdr.is_dir():
-            effort.reports = sorted(p for p in rdr.iterdir() if p.is_file())
+            try:
+                effort.reports = sorted(p for p in rdr.iterdir() if p.is_file())
+            except OSError as e:
+                log_error("scan.reports", e, str(rdr))
         # 资产目录:design-demos 等按语义识别为设计样例区(任意层级);单文件
         # feature(path=scratch 根)不吸收
         if effort.name != ROOT and not effort.single:
@@ -451,7 +465,8 @@ def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
         if effort.name != ROOT:
             # spec 更新时间 = 整个文件夹(递归)里文件的最后写入时间
             effort.mtime = max(
-                (p.stat().st_mtime for p in effort.path.rglob("*") if p.is_file()),
+                (st.st_mtime for p in effort.path.rglob("*") if p.is_file()
+                 if (st := file_stat(p)) is not None),
                 default=effort.mtime,
             )
         elif effort.tasks:
@@ -1110,15 +1125,17 @@ def scan_index(scratch: Path) -> tuple[list[Path], list[Path], list[Path]]:
     def ls(d: Path) -> list[Path]:
         if not d.is_dir():
             return []
-        return sorted(d.glob("*.md"), key=lambda p: -p.stat().st_mtime)
+        items = [(-st.st_mtime, p) for p in d.glob("*.md")
+                 if (st := file_stat(p)) is not None]
+        return [p for _, p in sorted(items)]
 
     def lsr(d: Path) -> list[Path]:
         # report/ 按 <feature>/ 子目录归档,递归收全部文件
         if not d.is_dir():
             return []
-        return sorted(
-            (p for p in d.rglob("*") if p.is_file()), key=lambda p: -p.stat().st_mtime
-        )
+        items = [(-st.st_mtime, p) for p in d.rglob("*") if p.is_file()
+                 if (st := file_stat(p)) is not None]
+        return [p for _, p in sorted(items)]
 
     return ls(scratch / "memory"), ls(scratch / "research"), lsr(scratch / "report")
 
@@ -1225,16 +1242,21 @@ def design_gallery(effort: "Effort", scratch: Path) -> list[str]:
     各一张卡,同名 png(-v2 等后缀)当封面;混入的非设计文件不渲染卡片,折叠一行计数。"""
     out: list[str] = []
     for ddir in effort.design_dirs:
-        files = sorted(
-            (p for p in ddir.iterdir() if p.is_file()),
-            key=lambda p: -p.stat().st_mtime,
-        )
+        try:
+            files = sorted((-st.st_mtime, p) for p in ddir.iterdir() if p.is_file()
+                           if (st := file_stat(p)) is not None)
+        except OSError as e:
+            log_error("render.design_dir", e, str(ddir))
+            continue
         if not files:
             continue
         label = ddir.relative_to(effort.path).as_posix()
         cards = []
         others = 0
-        for p in files:
+        for _, p in files:
+            st = file_stat(p)
+            if st is None:
+                continue
             if p.suffix.lower() not in DESIGN_EXTS:
                 others += 1
                 continue
@@ -1255,7 +1277,7 @@ def design_gallery(effort: "Effort", scratch: Path) -> list[str]:
                 f"<a class='democard' href='{esc(rel(str(p), scratch))}' target='_blank' rel='noopener'>"
                 f"<span class='dthumb'>{face}</span>"
                 f"<span class='dname'>{esc(plabel)}</span>"
-                f"<span class='dmeta'>{p.suffix.lstrip('.').lower()} · {p.stat().st_size // 1024 or 1}K</span></a>"
+                f"<span class='dmeta'>{p.suffix.lstrip('.').lower()} · {st.st_size // 1024 or 1}K</span></a>"
             )
         head = f"<div class='demos'><h4>设计样例 <span class='badge'>{esc(label)}/ · {len(cards)}</span></h4>"
         if not cards:
@@ -1541,7 +1563,13 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
             rich.extend(iter_visible(e.path))
     html_budget, img_budget = PV_HTML_BUDGET, PV_IMG_BUDGET
     seen_rich: set[str] = set()
-    for p in sorted(rich, key=lambda p: (p.stat().st_size, str(p))):
+    sized_rich = []
+    for p in rich:
+        try:
+            sized_rich.append((p.stat().st_size, str(p), p))
+        except OSError as e:
+            log_error("render.preview_stat", e, str(p))
+    for _, _, p in sorted(sized_rich):
         k = rel(str(p), scratch)
         if k in seen_rich or k in pv_files:
             continue
@@ -1613,7 +1641,10 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
             continue
 
     def human_size(p: Path) -> str:
-        n = p.stat().st_size
+        st = file_stat(p)
+        if st is None:
+            return ""
+        n = st.st_size
         return f"{n / 1024:.1f}K" if n >= 1024 else f"{n}B"
 
     def day_mark(p: Path) -> str:
@@ -1621,7 +1652,8 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
         m = re.match(r"(\d{4})-(\d{2})-(\d{2})", p.stem)
         if m:
             return f"{m.group(2)}·{m.group(3)}"
-        return time.strftime("%m·%d", time.localtime(p.stat().st_mtime))
+        st = file_stat(p)
+        return time.strftime("%m·%d", time.localtime(st.st_mtime)) if st else ""
 
     tabs = [("<a class='on' href='#/overview'>概览</a>")]
     tabs.append(f"<a href='#/now'>可开工<span class='n'>{len(open_now)}</span></a>")

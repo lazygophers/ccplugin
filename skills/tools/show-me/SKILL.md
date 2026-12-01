@@ -2,7 +2,7 @@
 name: show-me
 version: 0.1.0
 argument-hint: "[config [list | show | get <key> | set <key> <value> | unset <key>] [--project]]"
-description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲解、画图讲解也用它：用户要求讲清楚、画出来、用图讲某样东西怎么工作时（架构图、依赖图、调用链、原理图解，"讲讲原理", "画个图"），以及调研报告、技术方案、对比选型、评审与审计结论、进度报告、复盘、规格说明（research report, proposal, comparison, review, status report, retrospective, spec, "write it up", "给我一份报告"）。凡是要交给人阅读的成品都用它，用户没点名也用。模型只写内容 JSON，预编译渲染器负责排版、配色、图表、页脚与水印，每页取三种风格（科研风 paper / 手绘风 sketch / 程序员风 terminal）之一，页面只打包这一种。不用于：闲聊、一两句能答完的问题、原样转述命令输出、commit message / 邮件 / Slack 消息等指定格式成品、派给 agent 的内部回报。
+description: 将交给人阅读的成品自动排成离线单页 HTML，适用于原理图解、架构图、调研、方案、选型、评审、审计、进度、复盘和规格。模型写内容 JSON，渲染器排版并绘图。闲聊、简答、原始命令输出、指定格式成品和内部回报除外。
 ---
 
 # show-me

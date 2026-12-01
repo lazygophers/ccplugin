@@ -64,7 +64,7 @@ function ChartTabs({ block, chartLabel }: { block: ChartBlock; chartLabel: strin
 
 /* ---------- 程序员风：技术文档 + 终端 / 编辑器配色 ---------- */
 // 自带卡片 / 窗口形本的块：外层不再包第二层边框盒
-const FRAMED = new Set(["flow", "graph", "kv", "table", "stack", "wireframe", "codes", "chart", "image", "code", "diff", "mermaid", "callout"])
+const FRAMED = new Set(["flow", "graph", "kv", "stack", "wireframe", "codes", "chart", "image", "code", "diff", "mermaid", "callout"])
 function Window({ title, badge, children }: { title: React.ReactNode; badge?: string; children: React.ReactNode }) {
   return (
     <Card className="gap-0 py-0">
@@ -181,6 +181,7 @@ function DevPage({ page }: { page: Page }) {
       <header className="flex flex-col gap-1">
         <p className="text-muted-foreground">~/docs/{page.topic ?? "show-me"} <span className="text-primary">v{page.meta.version ?? 1}</span> $ cat {page.topic ?? "index"}.md</p>
         <h1 className="font-heading text-2xl font-bold">{page.title}</h1>
+        <MetaLine page={page} author className="text-xs text-muted-foreground" />
       </header>
       <Window title="TL;DR" badge="summary">
         <div className="flex flex-col gap-3 p-4">
@@ -194,7 +195,6 @@ function DevPage({ page }: { page: Page }) {
       </Window>
       <div className="flex flex-col gap-1">
         <p className="text-muted-foreground">{page.subtitle && `${page.subtitle} · `}{page.meta.date}</p>
-        <MetaLine page={page} author className="text-xs text-muted-foreground" />
       </div>
       <SectionGrid>
         {secs.map((s, si) => (

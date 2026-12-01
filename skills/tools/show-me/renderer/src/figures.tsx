@@ -177,13 +177,33 @@ export function useWidth<T extends HTMLElement>() {
 }
 
 
+function CopyButton({ text, label = "复制" }: { text: string; label?: string }) {
+  const [status, setStatus] = useState(label)
+  const copy = async () => {
+    let ok = false
+    try {
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); ok = true }
+    } catch { /* fall back for offline pages */ }
+    if (!ok) {
+      const ta = document.createElement("textarea")
+      ta.value = text
+      ta.style.position = "fixed"
+      ta.style.opacity = "0"
+      document.body.appendChild(ta)
+      try { ta.select(); ok = document.execCommand("copy") } catch { ok = false } finally { ta.remove() }
+    }
+    setStatus(ok ? "已复制" : "复制失败")
+  }
+  return <div className="flex justify-end bg-(--code-bg) px-2 pt-2"><button type="button" className="rounded border border-current/40 px-2 py-1 text-xs text-foreground" onClick={copy} aria-live="polite">{status}</button></div>
+}
+
 export function Code({ code, lang }: { code: string; lang: string }) {
   const html = lang === "text" ? code.replace(/&/g, "&amp;").replace(/</g, "&lt;")
     : hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code).value
   return (
-    <pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
+    <><CopyButton text={code} /><pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       <code dangerouslySetInnerHTML={{ __html: html }} />
-    </pre>
+    </pre></>
   )
 }
 
@@ -326,12 +346,13 @@ function DiffCell({ r, side }: { r?: DiffRow; side: "a" | "b" }) {
 // diff 块渲染：view 缺省 unified（单栏行序），split 把相邻删 / 增行并排两栏
 export function DiffView({ block }: { block: DiffBlock }) {
   const rows = diffRows(block)
-  if (!rows.length) return <div className="bg-(--code-bg) p-4 font-mono text-[13px] text-muted-foreground">（无差异）</div>
-  if (block.view !== "split") return (
+  const copy = block.patch != null ? <CopyButton text={block.patch} /> : <><CopyButton text={block.before ?? ""} label="复制 before" /><CopyButton text={block.after ?? ""} label="复制 after" /></>
+  if (!rows.length) return <>{copy}<div className="bg-(--code-bg) p-4 font-mono text-[13px] text-muted-foreground">（无差异）</div></>
+  if (block.view !== "split") return <>{copy}{(
     <div className="overflow-x-auto bg-(--code-bg) p-2 font-mono text-[13px] leading-6">
       {rows.map((r, i) => <DiffCell key={i} r={r} side="b" />)}
     </div>
-  )
+  )}</>
   const cells: { a?: DiffRow; b?: DiffRow }[] = []
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i]
@@ -340,11 +361,11 @@ export function DiffView({ block }: { block: DiffBlock }) {
     else if (r.t === "del") cells.push({ a: r })
     else cells.push({ a: r, b: r })
   }
-  return (
+  return <>{copy}{(
     <div className="overflow-x-auto bg-(--code-bg) p-2 font-mono text-[13px] leading-6">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {cells.map((c, i) => <div key={i} className="flex min-w-0"><div className="min-w-0 flex-1 border-r border-border/40"><DiffCell r={c.a} side="a" /></div><div className="min-w-0 flex-1"><DiffCell r={c.b} side="b" /></div></div>)}
       </div>
     </div>
-  )
+  )}</>
 }

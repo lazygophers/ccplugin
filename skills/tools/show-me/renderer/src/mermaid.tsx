@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { cssColor, useThemeTick } from "@/echarts"
 import { STYLE, type FlowEdge, type FlowNode, type MermaidBlock } from "@/types"
 
@@ -14,8 +14,10 @@ declare global {
 // 多图页并发 run 会互相丢图：全页共享一条渲染队列，initialize + run 串行执行
 let mermaidQueue: Promise<unknown> = Promise.resolve()
 
-export function MermaidView({ block }: { block: MermaidBlock }) {
+export function MermaidView({ block, preview = false }: { block: MermaidBlock; preview?: boolean }) {
   const ref = useRef<HTMLPreElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [opened, setOpened] = useState(false)
   const tick = useThemeTick()
   useEffect(() => {
     const el = ref.current
@@ -76,12 +78,28 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       })
       // mermaid.run 跳过 data-processed 元素，深浅切换重渲前先清掉
       delete el.dataset.processed
-      return m.run({ nodes: [el] }).catch(() => {})
+      return m.run({ nodes: [el] }).then(() => {
+        const svg = el.querySelector("svg")
+        if (svg?.viewBox.baseVal.width) {
+          svg.style.width = `${svg.viewBox.baseVal.width * (preview ? 1.25 : 1)}px`
+          svg.style.maxWidth = "none"
+          svg.style.margin = "auto"
+        }
+      }).catch(() => {})
     })
   }, [block, tick])
   if (!window.mermaid) return <div data-mermaid="off" className="px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap">{block.code}</div>
   // 图源放 pre 文本里，mermaid.run 读 textContent 渲染并替换内容
-  return <pre ref={ref} data-mermaid="on" className="mermaid flex justify-center overflow-x-auto py-2">{block.code}</pre>
+  return <>
+    <pre ref={ref} data-mermaid="on" tabIndex={0} aria-label={`${block.caption}，可横向滚动`} className="mermaid overflow-auto py-2">{block.code}</pre>
+    {!preview && <>
+      <button type="button" className="px-3 py-1 border border-current" onClick={() => { setOpened(true); dialog.current?.showModal() }}>放大查看</button>
+      <dialog ref={dialog} aria-label={`${block.caption}放大预览`} onClose={() => setOpened(false)} className="fixed inset-0 m-auto max-w-[95vw] max-h-[90vh] w-full p-4 bg-background text-foreground border border-current backdrop:bg-black/60">
+        <div className="flex justify-end"><button type="button" className="px-3 py-1 border border-current" onClick={() => dialog.current?.close()}>关闭</button></div>
+        {opened && <MermaidView block={block} preview />}
+      </dialog>
+    </>}
+  </>
 }
 
 // flow 块转 mermaid flowchart 图源：相邻节点连主线（带标注 / fail 走 marked 边），非相邻边由 dagre 自动绕行，

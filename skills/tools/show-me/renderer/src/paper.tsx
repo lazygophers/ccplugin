@@ -125,7 +125,7 @@ export function PaperPage({ page }: { page: Page }) {
             {b.items.map((x, j) => (
               <li key={j} className="grid grid-cols-[2.5em_1fr]">
                 <span className="text-primary">{b.ordered ? `(${j + 1})` : "•"}</span>
-                <span>{x.title && <b>{x.title}：</b>}<InlineText text={x.text} /></span>
+                <span className="[overflow-wrap:anywhere]">{x.title && <b>{x.title}：</b>}<InlineText text={x.text} /></span>
               </li>
             ))}
           </Tag>} />
@@ -270,7 +270,7 @@ export function PaperPage({ page }: { page: Page }) {
               {b.items.map((s, j) => (
                 <li key={`${j}-${s.title}`} className="grid grid-cols-[2.5em_1fr]">
                   <span className="text-primary">({j + 1})</span>
-                  <span><b>{s.title}。</b><InlineText text={s.detail ?? s.text} /></span>
+                  <span className="[overflow-wrap:anywhere]"><b>{s.title}。</b><InlineText text={s.detail ?? s.text} /></span>
                 </li>
               ))}
             </ol>} />)
@@ -280,11 +280,17 @@ export function PaperPage({ page }: { page: Page }) {
 
   return (
     <article className="flex flex-col gap-8 px-12 pb-16 pt-12 text-[17px] leading-8">
-      {/* 海报式标题横幅：标题 → 一句话结论 → 要点；摘要与署名块在其后 */}
+      {/* 海报式标题横幅：标题 → 署名块 → 一句话结论 → 要点；摘要在其后 */}
       <header className="border-b-2 border-t-[6px] border-b-foreground border-t-primary">
         <div className="flex flex-col gap-3 py-8">
           <p className="text-sm tracking-[0.3em] text-primary">TECHNICAL NOTE · 技术简报</p>
           <h1 className="font-heading text-4xl font-bold leading-tight min-[1440px]:text-5xl">{page.title}</h1>
+          <dl className="grid grid-cols-2 gap-x-8 gap-y-3 border-t border-foreground/20 py-4 text-sm md:grid-cols-3">
+            <div><dt className="text-xs tracking-widest text-muted-foreground">作者</dt><dd><Authors page={page} /></dd></div>
+            <div><dt className="text-xs tracking-widest text-muted-foreground">发布日期</dt><dd>{page.meta.date}</dd></div>
+            <div><dt className="text-xs tracking-widest text-muted-foreground">章节</dt><dd>{secs.filter(s => s.title && !s.part).length + (page.conclusion ? 1 : 0)} 节 · 参考文献 {page.references.length} 条</dd></div>
+          </dl>
+          <MetaLine page={page} className="text-sm text-muted-foreground" />
           {page.subtitle && <p className="text-lg italic text-muted-foreground">{page.subtitle}</p>}
           <p data-headpoint className="mt-2 text-[28px] font-semibold leading-snug"><InlineText text={page.summary.point} /></p>
           {page.summary.rootCause && <p data-rootcause className="text-[22px] font-semibold leading-snug"><span className="text-primary">根因　</span><InlineText text={page.summary.rootCause} /></p>}
@@ -298,15 +304,6 @@ export function PaperPage({ page }: { page: Page }) {
       <section className="border-y border-foreground/60 bg-muted/60 px-6 py-5">
         <p data-summary className={measure}><b>摘要　</b><InlineText text={page.summary.text} /></p>
       </section>
-
-      {/* Distill 署名块 */}
-      <div className="border-b border-foreground/20">
-        <MetaLine page={page} className="text-sm text-muted-foreground" />
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-3 border-t border-foreground/20 py-4 text-sm md:grid-cols-3">
-          <div><dt className="text-xs tracking-widest text-muted-foreground">作者</dt><dd><Authors page={page} /></dd></div>
-          <div><dt className="text-xs tracking-widest text-muted-foreground">发布日期</dt><dd>{page.meta.date}</dd></div>
-          <div><dt className="text-xs tracking-widest text-muted-foreground">章节</dt><dd>{secs.filter(s => s.title && !s.part).length + (page.conclusion ? 1 : 0)} 节 · 参考文献 {page.references.length} 条</dd></div>        </dl>
-      </div>
 
       {/* 看板指标卡 */}
       {ks.length > 0 && <section aria-label="关键指标" className="grid grid-cols-2 gap-4 md:grid-cols-4">

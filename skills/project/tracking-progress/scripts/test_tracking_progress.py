@@ -23,6 +23,26 @@ def _isolate_log(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(tp, "LOG_PATH", tmp_path_factory.mktemp("log") / "tp.log")
 
 
+def test_render_skips_file_deleted_before_rich_sort(tmp_path, monkeypatch):
+    scratch = tmp_path / ".scratch"
+    feature = scratch / "feature"
+    feature.mkdir(parents=True)
+    (feature / "spec.md").write_text("# spec", encoding="utf-8")
+    efforts, unparsed = tp.scan(scratch)
+    original = tp.iter_visible
+    calls = 0
+
+    def disappearing(root):
+        nonlocal calls
+        calls += 1
+        yield from original(root)
+        if calls == 2:
+            yield root / "disappeared.tmp"
+
+    monkeypatch.setattr(tp, "iter_visible", disappearing)
+    assert "feature" in tp.render(efforts, unparsed, scratch)
+
+
 @pytest.mark.parametrize(
     "raw,expected",
     [

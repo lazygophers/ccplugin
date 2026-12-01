@@ -320,6 +320,7 @@ export function SketchPage({ page }: { page: Page }) {
       <header className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <h1 className="font-heading text-4xl leading-tight min-[1440px]:text-5xl">{page.title}</h1>
+          <MetaLine page={page} className="text-sm opacity-70" />
           {page.subtitle && <p className="text-lg opacity-80">{page.subtitle}</p>}
         </div>
         <RoughBox seed={7} fill={FILLS[0]} rotate={-1} round={false} className="self-start px-6 py-4">
@@ -338,7 +339,6 @@ export function SketchPage({ page }: { page: Page }) {
         <p data-summary className={`${measure} rounded-xl border-2 border-dashed border-foreground/50 p-4 text-lg leading-8`}><InlineText text={page.summary.text} /></p>
         <div className="flex flex-col gap-1">
           <p className="text-sm opacity-75"><Authors page={page} /> · {page.meta.date}</p>
-          <MetaLine page={page} className="text-sm opacity-70" />
         </div>
       </header>
 
