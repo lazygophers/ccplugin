@@ -67,17 +67,20 @@ const REPO_URL = "https://github.com/lazygophers/ccplugin/blob/master/skills/too
 export class UserError extends Error {}
 
 // ---------- 第三方库内联 ----------
-// diff / 图表 / mermaid / 手绘转换不打进模板：render 时扫 blocks 用到才把官方浏览器 dist 内联为 <script>，
-// 从 renderer/node_modules 读（安装：sh scripts/show-me.sh pm 确认包管理器后 --cwd <skill>/renderer install；自测用 SHOW_ME_LIB_DIR 指向夹具）
+// diff / 图表 / mermaid / 手绘转换不打进模板：render 时扫 blocks 用到才内联为 <script>。
+// echarts 走 renderer 构建的按需包（dist/lib-echarts.js，echarts/core 官方按需 API，vite.lib.config.ts；
+// 体积账本见 .scratch/show-me-对标外部报告/polish4-progress.md）；mermaid 官方无 per-diagram 子集入口，
+// 全量 min 保留；diff / svg2roughjs 从 renderer/node_modules 读官方 dist
+// （安装：sh scripts/show-me.sh pm 确认包管理器后 --cwd <skill>/renderer install；自测用 SHOW_ME_LIB_DIR 指向夹具）
 export const LIB_FILES: Record<string, string> = {
-  diff: "diff/dist/diff.min.js",
-  echarts: "echarts/dist/echarts.min.js",
-  svg2roughjs: "svg2roughjs/dist/svg2roughjs.umd.min.js",
-  mermaid: "mermaid/dist/mermaid.min.js",
+  diff: "node_modules/diff/dist/diff.min.js",
+  echarts: "dist/lib-echarts.js",
+  svg2roughjs: "node_modules/svg2roughjs/dist/svg2roughjs.umd.min.js",
+  mermaid: "node_modules/mermaid/dist/mermaid.min.js",
 }
 // chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 terminal 全 kind 走 ECharts
 export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph"]
-export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer", "node_modules"))
+export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer"))
 // 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块与 flow 块（flow 渲染为 mermaid flowchart）带 mermaid
 export function libsFor(blocks: Block[], style: string): string[] {
   const libs = new Set<string>()

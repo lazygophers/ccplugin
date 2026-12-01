@@ -19,9 +19,10 @@ type JPatch = Record<string, unknown>
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "show-me.mjs")
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "show-me-test-")))
-// 真实 renderer/node_modules 基线：跑完自测核对没被动过（自测全走 SHOW_ME_LIB_DIR 夹具）
-const NM_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "renderer", "node_modules")
-const NM_MTIME = existsSync(NM_DIR) ? statSync(NM_DIR).mtimeMs : null
+// 真实 renderer 基线（libDir 语义，LIB_FILES 相对路径的根）：跑完自测核对 node_modules 没被动过（自测全走 SHOW_ME_LIB_DIR 夹具）
+const NM_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "renderer")
+const NM_GUARD = join(NM_DIR, "node_modules")
+const NM_MTIME = existsSync(NM_GUARD) ? statSync(NM_GUARD).mtimeMs : null
 after(() => rmSync(TMP, { recursive: true, force: true }))
 
 let n = 0
@@ -36,17 +37,17 @@ function sandbox({ system, project, libless }: { system?: JPatch; project?: JPat
   const icons = join(base, "icons")
   mkdirSync(icons, { recursive: true })
   writeFileSync(join(icons, "github.svg"), GH_SVG)
-  // 第三方库夹具：SHOW_ME_LIB_DIR 指向夹具（stub 库），自测不依赖真实 renderer/node_modules
+  // 第三方库夹具：SHOW_ME_LIB_DIR 指向夹具（stub 库，目录布局同 LIB_FILES 相对路径），自测不依赖真实 renderer/
   const libs = join(base, "libs")
-  mkdirSync(join(libs, "diff", "dist"), { recursive: true })
+  mkdirSync(join(libs, "node_modules", "diff", "dist"), { recursive: true })
   if (!libless) {
-    writeFileSync(join(libs, "diff", "dist", "diff.min.js"), DIFF_STUB)
-    mkdirSync(join(libs, "echarts", "dist"), { recursive: true })
-    writeFileSync(join(libs, "echarts", "dist", "echarts.min.js"), ECHARTS_STUB)
-    mkdirSync(join(libs, "svg2roughjs", "dist"), { recursive: true })
-    writeFileSync(join(libs, "svg2roughjs", "dist", "svg2roughjs.umd.min.js"), S2R_STUB)
-    mkdirSync(join(libs, "mermaid", "dist"), { recursive: true })
-    writeFileSync(join(libs, "mermaid", "dist", "mermaid.min.js"), MERMAID_STUB)
+    writeFileSync(join(libs, "node_modules", "diff", "dist", "diff.min.js"), DIFF_STUB)
+    mkdirSync(join(libs, "dist"), { recursive: true })
+    writeFileSync(join(libs, "dist", "lib-echarts.js"), ECHARTS_STUB)
+    mkdirSync(join(libs, "node_modules", "svg2roughjs", "dist"), { recursive: true })
+    writeFileSync(join(libs, "node_modules", "svg2roughjs", "dist", "svg2roughjs.umd.min.js"), S2R_STUB)
+    mkdirSync(join(libs, "node_modules", "mermaid", "dist"), { recursive: true })
+    writeFileSync(join(libs, "node_modules", "mermaid", "dist", "mermaid.min.js"), MERMAID_STUB)
   }
   return { base, root, home, icons, libs, env: { ...process.env, SHOW_ME_HOME: home, SHOW_ME_ICON_DIR: icons, SHOW_ME_LIB_DIR: libs } }
 }
@@ -1121,7 +1122,7 @@ test("自测不依赖 renderer/node_modules：全部用例 SHOW_ME_LIB_DIR 指�
   const r = run(sb, ["render", writeContent(sb), "--no-open"])
   assert.equal(r.status, 0, r.stderr)
   assert.ok(sb.env.SHOW_ME_LIB_DIR!.startsWith(sb.base), "SHOW_ME_LIB_DIR 指向用例夹具")
-  if (NM_MTIME !== null) assert.equal(statSync(NM_DIR).mtimeMs, NM_MTIME, "renderer/node_modules 被改动")
+  if (NM_MTIME !== null) assert.equal(statSync(NM_GUARD).mtimeMs, NM_MTIME, "renderer/node_modules 被改动")
 })
 
 // ---------- chart 块（ECharts 按需内联） ----------

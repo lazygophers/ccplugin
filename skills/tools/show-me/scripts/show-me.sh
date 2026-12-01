@@ -29,11 +29,12 @@ case "$1" in
     done
     for style in paper sketch terminal; do
       out="$SKILL_DIR/assets/renderer-$style.html"
-      if [ ! -f "$out" ] || [ -n "$(find "$SKILL_DIR/renderer/src" "$SKILL_DIR/renderer/index.html" "$SKILL_DIR/renderer/vite.config.ts" -type f -newer "$out" -print -quit 2>/dev/null)" ]; then
+      if [ ! -f "$out" ] || [ -n "$(find "$SKILL_DIR/renderer/src" "$SKILL_DIR/renderer/index.html" "$SKILL_DIR/renderer/vite.config.ts" "$SKILL_DIR/renderer/vite.lib.config.ts" -type f -newer "$out" -print -quit 2>/dev/null)" ]; then
         need_vite=1
         break
       fi
     done
+    [ -f "$SKILL_DIR/renderer/dist/lib-echarts.js" ] || need_vite=1
     if [ "$need_build" -eq 1 ] || [ "$need_vite" -eq 1 ]; then
       if [ ! -x "$SKILL_DIR/renderer/node_modules/.bin/tsc" ]; then
         echo "show-me: 缺 renderer 依赖，自动安装…" >&2
