@@ -115,7 +115,8 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-content] p { line-height: 1.65; }
 
 /* 表格状态徽标：CellText 识别「✓ / ✗ / ! 」前缀后渲染 */
-[data-badge] { display: inline-flex; align-items: baseline; gap: 0.35em; font-weight: 600; white-space: nowrap; }
+/* 长徽标文字（整句判定）窄屏可换行，不撑破容器 */
+[data-badge] { display: inline-flex; align-items: baseline; gap: 0.35em; font-weight: 600; white-space: normal; }
 [data-badge]::before { content: ""; align-self: center; width: 0.5em; height: 0.5em; border-radius: 9999px; background: currentColor; }
 [data-badge="ok"] { color: var(--tone-ok); }
 [data-badge="bad"] { color: var(--tone-bad); }

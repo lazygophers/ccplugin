@@ -68,8 +68,9 @@ const DIFF_STUB = `this.Diff = { /*DiffStubMarker*/
 const ECHARTS_STUB = `this.echarts = { /*EchartsStubMarker*/ init(el) { el.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg")); return { setOption() {}, dispose() {}, getDom() { return el } } } }`
 // svg2roughjs 库 stub：render 往目标容器打 data-rough 标记
 const S2R_STUB = `this.svg2roughjs = { /*S2rStubMarker*/ OutputType: { SVG: 0, CANVAS: 1 }, Svg2Roughjs: function (target) { this.svg = null; this.backgroundColor = null; this.roughConfig = {}; this.target = target; this.sketch = () => { this.target.setAttribute("data-rough", "on"); return Promise.resolve() } } }`
-// mermaid 库 stub：initialize 把 look 记到 <body data-mmd-look>，run 往节点打 data-mermaid-run 标记
-const MERMAID_STUB = `this.mermaid = { /*MermaidStubMarker*/ initialize(o) { document.body.setAttribute("data-mmd-look", (o && o.look) || "") }, run(o) { for (const el of (o && o.nodes) || []) el.setAttribute("data-mermaid-run", "on"); return Promise.resolve() } }`
+// mermaid 库 stub：initialize 把 look 记到 <body data-mmd-look>；run 打 data-mermaid-run 标记并按图源造最小 DOM
+//（.edgeLabel 取 |"…"| 边标注、有 classDef smFail 时造 .smFail 节点）——自测只验内联与接线，不验 mermaid 渲染语义
+const MERMAID_STUB = `this.mermaid = { /*MermaidStubMarker*/ initialize(o) { document.body.setAttribute("data-mmd-look", (o && o.look) || "") }, run(o) { for (const el of (o && o.nodes) || []) { el.setAttribute("data-mermaid-run", "on"); const src = el.textContent || ""; const labels = [...src.matchAll(/\\|"([^"]*)"\\|/g)].map(m => m[1]); el.innerHTML = "<svg viewBox=\\"0 0 10 10\\">" + labels.map(t => "<g class=\\"edgeLabel\\"><text>" + t + "</text></g>").join("") + (src.includes("smFail") ? "<g class=\\"smFail\\"><rect/></g>" : "") + "</svg>" } return Promise.resolve() } }`
 const run = (sb: Sandbox, args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: sb.root, env: sb.env, encoding: "utf8" })
 
 const CONTENT = {
@@ -307,19 +308,21 @@ const LONG = { type: "flow", caption: "长链", nodes: [
   ["submittedAskResult", "读 questions + answers，写 stdout"], ["completeAsk + stopIdleServer", "删目录、停服务、清数据根"],
 ].map(([label, detail], i) => ({ id: "s" + i, label, detail })) }
 const CHROME: string = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-// 页内探针：每 250ms 把各图 svg 内文字的最小显示字号（font-size × svg 实际宽 / viewBox 宽）写进 body 属性
-const PROBE = '<script>setInterval(()=>{const o=[];document.querySelectorAll("svg[viewBox][role=img]").forEach(s=>{const vb=s.viewBox.baseVal,k=s.getBoundingClientRect().width/vb.width;let m=1e9;s.querySelectorAll("text").forEach(t=>{if(t.textContent.trim())m=Math.min(m,parseFloat(getComputedStyle(t).fontSize)*k)});if(m<1e9)o.push({label:s.getAttribute("aria-label"),min:m})});document.body.setAttribute("data-probe",JSON.stringify(o))},250)</script>'
+// 页内探针：每 250ms 把 mermaid 图 svg 内文字的最小显示字号（font-size × svg 实际宽 / viewBox 宽）写进 body 属性
+const PROBE = '<script>setInterval(()=>{const o=[];document.querySelectorAll(\'[data-mermaid="on"] svg\').forEach(s=>{const vb=s.viewBox.baseVal,k=s.getBoundingClientRect().width/vb.width;let m=1e9;s.querySelectorAll("text,span").forEach(t=>{if(t.textContent.trim())m=Math.min(m,parseFloat(getComputedStyle(t).fontSize)*k)});if(m<1e9)o.push({label:[...s.querySelectorAll("foreignObject span, foreignObject div, text")].map(t=>t.textContent).join(" ").replace(/\s+/g," ").trim().slice(0,60),min:m})});document.body.setAttribute("data-probe",JSON.stringify(o))},250)</script>'
 
-test("长链 flow 在 1920 宽下折行，节点文字显示字号 ≥12px（三种风格，headless Chrome DOM 断言）", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+test("长链 flow（mermaid 渲染）在 1920 宽下节点文字显示字号 ≥12px（三种风格，真实 renderer/node_modules，headless DOM 断言）", { skip: (!existsSync(CHROME) || !existsSync(NM_DIR)) && "缺 Chrome 或真实 renderer/node_modules" }, async () => {
   const sb = sandbox()
+  const env = { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR } // flow 块已改走 mermaid，字号断言要真渲染：指向真实 node_modules（只读，不动基线 mtime）
   const f = writeContent(sb, { blocks: [LONG] })
   await Promise.all(sm.STYLES.map(async style => {
-    const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, style + ".html")])
+    const r = run({ ...sb, env }, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, style + ".html")])
     assert.equal(r.status, 0, r.stderr)
     const p = join(sb.root, style + "-probe.html")
-    writeFileSync(p, readFileSync(JSON.parse(r.stdout).path, "utf8").replace("</body>", PROBE + "</body>"))
-    const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + style), "--window-size=1920,1080", "--virtual-time-budget=4000", "--dump-dom", "file://" + p],
-      { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
+    const src = readFileSync(JSON.parse(r.stdout).path, "utf8"), body = src.lastIndexOf("</body>")
+    writeFileSync(p, src.slice(0, body) + PROBE + src.slice(body))
+    const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + style), "--window-size=1920,1080", "--virtual-time-budget=30000", "--dump-dom", "file://" + p],
+      { timeout: 90000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
     const m = /data-probe="([^"]*)"/.exec(dom)
     assert.ok(m, style + "：未取到探针结果")
     assert.deepEqual([...new Set([...dom.matchAll(/data-style="([^"]*)"/g)].map(x => x[1]))], [style], style + "：DOM 只出现一种 data-style")
@@ -1144,11 +1147,14 @@ test("chart 块：kind 与 sankey/graph 数据校验、ECharts 按需内联、sk
     assert.ok(!dom.includes("data-chart-fallback"), style + "：装库时不降级")
   })
 
-  // kind 缺省（bar）：走模板内自绘，不内联任何新库
+  // kind 缺省（bar）：paper / sketch 走模板内风格自绘（Tufte / xkcd）不内联；terminal 全 kind 走 ECharts
   const f2 = writeContent(sb, { blocks: [{ type: "chart", caption: "柱状", unit: "ms", series: [{ key: "p50", label: "P50" }], data: [{ stage: "x", p50: 1 }] }] })
-  const r2 = run(sb, ["render", f2, "--no-open", "--style", "paper", "--out", join(sb.root, "bar.html")])
-  assert.equal(r2.status, 0, r2.stderr)
-  assert.ok(!readFileSync(join(sb.root, "bar.html"), "utf8").includes("EchartsStubMarker"), "bar 缺省不内联 echarts")
+  for (const [style, want] of [["paper", false], ["sketch", false], ["terminal", true]] as [string, boolean][]) {
+    const r2 = run(sb, ["render", f2, "--no-open", "--style", style, "--out", join(sb.root, "bar-" + style + ".html")])
+    assert.equal(r2.status, 0, r2.stderr)
+    const h2 = readFileSync(join(sb.root, "bar-" + style + ".html"), "utf8")
+    assert.equal(h2.includes("EchartsStubMarker"), want, style + "：bar 内联 echarts 与否")
+  }
 
   // 未装 echarts：stderr 提示 + 降级数据表，页面照常生成
   const lb = sandbox({ libless: true })
@@ -1210,9 +1216,9 @@ const NEWBLOCK_FN = String(() => {
   return {
     callout: document.querySelector('[data-callout="warn"]')?.textContent ?? null,
     rc: document.querySelector("[data-rootcause]")?.textContent ?? null,
-    failNode: !!document.querySelector("svg [data-fail]"),
-    edgeLabel: document.querySelector("svg [data-edge-label]")?.getAttribute("data-edge-label") ?? null,
-    edgeLabels: [...document.querySelectorAll("svg [data-edge-label]")].map(x => x.getAttribute("data-edge-label")),
+    failNode: document.querySelectorAll('[data-mermaid="on"] .smFail').length,
+    edgeLabel: document.querySelector('[data-mermaid="on"] .edgeLabel')?.textContent?.trim() ?? null,
+    edgeLabels: [...document.querySelectorAll('[data-mermaid="on"] .edgeLabel')].map(x => (x.textContent ?? "").trim()).filter(Boolean),
     toolbar: !!document.querySelector("[data-toolbar]"),
     lh: p ? getComputedStyle(p).lineHeight : null, fs: p ? getComputedStyle(p).fontSize : null,
   }
@@ -1239,7 +1245,7 @@ test("callout / summary.rootCause / flow 失败节点与边标注 / 工具栏与
     assert.ok(String(x.rc).includes(RC), style + "：rootCause 渲染")
     assert.equal(x.edgeLabel, "未落库", style + "：flow 边标注")
     assert.deepEqual(x.edgeLabels.sort(), ["未落库", "跳过中转"], style + "：相邻与非相邻边标注都渲染")
-    if (style !== "sketch") assert.ok(x.failNode, style + "：失败节点高亮")
+    assert.ok(x.failNode >= 1, style + "：失败节点高亮（smFail）")
     assert.ok(x.toolbar, style + "：工具栏存在")
     const ratio = parseFloat(x.lh) / parseFloat(x.fs)
     assert.ok(ratio >= 1.6 && ratio <= 1.7, style + "：正文行距 " + ratio.toFixed(2))
@@ -1284,18 +1290,20 @@ test("工具栏：A+ 放大根字号并持久化、复制源数据写剪贴板�
 // 页内探针：①标题/要点行不以 # / ## 开头 ②flow 边标注包围盒与节点文字不相交且不出画布 ③svg 容器无横向溢出 ④timeline 无纯黑填充
 const POLISH_FN = String(() => {
   const inter = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
-  const label = document.querySelector("svg [data-edge-label]")
+  // flow 已改走 mermaid：边标注取 .edgeLabel，节点文字取 .nodeLabel / svg text（真实 mermaid DOM 断言）
+  const label = document.querySelector('[data-mermaid="on"] .edgeLabel')
   const svg = label ? (label.closest("svg") as SVGSVGElement) : null
   const box = svg ? svg.parentElement!.getBoundingClientRect() : null
-  const labels = svg ? [...svg.querySelectorAll("[data-edge-label]")].map(t => {
+  const nodeTexts = svg ? [...svg.querySelectorAll(".nodeLabel, text")].filter(n => (n.textContent ?? "").trim()) : []
+  const labels = svg ? [...svg.querySelectorAll(".edgeLabel")].map(t => {
     const r = t.getBoundingClientRect()
     return {
-      label: t.getAttribute("data-edge-label"),
-      overlap: [...svg.querySelectorAll("text")].filter(n => !n.hasAttribute("data-edge-label") && n.textContent!.trim() && inter(r, n.getBoundingClientRect())).length,
+      label: (t.textContent ?? "").trim().slice(0, 24),
+      overlap: nodeTexts.filter(n => inter(r, n.getBoundingClientRect())).length,
       inBox: box ? r.left >= box.left - 1 && r.right <= box.right + 1 : false,
     }
   }) : []
-  const mer = [...document.querySelectorAll('[data-mermaid="on"] rect, [data-mermaid="on"] path, [data-mermaid="on"] circle, [data-mermaid="on"] polygon')]
+  const mer = [...document.querySelectorAll('[data-block="mermaid"] [data-mermaid="on"] rect, [data-block="mermaid"] [data-mermaid="on"] path, [data-block="mermaid"] [data-mermaid="on"] circle, [data-block="mermaid"] [data-mermaid="on"] polygon')]
     .map(e => getComputedStyle(e).fill)
   return {
     hash: document.body.innerText.split("\n").filter(l => /^#{1,2} /.test(l)),
@@ -1305,7 +1313,7 @@ const POLISH_FN = String(() => {
     merCount: mer.length,
     // mermaid 配色融入主题：实心填充去重、盒内文字色、页面前景/卡片底色作对照
     merFills: [...new Set(mer.filter(f => f && f !== "none"))],
-    merText: [...new Set([...document.querySelectorAll('[data-mermaid="on"] text')].map(t => getComputedStyle(t).fill))],
+    merText: [...new Set([...document.querySelectorAll('[data-block="mermaid"] [data-mermaid="on"] text')].map(t => getComputedStyle(t).fill))],
     pageFg: getComputedStyle(document.querySelector("[data-content] p") ?? document.body).color,
     termPoint: [...document.querySelectorAll("[data-point]")].map(e => e.textContent),
   }
@@ -1355,4 +1363,73 @@ test("视觉缺陷回归：①无字面井号标题/要点 ②flow 边标注不�
     assert.deepEqual(x.merText.filter((c: string) => c !== x.pageFg && sat(c) > 0.25), [], theme + "/" + style + "：盒内文字偏离前景色 " + JSON.stringify({ text: x.merText, fg: x.pageFg }))
   }
   }
+})
+
+// ---------- 视觉打磨批 2：timeline 块 / 列表符 / 去双框 ----------
+// 页内探针：timeline 排版组件（非 svg 画图）、列表标记非字面「-」、自带卡片形本的块外层无第二层边框、整页无横溢
+const POLISH2_FN = String(() => {
+  const bw = (sel: string) => {
+    const el = document.querySelector(sel)
+    return el ? getComputedStyle(el).borderTopWidth + "/" + getComputedStyle(el).borderLeftWidth : null
+  }
+  return {
+    tl: !!document.querySelector('[data-block="timeline"] [data-timeline]'),
+    tlItems: [...document.querySelectorAll('[data-block="timeline"] [data-timeline] li')].length,
+    tlDots: [...document.querySelectorAll('[data-block="timeline"] [data-timeline-dot]')].length,
+    tlSvg: [...document.querySelectorAll('[data-block="timeline"] svg')].length,
+    tlText: (document.querySelector('[data-block="timeline"]')?.textContent ?? "").slice(0, 80),
+    markers: [...document.querySelectorAll('[data-block="list"] li > :first-child')].map(e => (e.textContent ?? "").trim()),
+    wrap: { table: bw('[data-block="table"]'), code: bw('[data-block="code"]'), callout: bw('[data-block="callout"]') },
+    card: { table: !!document.querySelector('[data-block="table"] [data-slot="card"]'), code: !!document.querySelector('[data-block="code"] [data-slot="card"]') },
+    ovf: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  }
+})
+
+const POLISH2_TL = { type: "timeline", title: "排查经过", events: [
+  { time: "10:00", text: "主库写入成功" },
+  { time: "10:02", text: "副本仍未更新", tone: "warn" },
+  { time: "10:05", text: "确认数据丢失", tone: "bad" },
+] }
+
+test("timeline 块 CLI 校验：缺 events / 非法 tone 报错（退出码 2）", () => {
+  const sb = sandbox()
+  const bad = run(sb, ["render", writeContent(sb, { blocks: [{ type: "timeline" }] }), "--no-open"])
+  assert.equal(bad.status, 2); assert.match(bad.stderr, /timeline 块缺少必填字段/)
+  const bad2 = run(sb, ["render", writeContent(sb, { blocks: [{ type: "timeline", events: [{ time: "10:00", text: "x", tone: "info" }] }] }), "--no-open"])
+  assert.equal(bad2.status, 2); assert.match(bad2.stderr, /tone\?: ok \| warn \| bad/)
+})
+
+test("timeline 排版组件 / 列表符 / 自卡片块无第二层边框：真实内容三风格 headless 断言", async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { blocks: [
+    { type: "heading", text: "排查" },
+    { type: "paragraph", text: "结论先行，证据随后。" },
+    { type: "list", items: [{ text: "要点甲" }, { title: "乙", text: "要点乙" }] },
+    { ...POLISH2_TL },
+    { type: "table", caption: "对照", columns: ["库", "状态"], rows: [["主库", "✓ 已入账"]] },
+    { type: "code", caption: "核查", lang: "bash", filename: "check.sh", code: "echo hi" },
+    { type: "callout", tone: "warn", title: "别再重试", body: "会重复扣款。" },
+  ] })
+  await renderStyles(sb, f, "polish2", async (style, html) => {
+    assert.ok(html.includes('"type":"timeline"') && html.includes('"tone":"warn"'), style + "：timeline 通过 CLI 校验并注入")
+    const path = join(sb.root, "polish2-" + style + ".html")
+    for (const size of ["1280,900", "390,844"]) {
+      const x = await probe(sb, path, POLISH2_FN, size)
+      assert.ok(x, style + "：未取到探针结果 " + size)
+      assert.ok(x.tl && x.tlItems === 3 && x.tlDots === 3, style + "：timeline 渲染为排版组件（3 事件 3 圆点）")
+      assert.equal(x.tlSvg, 0, style + "：timeline 不走 svg 画图")
+      assert.match(x.tlText, /10:00/); assert.match(x.tlText, /副本仍未更新/)
+      assert.ok(!x.markers.includes("-"), style + "：列表标记无字面连字符 " + JSON.stringify(x.markers))
+      if (style === "paper") {
+        // paper 无卡片形本：保留节分隔横线（border-t），双层检查不适用
+        assert.notEqual(x.wrap.table, "0px/0px", style + "：分隔横线保留")
+      } else {
+        assert.equal(x.wrap.table, "0px/0px", style + "：table 外层无边框（自卡片）")
+        assert.equal(x.wrap.code, "0px/0px", style + "：code 外层无边框（自卡片）")
+        assert.equal(x.wrap.callout, "0px/0px", style + "：callout 外层无边框（自带框）")
+        if (style === "terminal") assert.ok(x.card.table && x.card.code, style + "：内层窗口卡片仍在")
+      }
+      assert.ok(x.ovf <= 1, style + "：整页无横溢 " + size + " ovf=" + x.ovf)
+    }
+  })
 })

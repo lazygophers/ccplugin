@@ -3,9 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Code, CodePanes, DataChart, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
+import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
-import { MermaidView } from "@/mermaid"
+import { FlowMermaid, MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Toolbar, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
@@ -46,8 +46,8 @@ function chartColumns(b: ChartBlock) {
 }
 
 function ChartTabs({ block, chartLabel }: { block: ChartBlock; chartLabel: string }) {
-  // kind 缺省 / bar 用自绘 DataChart；其余 kind 走 ECharts（未装库时组件内降级数据表）
-  const chart = block.kind != null && block.kind !== "bar" ? <EChartsView block={block} /> : <DataChart block={block} />
+  // 全 kind 走 ECharts（未装库时组件内降级数据表）
+  const chart = <EChartsView block={block} />
   return (
     <Tabs defaultValue="chart" className="w-full">
       <TabsList>
@@ -63,6 +63,8 @@ function ChartTabs({ block, chartLabel }: { block: ChartBlock; chartLabel: strin
 }
 
 /* ---------- 程序员风：技术文档 + 终端 / 编辑器配色 ---------- */
+// 自带卡片 / 窗口形本的块：外层不再包第二层边框盒
+const FRAMED = new Set(["flow", "graph", "kv", "table", "stack", "wireframe", "codes", "chart", "image", "code", "diff", "mermaid", "callout"])
 function Window({ title, badge, children }: { title: React.ReactNode; badge?: string; children: React.ReactNode }) {
   return (
     <Card className="gap-0 py-0">
@@ -86,7 +88,7 @@ function DevPage({ page }: { page: Page }) {
       case "paragraph": return <p data-lead={lead || undefined} className={lead ? "font-semibold" : "text-muted-foreground"}><InlineText text={b.text} /></p>
       case "flow": return (
         <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="architecture">
-          <div className="p-4"><Flow nodes={b.nodes} edges={b.edges} style="terminal" cols={b.nodes.length} /></div>
+          <div className="p-4"><FlowMermaid block={b} /></div>
         </Window>)
       case "callout": {
         const icon = b.tone === "ok" ? "✓" : b.tone === "warn" ? "!" : "i"
@@ -102,7 +104,7 @@ function DevPage({ page }: { page: Page }) {
         </Window>)
       case "list": return (
         <ul className="flex flex-col gap-1">
-          {b.items.map((x, j) => <li key={j} className="flex gap-3"><span className="text-primary">{b.ordered ? String(j + 1).padStart(2, "0") : "-"}</span><span>{x.title && <span className="font-bold">{x.title}: </span>}<span className="text-muted-foreground"><InlineText text={x.text} /></span></span></li>)}
+          {b.items.map((x, j) => <li key={j} className="flex gap-3"><span className="text-primary">{b.ordered ? String(j + 1).padStart(2, "0") : "•"}</span><span>{x.title && <span className="font-bold">{x.title}: </span>}<span className="text-muted-foreground"><InlineText text={x.text} /></span></span></li>)}
         </ul>)
       case "kv":
       case "table": return (
@@ -124,9 +126,9 @@ function DevPage({ page }: { page: Page }) {
       case "codes": return (
         <CodePanes panes={b.panes} wrap={(t, l, body) => <Window title={t} badge={l}><div className="[&_pre]:whitespace-pre-wrap [&_pre]:break-all">{body}</div></Window>} />)
       case "chart": return (
-        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} />{` (${b.unit})`}</>} badge={b.kind && b.kind !== "bar" ? b.kind : "sample data"}>
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} />{` (${b.unit})`}</>} badge={b.kind || "chart"}>
           <div className="flex flex-col gap-2 p-4">
-            <ChartTabs block={b} chartLabel={b.kind && b.kind !== "bar" ? b.kind : "chart"} />
+            <ChartTabs block={b} chartLabel={b.kind || "chart"} />
             {b.note && <p className="text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
           </div>
         </Window>)
@@ -148,6 +150,19 @@ function DevPage({ page }: { page: Page }) {
           <div className="px-4 py-3"><MermaidView block={b} /></div>
           {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
+      case "timeline": return (
+        <div data-timeline className="flex flex-col">
+          {b.title && <p className="font-semibold text-primary"><InlineText text={b.title} /></p>}
+          <ol className="mt-2 flex flex-col gap-3 border-l border-foreground/40 py-1">
+            {b.events.map((e, j) => (
+              <li key={j} className="relative pl-5">
+                <span data-timeline-dot className={`absolute -left-[5px] top-[7px] size-2.5 rounded-full ${e.tone ? "" : "bg-primary"}`} style={e.tone ? { background: `var(--tone-${e.tone})` } : undefined} />
+                <span className="font-bold text-primary"><InlineText text={e.time} /></span>
+                <span className="text-muted-foreground">　<InlineText text={e.text} /></span>
+              </li>
+            ))}
+          </ol>
+        </div>)
       case "steps": return (
         <ol data-steps className="flex flex-col gap-1">
           {b.items.map((s, j) => (
@@ -185,7 +200,8 @@ function DevPage({ page }: { page: Page }) {
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
             <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><CellText text={s.title} /></h2>}>
-              {s.items.map(it => <div key={it.i} data-block={it.b.type} className="rounded-md border border-foreground/30 p-4">{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"><InlineText text={it.b.point} /></p>}{block(it)}</div>)}
+              {/* 已自带卡片 / 窗口形本的块不再包第二层边框（Window 与 callout 自带框），其余块保留单层边框作分界 */}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={FRAMED.has(it.b.type) ? "" : "rounded-md border border-foreground/30 p-4"}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"><InlineText text={it.b.point} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
               </section>}

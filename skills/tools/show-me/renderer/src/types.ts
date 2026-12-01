@@ -11,7 +11,7 @@ export type GraphBlock = {
   edges: { from: string; to: string; label?: string }[]
 }
 // data 每行：stage 为分类名，其余键与 series[].key 对应；total 给出时科研风附合计公式 T_total = Σ
-// kind 缺省 / bar 走模板内自绘柱状图；其余 kind 走 ECharts（运行时 window.echarts，未装时降级数据表）
+// paper / sketch 的 bar 走模板内风格自绘图（Tufte / xkcd），其余 kind 与程序员风全 kind 走 ECharts（运行时 window.echarts，未装时降级数据表）
 // kind 为 sankey / graph 时数据在 nodes + links，不进 series / data
 export type ChartBlock = {
   type: "chart"; point?: string; caption: string; unit: string; note?: string; total?: string; kind?: string
@@ -27,6 +27,8 @@ export type DiffBlock = {
 }
 // mermaid 块：code 为 mermaid 图源（flowchart / sequenceDiagram…），页面打开时由 window.mermaid 渲染
 export type MermaidBlock = { type: "mermaid"; point?: string; caption: string; note?: string; code: string }
+// timeline 块：时间线排版组件（纵向轴线 + 时间点圆点 + 事件条目），主题色绘制、不走画图库；tone 给事件语义色
+export type TimelineBlock = { type: "timeline"; title?: string; events: { time: string; text: string; tone?: "ok" | "warn" | "bad" }[] }
 // 表格与键值配置表同形；kv 默认第 0 列等宽显示，mono 指定等宽列
 // note：表后解读（读者该从表里看出什么），与 chart.note 同名同义
 export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[] }
@@ -44,6 +46,7 @@ export type Block =
   | ChartBlock
   | DiffBlock
   | MermaidBlock
+  | TimelineBlock
   | { type: "code"; point?: string; caption: string; lang: string; filename: string; code: string }
   // 多栏并排代码块
   | { type: "codes"; point?: string; caption: string; panes: CodePane[] }

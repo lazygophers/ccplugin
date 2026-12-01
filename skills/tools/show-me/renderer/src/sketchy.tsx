@@ -1,16 +1,18 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
-import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circled, edgeLabelBox, fitCols, fitGraph, layout, nodeBox, textW, useWidth } from "@/figures"
+import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circled, fitGraph, nodeBox, useWidth } from "@/figures"
 import { EChartsView } from "@/echarts"
-import { MermaidView } from "@/mermaid"
+import { FlowMermaid, MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
-import type { ChartBlock, DiffBlock, FlowEdge, FlowNode, GraphBlock, Page } from "@/types"
+import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
 
 const gen = rough.generator()
+// 自带手绘框形本的块：外层不再包第二层虚线框
+const SKETCH_FRAMED = new Set(["table", "kv", "codes", "image", "code", "diff", "mermaid", "callout", "steps"])
 // 颜色取 index.css 的风格变量，深浅两套随 data-theme 切换；浅色值为 Excalidraw 调色板（excalidraw/excalidraw:packages/common/src/colors.ts）
 const INK = "var(--foreground)"
 export const FILLS = [1, 2, 3, 4].map(k => `var(--fill-${k})`)
@@ -88,61 +90,6 @@ function Icon({ kind, seed, className = "size-7" }: { kind: "check" | "star" | "
 const Mark = ({ children, c = FILLS[0] }: { children: React.ReactNode; c?: string }) => (
   <mark className="box-decoration-clone px-1 text-inherit" style={{ background: `linear-gradient(104deg, transparent 0.4em, ${c} 0.5em, ${c} 92%, transparent)`, backgroundSize: "100% 62%", backgroundPosition: "0 78%", backgroundRepeat: "no-repeat" }}>{children}</mark>
 )
-
-function SketchFlow({ nodes, edges: marked }: { nodes: FlowNode[]; edges?: FlowEdge[] }) {
-  const box = nodeBox(nodes, { minW: 200, maxW: 300, h: 92, fs: [21, 14], lh: [26, 19], pad: 16 }), { w, h } = box
-  const [ref, cw] = useWidth<HTMLDivElement>()
-  const { pos, edges, width, height } = layout(nodes.length, fitCols(nodes.length, w, 64, cw, 12 / 14), w, h, 64, 60)
-  const FAIL = "var(--strong-4)"
-  const idx = new Map(nodes.map((n, i) => [n.id, i]))
-  // 非相邻边画手绘直连（与 figures.tsx::Flow 同一规则；直连可能穿过中间节点，需要绕行时再引入虚拟节点）
-  const extra = (marked ?? []).flatMap(e => {
-    const a = idx.get(e.from), b = idx.get(e.to)
-    if (a == null || b == null || b === a + 1) return []
-    const p = pos[a], q = pos[b]
-    const same = p.y === q.y, dir = same ? (q.x > p.x ? 1 : -1) : 1
-    const [x1, y1, x2, y2] = same ? [p.x + w / 2 + dir * (w / 2 + 6), p.y + h / 2, q.x + w / 2 - dir * (w / 2 + 6), q.y + h / 2]
-      : [p.x + w / 2, p.y + h + 6, q.x + w / 2, q.y - 6]
-    return [{ ...e, x1, y1, x2, y2 }]
-  })
-  // 边标注：相邻对挂到自动边上，非相邻对挂到手绘直连上（与 figures.tsx::Flow 同一规则；避让与防裁用同一 helper）
-  const labels = (marked ?? []).flatMap(e => {
-    const a = idx.get(e.from), b = idx.get(e.to)
-    if (a == null || b == null || !e.label) return []
-    const g = b === a + 1 ? edges[a] : extra.find(x => x.from === e.from && x.to === e.to)
-    if (!g) return []
-    const horiz = g.y1 === g.y2
-    const anchor: "middle" | "start" = horiz ? "middle" : "start"
-    const b2 = edgeLabelBox(textW(e.label, 15), 15, horiz ? (g.x1 + g.x2) / 2 : g.x1 + 10, horiz ? g.y1 - 10 : (g.y1 + g.y2) / 2, anchor,
-      pos.map(p => ({ x: p.x, y: p.y, w, h })), width, height)
-    return [{ ...e, ...b2, anchor }]
-  })
-  const markedAt = (i: number) => marked?.find(m => idx.get(m.from) === i && idx.get(m.to) === i + 1)
-  const failPair = (i: number) => !!markedAt(i)?.fail || !!(nodes[i].fail && nodes[i + 1].fail)
-  return (
-    <div ref={ref} className="flex flex-col">
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible" role="img" aria-label={nodes.map(n => n.label).join(" → ")}>
-      {pos.map((p, i) => (
-        <g key={i}>
-          <Paths d={[gen.path(rrect(p.x, p.y, w, h, 16), { ...BOX, seed: 11 + i, fill: nodes[i].fail ? FILLS[3] : PLAIN, fillStyle: "solid" })]} />
-          <BoxText b={box} i={i} cx={p.x + w / 2} y={p.y} y0={40} gap={28} fs={[21, 14]} labelProps={{ fill: INK, className: "font-heading" }} detailProps={{ fill: INK }} />
-          <circle cx={p.x + 8} cy={p.y + 8} r={13} fill="var(--background)" />
-          <Paths d={[gen.circle(p.x + 8, p.y + 8, 26, { ...PEN, strokeWidth: 2, seed: 40 + i })]} />
-          <text x={p.x + 8} y={p.y + 14} textAnchor="middle" fontSize={16} fill={INK}>{i + 1}</text>
-        </g>
-      ))}
-      {edges.map((e, i) => <Paths key={i} d={arrow(e.x1 + 4, e.y1, e.x2 - 4, e.y2, 70 + i, failPair(i) ? { stroke: FAIL } : undefined)} />)}
-      {extra.map((e, i) => <Paths key={"x" + i} d={arrow(e.x1, e.y1, e.x2, e.y2, 90 + i, e.fail ? { stroke: FAIL } : undefined)} />)}
-      {labels.map((l, i) => (
-        <g key={"l" + i}>
-          <rect x={l.rx} y={l.ry} width={l.rw} height={l.rh} rx={6} fill="var(--background)" />
-          <text x={l.tx} y={l.ty} textAnchor={l.anchor} fontSize={15} data-edge-label={l.label} fill={l.fail ? FAIL : INK}>{l.label}</text>
-        </g>
-      ))}
-    </svg>
-    </div>
-  )
-}
 
 // 手绘有向图：节点按车道取浅色实填充（主线黄、分支蓝…），连线为手绘曲线 + 手绘箭头
 function SketchGraph({ block }: { block: GraphBlock }) {
@@ -224,7 +171,7 @@ export function SketchPage({ page }: { page: Page }) {
       case "flow": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
-          <SketchFlow nodes={b.nodes} edges={b.edges} />
+          <FlowMermaid block={b} />
           <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "graph": return (
@@ -274,7 +221,7 @@ export function SketchPage({ page }: { page: Page }) {
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
-            <table data-cards className="w-full border-collapse text-left text-lg">
+            <table data-cards className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
               <thead><tr>{b.columns.map((c, k) => <th key={k} className="px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
             </table>
@@ -337,6 +284,18 @@ export function SketchPage({ page }: { page: Page }) {
             </div>
           </RoughBox>)
       }
+      case "timeline": return (
+        <div data-timeline className={`flex flex-col gap-3 text-lg leading-8 ${measure}`}>
+          {b.title && <p className="font-heading text-xl font-semibold"><InlineText text={b.title} /></p>}
+          <ol className="flex flex-col gap-4 border-l-2 border-dashed border-foreground/50 py-1">
+            {b.events.map((e, j) => (
+              <li key={j} className="relative pl-7">
+                <span data-timeline-dot className={`absolute left-0 top-[15px] size-3 -translate-x-1/2 rotate-45 rounded-[2px] border-2 ${e.tone ? "" : "border-foreground bg-(--fill-1)"}`} style={e.tone ? { borderColor: `var(--tone-${e.tone})`, background: `var(--tone-${e.tone})` } : undefined} />
+                <span className="font-heading font-semibold"><InlineText text={e.time} /></span>　<InlineText text={e.text} />
+              </li>
+            ))}
+          </ol>
+        </div>)
       case "steps": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
@@ -387,7 +346,8 @@ export function SketchPage({ page }: { page: Page }) {
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
             <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} size={48} /><CellText text={s.title} /></h2>}>
-              {s.items.map(it => <div key={it.i} data-block={it.b.type} className="rounded-xl border-2 border-dashed border-foreground/50 p-4">{block(it)}</div>)}
+              {/* 自带手绘框形本的块（RoughBox 系）不再包第二层虚线框，其余块保留单层虚线框作分界 */}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={SKETCH_FRAMED.has(it.b.type) ? "" : "rounded-xl border-2 border-dashed border-foreground/50 p-4"}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
               </div>}

@@ -75,19 +75,19 @@ export const LIB_FILES: Record<string, string> = {
   svg2roughjs: "svg2roughjs/dist/svg2roughjs.umd.min.js",
   mermaid: "mermaid/dist/mermaid.min.js",
 }
-// chart 块 kind：缺省 / bar 走模板内自绘柱状图；其余走 ECharts
+// chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 terminal 全 kind 走 ECharts
 export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph"]
 export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer", "node_modules"))
-// 本页用到的库：diff 块带 jsdiff；ECharts 图表（kind ≠ bar）必带 echarts，sketch 风再带 svg2roughjs 转手绘；mermaid 块带 mermaid
+// 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块与 flow 块（flow 渲染为 mermaid flowchart）带 mermaid
 export function libsFor(blocks: Block[], style: string): string[] {
   const libs = new Set<string>()
   for (const b of blocks) {
     if (b.type === "diff") libs.add("diff")
-    if (b.type === "chart" && b.kind != null && b.kind !== "bar") {
+    if (b.type === "chart" && (style === "terminal" || (b.kind != null && b.kind !== "bar"))) {
       libs.add("echarts")
       if (style === "sketch") libs.add("svg2roughjs")
     }
-    if (b.type === "mermaid") libs.add("mermaid")
+    if (b.type === "mermaid" || b.type === "flow") libs.add("mermaid")
   }
   return [...libs]
 }
@@ -274,6 +274,7 @@ export const BLOCKS: Record<string, string[]> = {
   table: ["caption", "columns", "rows"], kv: ["caption", "columns", "rows"], chart: ["caption", "unit", "series", "data"],
   code: ["caption", "lang", "filename", "code"], codes: ["caption", "panes"], steps: ["items"],
   mermaid: ["caption", "code"],
+  timeline: ["events"],
   diff: ["caption"],
   stack: ["caption", "layers"], wireframe: ["caption", "regions"], image: ["caption", "src"],
 }
@@ -317,6 +318,14 @@ export function validateContent(c: Content, file: string): string[] {
     if (b.type === "graph") validateGraph(b, at(p), e)
     if (b.type === "diff") validateDiff(b, at(p), e)
     if (b.type === "mermaid" && typeof b.code === "string" && b.code.trim() === "") e.push(at(p + ".code") + ": mermaid 图源不能为空")
+    if (b.type === "timeline") {
+      if (b.title !== undefined && typeof b.title !== "string") e.push(at(p + ".title") + ": 期望 string")
+      if (!Array.isArray(b.events) || !b.events.length) e.push(at(p + ".events") + ": 期望非空 {time, text, tone?} 数组")
+      else b.events.forEach((x: J, j: number) => {
+        if (!isObj(x) || typeof x.time !== "string" || typeof x.text !== "string" || (x.tone !== undefined && !["ok", "warn", "bad"].includes(x.tone as string)))
+          e.push(at(p + ".events[" + j + "]") + ": 期望 {time: string, text: string, tone?: ok | warn | bad}，实际 " + JSON.stringify(x))
+      })
+    }
     if (b.type === "chart" && b.kind != null && !CHART_KINDS.includes(b.kind as string)) e.push(at(p + ".kind") + ": 期望 " + CHART_KINDS.join(" | ") + "，实际 " + JSON.stringify(b.kind))
     // 桑基 / 关系图的数据在 nodes + links，不混进 series / data
     if (b.type === "chart" && (b.kind === "sankey" || b.kind === "graph")) {

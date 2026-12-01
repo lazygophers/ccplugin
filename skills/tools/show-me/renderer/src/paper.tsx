@@ -1,6 +1,6 @@
-import { Code, CodePanes, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
+import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
-import { MermaidView } from "@/mermaid"
+import { FlowMermaid, MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
@@ -100,7 +100,7 @@ export function PaperPage({ page }: { page: Page }) {
         return (
           <Row full main={
             <figure className="flex flex-col gap-3">
-              <div className="border-y border-foreground/20 py-4"><Flow nodes={b.nodes} edges={b.edges} style="paper" cols={b.nodes.length} /></div>
+              <div className="border-y border-foreground/20 py-4"><FlowMermaid block={b} /></div>
               <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={m}>
                 <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point && <><InlineText text={b.point} />：</>}{b.nodes.map(x => x.label).join(" → ")}。</span>
               </Caption>
@@ -245,6 +245,22 @@ export function PaperPage({ page }: { page: Page }) {
               <p className="leading-6"><InlineText text={b.body} /></p>
             </div>} />)
       }
+      case "timeline":
+        return (
+          <Row main={
+            <figure className="flex flex-col gap-2">
+              {b.title && <p className="font-semibold"><InlineText text={b.title} /></p>}
+              <ol data-timeline className={`flex flex-col gap-4 border-l border-foreground/40 py-1 ${measure}`}>
+                {b.events.map((e, j) => (
+                  <li key={j} className="relative pl-6">
+                    <span data-timeline-dot className={`absolute left-0 top-[15px] size-2.5 -translate-x-1/2 rounded-full ${e.tone ? "" : "bg-primary"}`} style={e.tone ? { background: `var(--tone-${e.tone})` } : undefined} />
+                    <p className="font-semibold"><InlineText text={e.time} /></p>
+                    <p className="leading-7"><InlineText text={e.text} /></p>
+                  </li>
+                ))}
+              </ol>
+            </figure>} />
+        )
       case "steps": {
         const m = ++mark
         return (

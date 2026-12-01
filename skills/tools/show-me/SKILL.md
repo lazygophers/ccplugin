@@ -69,7 +69,7 @@ description: 把给人读的产物排成一页离线 HTML 阅读页，原理讲�
 - 文字友好：像给同事讲排查过程一样写；禁模板化排比与匀速句长，不写「首先 / 其次 / 总之」「值得注意的是」「需要指出的是」等套话和空洞大词。每句一个意思，按事实需要变化句长；结论给明确判断，不两头堵。给非技术读者的节不用术语缩写（写「持续集成」不写 CI）。反例：「首先定位问题，其次分析原因，最后总结经验。值得注意的是，可能是同步问题，也可能不是。」正例：「主库写入用了 2.7 秒。副本没有更新，写副本的仓外同步程序是下一步排查对象；现有证据尚不能确认它失败的原因。」
 - 时间粒度：凡写时间相关内容必须显式给出时间粒度（年月或日期）。反例：「最近优化了构建速度」；正例：「2026-11 把构建从 9 分钟降到 3 分钟」。
 - 不承载拍板：show-me 产物不写需要用户拍板的内容——问题、选项、表单类「请选择 / 请确认」一律不进 HTML；遇需用户决定的事项，只写事实、影响与推荐方案，并注明「决定经 ask-me 提出」。反例：报告里列「选项 A / 选项 B / 选项 C，请选择」；正例：「推荐方案 B，理由…；决定经 ask-me 提出」。
-- Mermaid 方案：时序 / 流程 / 甘特类内容首选 `mermaid` 块：排查经过用 `timeline` 或 `sequenceDiagram`，状态流转 / 机制用 `flowchart`，阶段耗时用 `gantt`；纯顺序数据流需突出失败节点时用 `flow`。Mermaid 是表达机制 / 时序的手段，只有图能独立回答读者的问题才加；图与文字讲同一件事时，保留能解释因果的一份。字段及示例见 [references/content-schema.md](references/content-schema.md) 与 [references/blocks.md](references/blocks.md)。
+- Mermaid 方案：时序 / 流程 / 甘特类内容首选 `mermaid` 块：时间经过 / 排查经过优先用 `timeline` 块（阅读页排版组件），`mermaid` 留给 `sequenceDiagram` / `flowchart` / `gantt`（状态流转 / 机制用 `flowchart`，阶段耗时用 `gantt`）；纯顺序数据流需突出失败节点时用 `flow`。Mermaid 是表达机制 / 时序的手段，只有图能独立回答读者的问题才加；图与文字讲同一件事时，保留能解释因果的一份。字段及示例见 [references/content-schema.md](references/content-schema.md) 与 [references/blocks.md](references/blocks.md)。
 - 事实性结论在 `references` 给出处，一条 `source` 只写一种：URL、`file::symbol`（代码不只写文件）或命令原文，且只列本轮实际读过的；凭记忆的知识不列为出处，确需提及时在该条 `text` 末尾标「未核对」。来源列表渲染在附录折叠节（`details[data-appendix]`，加载时折叠、点标题展开）内，页面无附录节时在页脚。
 - `source` 链接约定：尽可能用 http(s) URL，渲染成 `text` 文字链接（不显示裸 URL）；必须用本地路径时不用绝对路径，写相对产物 HTML 位置的路径，且只有该条数据带 `link` 字段（生成侧核实目标存在）才渲染成链接，否则显示为纯文本。
 - 图片只用本地文件路径（相对内容 JSON 所在目录）或 `data:` URI；远程 URL 会被拒绝，页面必须离线。

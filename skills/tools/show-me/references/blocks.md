@@ -17,12 +17,13 @@
 | 有向图 | 分叉与合并：git 分支、调用树、架构依赖 | `graph`：`caption`、`nodes`、`edges` |
 | 对比表 | 方案对比；单元格支持 `✓ ` / `✗ ` / `! ` 状态徽标（见下文） | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |
-| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（缺省 / `bar` 自绘柱状图；其余走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`） |
+| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`） |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
 | 流程图 / 时序图等 | mermaid 语法图（flowchart、sequence、state、class、ER、gantt…） | `mermaid`：`caption` + `code`（mermaid 图源文本）；可选 `point`、`note`。页面打开时由官方 mermaid 渲染，sketch 风自动手绘 |
 | 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code` |
 | 并排代码 | 多文件 / 前后对照 | `codes`：`caption`、`panes` |
-| 编号步骤 | 操作步骤、需要你决定 / 做的事、时间线 | `steps`：`items`（每项 `title` + `detail`） |
+| 编号步骤 | 操作步骤、需要你决定 / 做的事 | `steps`：`items`（每项 `title` + `detail`） |
+| 时间线 | 时间经过、排查 / 复盘事件序列（页面排版组件，纵向轴线 + 时间点） | `timeline`：`events`（每项 `time` + `text`，可选 `tone`），可选 `title`；写作规则见下文 timeline 块节 |
 | 叠放图 | 优先级 / 层次 | `stack`：`caption`、`layers` |
 | 整页线框 | 页面结构示意 | `wireframe`：`caption`、`regions` |
 | 图片 | 截图、示意图 | `image`：`caption`、`src` |
@@ -36,13 +37,13 @@
 | 页脚 | 左：show-me v<版本> · github.com/lazygophers/ccplugin（锁定）；右：文档 v<N> · 生成时间；不含作者名 | CLI 填写 |
 | 显性水印 | 版权标识（默认关闭） | 配置 `watermark.visible.enabled` |
 
-其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading` 写 `appendix: true`（默认折叠）+ 任意块；风险与限制用 `list`。
+其余按需块的对应：时间线用 `timeline` 块；附录用 `heading` 写 `appendix: true`（默认折叠）+ 任意块；风险与限制用 `list`。
 
 ## Mermaid 图的选择
 
-时序 / 流程 / 甘特类内容首选 `mermaid`：排查经过用 `timeline` 或 `sequenceDiagram`，状态流转或机制用 `flowchart`，阶段耗时用 `gantt`。图中的事件、关系、时间和数值必须来自材料；缺证据时不补画。纯顺序数据流需要高亮失败点时用 `flow` 的 `nodes[].fail` 与 `edges[].fail` / `label`。
+时序 / 流程 / 甘特类内容首选 `mermaid`：时间经过与排查经过优先用 `timeline` 块（阅读页排版组件，见下文），`mermaid` 留给 `sequenceDiagram`、`gantt`、`flowchart` 这类只有图能独立回答问题的场合；状态流转或机制用 `flowchart`，阶段耗时用 `gantt`。图中的事件、关系、时间和数值必须来自材料；缺证据时不补画。纯顺序数据流需要高亮失败点时用 `flow` 的 `nodes[].fail` 与 `edges[].fail` / `label`。Mermaid 是表达机制 / 时序的手段，只有图能独立回答读者的问题才加；图与文字讲同一件事时，保留能解释因果的一份。机制 / 故障问题优先一张真实系统、表、查询为节点的有向图（`graph` / `mermaid flowchart`），箭头写动作 / 条件 / 失败，标已知与待证。
 
-反例：材料只记录副本未更新，就画出未经核实的消息队列与消费者。正例：材料记录 10:00 主库写入成功、10:02 副本仍未更新，按实际记录画出这两次观察。下面是可直接使用的块示例；数据为示例，使用时替换为材料中核实过的事实。
+反例：材料只记录副本未更新，就画出未经核实的消息队列与消费者；正文已把因果讲清，再放一张重复的时序图。正例：材料记录 10:00 主库写入成功、10:02 副本仍未更新，画出主库 → 仓外同步程序 → 副本表的有向图（节点写真实表名与查询），同步程序 → 副本的箭头标「待证：未观测到写入」。下面是可直接使用的块示例；数据为示例，使用时替换为材料中核实过的事实。
 
 ```json
 {
@@ -50,6 +51,22 @@
   "caption": "副本未更新的排查经过",
   "code": "sequenceDiagram\n    participant E as 排查人员\n    participant DB as 主库\n    participant CK as 副本\n    E->>DB: 10:00 查询，写入成功\n    E->>CK: 10:02 查询，记录未更新",
   "point": "主库已写入，副本在两分钟后仍未更新"
+}
+```
+
+## timeline 块
+
+时间经过、排查 / 复盘事件序列用 `timeline` 块（页面排版组件：纵向轴线 + 时间点圆点 + 事件条目，三风格各按自己的视觉语言着色；`tone` 取 `ok` / `warn` / `bad` 给事件语义色，缺省为主题强调色）。阅读页时间线优先用本块，mermaid 的 `timeline` 语法不再用于阅读页；`mermaid` 留给 sequenceDiagram / gantt / flowchart。事件的 `time` 与 `text` 必须来自材料，缺证据时不编造。
+
+```json
+{
+  "type": "timeline",
+  "title": "排查经过（原报告记载）",
+  "events": [
+    { "time": "2026-01-29", "text": "订单创建，写入 status=1" },
+    { "time": "2026-01-29 +2.7s", "text": "结算更新 status=2，副本未同步", "tone": "warn" },
+    { "time": "2026-12-01", "text": "只读核查：抽样 FINAL 后仅剩本单 1 行", "tone": "bad" }
+  ]
 }
 ```
 

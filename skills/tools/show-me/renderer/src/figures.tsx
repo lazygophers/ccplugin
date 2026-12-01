@@ -3,39 +3,15 @@ import typescript from "highlight.js/lib/languages/typescript"
 import bash from "highlight.js/lib/languages/bash"
 import json from "highlight.js/lib/languages/json"
 import { useLayoutEffect, useRef, useState } from "react"
-import type { ChartBlock, DiffBlock, FlowEdge, FlowNode, GraphBlock } from "@/types"
+import type { DiffBlock, GraphBlock } from "@/types"
 
 hljs.registerLanguage("typescript", typescript)
 hljs.registerLanguage("bash", bash)
 hljs.registerLanguage("json", json)
 
-// 3 列蛇形布局：奇数行反向，箭头在行尾折下
-const W = 180, H = 64, GX = 70, GY = 60, M = 20
-export function layout(n: number, COLS = 3, w = W, h = H, gx = GX, gy = GY) {
-  const pos = Array.from({ length: n }, (_, i) => {
-    const r = Math.floor(i / COLS), c = i % COLS
-    const col = r % 2 ? COLS - 1 - c : c
-    return { x: M + col * (w + gx), y: M + r * (h + gy) }
-  })
-  const rows = Math.ceil(n / COLS)
-  const edges = pos.slice(1).map((b, i) => {
-    const a = pos[i]
-    if (a.y === b.y) {
-      const dir = b.x > a.x ? 1 : -1
-      const x1 = dir > 0 ? a.x + w : a.x, x2 = dir > 0 ? b.x : b.x + w
-      return { x1: x1 + dir * 6, y1: a.y + h / 2, x2: x2 - dir * 6, y2: b.y + h / 2 }
-    }
-    return { x1: a.x + w / 2, y1: a.y + h + 6, x2: b.x + w / 2, y2: b.y - 6 }
-  })
-  return { pos, edges, width: M * 2 + Math.min(COLS, n) * w + (Math.min(COLS, n) - 1) * gx, height: M * 2 + rows * h + (rows - 1) * gy }
-}
+// flow 块已改走 mermaid（mermaid.tsx::FlowMermaid），手写 flow 布局 / 连线 / 边标注定位整体移除
 
-// 列数：按可用宽度 avail 取缩放比不低于 minScale（说明字号 × minScale ≥ 12px）的最大列数，再把节点均分到各排；未测得宽度时单排
-export function fitCols(n: number, w: number, gx: number, avail: number, minScale: number) {
-  if (!(avail > 0)) return n
-  const c = Math.max(1, Math.min(n, Math.floor((avail / minScale - M * 2 + gx) / (w + gx))))
-  return Math.ceil(n / Math.ceil(n / c))
-}
+const H = 64
 
 // 有向图：LR 横排缩放后说明字号低于 12px 时改为 TB 竖排
 export function fitGraph(block: GraphBlock, w: number, h: number, gMain: number, gCross: number, avail: number, minScale: number) {
@@ -90,99 +66,6 @@ export function BoxText({ b, i, cx, y, y0, gap, fs, labelProps, detailProps }: {
       {b.detail[i].map((t, k) => <tspan key={k} x={cx} dy={k ? b.lh[1] : 0}>{t}</tspan>)}
     </text>}
   </>
-}
-
-// 边标注定位：背景衬垫包围盒（估算文字宽 + 上下 pad），x 夹在画布内防裁切；与任一节点框相交时沿 y 逐级偏移避让
-export function edgeLabelBox(lw: number, fs: number, x: number, y: number, anchor: "middle" | "start", rects: { x: number; y: number; w: number; h: number }[], width: number, height: number, pad = 5) {
-  const w = lw + pad * 2, h = fs + pad * 2
-  const rx = Math.min(Math.max((anchor === "middle" ? x - w / 2 : x - pad), 2), Math.max(2, width - w - 2))
-  const hit = (ry: number) => rects.some(r => rx < r.x + r.w && rx + w > r.x && ry < r.y + r.h && ry + h > r.y)
-  let ry = y - h / 2
-  if (hit(ry)) for (const d of [-1, 1]) {
-    const t = [12, 24, 36, 48, 64, 80].map(o => ry + d * o).find(t => t >= 2 && t + h <= height - 2 && !hit(t))
-    if (t != null) { ry = t; break }
-  }
-  return { rx, ry, rw: w, rh: h, tx: anchor === "middle" ? rx + w / 2 : rx + pad, ty: ry + pad + fs - 2 }
-}
-
-export function Flow({ nodes, edges: marked, style, cols = 3 }: { nodes: FlowNode[]; edges?: FlowEdge[]; style: "paper" | "terminal"; cols?: number }) {
-  const tag = (i: number, n: FlowNode) => (style === "terminal" ? `[${String(i + 1).padStart(2, "0")}] ${n.label}` : n.label)
-  const box = nodeBox(nodes.map((n, i) => ({ label: tag(i, n), detail: n.detail })), { minW: W, maxW: 280, h: H, fs: [15, 12], lh: [19, 16], pad: 12 })
-  const [ref, cw] = useWidth<HTMLDivElement>()
-  const { pos, edges, width, height } = layout(nodes.length, Math.min(cols, fitCols(nodes.length, box.w, GX, cw, 1)), box.w, box.h)
-  const stroke = style === "terminal" ? "var(--primary)" : "var(--foreground)"
-  const FAIL = "var(--destructive)"
-  // 边标注：按 from / to 引用节点 id；相邻对挂到自动布局的那条边上，非相邻对画补充直连线
-  const idx = new Map(nodes.map((n, i) => [n.id, i]))
-  const extra = (marked ?? []).flatMap(e => {
-    const a = idx.get(e.from), b = idx.get(e.to)
-    if (a == null || b == null || b === a + 1) return []
-    const p = pos[a], q = pos[b]
-    const same = p.y === q.y, dir = same ? (q.x > p.x ? 1 : -1) : 1
-    const [x1, y1, x2, y2] = same ? [p.x + box.w / 2 + dir * (box.w / 2 + 6), p.y + box.h / 2, q.x + box.w / 2 - dir * (box.w / 2 + 6), q.y + box.h / 2]
-      : [p.x + box.w / 2, p.y + box.h + 6, q.x + box.w / 2, q.y - 6]
-    // shortcut: 非相邻边画直连线，可能穿过中间节点；需要绕行时再引入虚拟节点
-    return [{ ...e, x1, y1, x2, y2 }]
-  })
-  const labels = (marked ?? []).flatMap(e => {
-    const a = idx.get(e.from), b = idx.get(e.to)
-    if (a == null || b == null || !e.label) return []
-    const g = b === a + 1 ? edges[a] : extra.find(x => x.from === e.from && x.to === e.to)
-    if (!g) return []
-    const horiz = g.y1 === g.y2
-    const anchor = (horiz ? "middle" : "start") as "middle" | "start"
-    const b2 = edgeLabelBox(textW(e.label, 12), 12, horiz ? (g.x1 + g.x2) / 2 : g.x1 + 8, horiz ? g.y1 - 6 : (g.y1 + g.y2) / 2, anchor,
-      pos.map(p => ({ x: p.x, y: p.y, w: box.w, h: box.h })), width, height)
-    return [{ ...e, ...b2, anchor }]
-  })
-  const isFail = (e: { from: string; to: string; fail?: boolean }) => {
-    if (e.fail) return true
-    const a = idx.get(e.from), b = idx.get(e.to)
-    return !!(a != null && b != null && b === a + 1 && nodes[a].fail && nodes[b].fail)
-  }
-  return (
-    <div ref={ref}>
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={nodes.map(n => n.label).join(" → ")}>
-      <defs>
-        <marker id={`arrow-${style}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill={stroke} />
-        </marker>
-        <marker id={`arrow-${style}-fail`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill={FAIL} />
-        </marker>
-      </defs>
-      <g>
-          {pos.map((p, i) => (
-            <rect key={i} x={p.x} y={p.y} width={box.w} height={box.h} rx={style === "terminal" ? 0 : 2}
-              fill={style === "terminal" ? "var(--card)" : "none"} stroke={nodes[i].fail ? FAIL : stroke} strokeWidth={nodes[i].fail ? 2 : 1}
-              data-fail={nodes[i].fail || undefined} strokeDasharray={style === "terminal" && i % 2 ? "4 3" : undefined} />
-          ))}
-          {edges.map((e, i) => {
-            const pair = marked?.find(m => idx.get(m.from) === i && idx.get(m.to) === i + 1)
-            const fail = pair ? !!isFail(pair) : !!(nodes[i].fail && nodes[i + 1].fail)
-            return <line key={i} {...e} stroke={fail ? FAIL : stroke} strokeWidth={1.2} markerEnd={`url(#arrow-${style}${fail ? "-fail" : ""})`} />
-          })}
-          {extra.map((e, i) => (
-            <line key={"x" + i} x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} stroke={e.fail ? FAIL : stroke} strokeWidth={1.2}
-              strokeDasharray={e.fail ? undefined : "4 3"} markerEnd={`url(#arrow-${style}${e.fail ? "-fail" : ""})`} />
-          ))}
-      </g>
-      {labels.map((l, i) => (
-        <g key={"l" + i}>
-          <rect x={l.rx} y={l.ry} width={l.rw} height={l.rh} rx={4} fill="var(--background)" />
-          <text x={l.tx} y={l.ty} textAnchor={l.anchor} fontSize={12}
-            data-edge-label={l.label} className={l.fail ? undefined : "fill-muted-foreground"} fill={l.fail ? FAIL : undefined}>{l.label}</text>
-        </g>
-      ))}
-      {nodes.map((n, i) => (
-        <g key={n.id}>
-          <BoxText b={box} i={i} cx={pos[i].x + box.w / 2} y={pos[i].y} y0={28} gap={20} fs={[15, 12]}
-            labelProps={{ className: "fill-foreground", fontWeight: style === "terminal" ? 600 : 500 }} detailProps={{ className: "fill-muted-foreground" }} />
-        </g>
-      ))}
-    </svg>
-    </div>
-  )
 }
 
 // 有向图分层：层号 = 最长前驱链长度；层内按「车道」排布，节点优先沿用第一个（车道最小的）前驱的车道，被占则取最小空闲车道。
@@ -251,13 +134,6 @@ export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "t
   )
 }
 
-// 刻度：0 起，约 4 段，步长取 1 / 2 / 2.5 / 5 × 10^k（与 recharts 默认刻度一致）
-export function niceTicks(max: number, count = 4) {
-  if (!(max > 0)) return [0, 1]
-  const raw = max / count, mag = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => s >= raw)!
-  return Array.from({ length: Math.ceil(max / step - 1e-9) + 1 }, (_, i) => +(i * step).toPrecision(12))
-}
 
 export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
@@ -273,62 +149,6 @@ export function useWidth<T extends HTMLElement>() {
   return [ref, w] as const
 }
 
-// 程序员风分组柱状图（替代 recharts）：横向网格、无轴线、柱圆角 2、底部图例、悬停显示分类提示框
-export function DataChart({ block }: { block: ChartBlock }) {
-  const [ref, cw] = useWidth<HTMLDivElement>()
-  const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null)
-  const H = 288 - 28, top = 8, L = 8 + 64, R = 8, axisH = 30
-  const plotB = H - axisH, ticks = niceTicks(Math.max(...block.data.flatMap(d => block.series.map(s => Number(d[s.key])))))
-  const vmax = ticks[ticks.length - 1], y = (v: number) => plotB - (v / vmax) * (plotB - top)
-  const band = Math.max(0, cw - L - R) / Math.max(1, block.data.length), gap = 4, k = block.series.length
-  const bw = Math.max(1, (band * 0.8 - (k - 1) * gap) / k)
-  const color = (j: number) => `var(--chart-${j + 1})`
-  return (
-    <div ref={ref} data-slot="chart" className="relative flex h-72 w-full flex-col text-xs">
-      {cw > 0 && <svg width={cw} height={H} className="overflow-visible" role="img" aria-label={block.caption}
-        onMouseLeave={() => setHover(null)}
-        onMouseMove={e => {
-          const r = e.currentTarget.getBoundingClientRect(), px = e.clientX - r.left, i = Math.floor((px - L) / band)
-          setHover(i >= 0 && i < block.data.length && e.clientY - r.top <= plotB ? { i, x: px, y: e.clientY - r.top } : null)
-        }}>
-        {ticks.map(t => <line key={t} x1={L} x2={cw - R} y1={y(t)} y2={y(t)} className="stroke-border/50" />)}
-        {ticks.map(t => <text key={t} x={L - 8} y={y(t)} dy="0.355em" textAnchor="end" className="fill-muted-foreground">{t} {block.unit}</text>)}
-        {hover && <rect x={L + hover.i * band} y={top} width={band} height={plotB - top} className="fill-muted" />}
-        {block.data.map((d, i) => (
-          <g key={i}>
-            {block.series.map((s, j) => {
-              const v = Number(d[s.key]), x = L + i * band + band * 0.1 + j * (bw + gap), h = plotB - y(v)
-              return <path key={s.key} d={`M${x},${plotB} V${plotB - h + Math.min(2, h)} Q${x},${plotB - h} ${x + Math.min(2, bw / 2)},${plotB - h} H${x + bw - Math.min(2, bw / 2)} Q${x + bw},${plotB - h} ${x + bw},${plotB - h + Math.min(2, h)} V${plotB} Z`} fill={color(j)} />
-            })}
-            <text x={L + i * band + band / 2} y={plotB + 8} dy="0.71em" textAnchor="middle" className="fill-muted-foreground">{String(d.stage)}</text>
-          </g>
-        ))}
-      </svg>}
-      <div className="flex items-center justify-center gap-4 pt-3">
-        {block.series.map((s, j) => (
-          <div key={s.key} className="flex items-center gap-1.5"><div className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: color(j) }} />{s.label}</div>
-        ))}
-      </div>
-      {hover && (
-        <div className="pointer-events-none absolute grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl"
-          style={{ left: Math.min(hover.x + 10, cw - 140), top: hover.y + 10 }}>
-          <div className="font-medium">{String(block.data[hover.i].stage)}</div>
-          <div className="grid gap-1.5">
-            {block.series.map((s, j) => (
-              <div key={s.key} className="flex w-full items-center gap-2">
-                <div className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: color(j) }} />
-                <div className="flex flex-1 items-center justify-between leading-none">
-                  <span className="text-muted-foreground">{s.label}</span>
-                  <span className="font-mono font-medium text-foreground tabular-nums">{Number(block.data[hover.i][s.key]).toLocaleString()}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
 
 export function Code({ code, lang }: { code: string; lang: string }) {
   const html = lang === "text" ? code.replace(/&/g, "&amp;").replace(/</g, "&lt;")
