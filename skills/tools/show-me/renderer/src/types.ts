@@ -1,7 +1,9 @@
 export type Style = "paper" | "sketch" | "terminal"
 // 构建期常量：每种风格单独打包一份模板（VITE_STYLE=paper|sketch|terminal），常量分支让另外两种风格被 tree-shake 掉
 export const STYLE = (import.meta.env.VITE_STYLE ?? "paper") as Style
-export type FlowNode = { id: string; label: string; detail: string }
+export type FlowNode = { id: string; label: string; detail: string; fail?: boolean }
+// flow 可选边标注：from / to 须引用 nodes 的 id；label 渲染在连接线上，fail 边用警示色
+export type FlowEdge = { from: string; to: string; label?: string; fail?: boolean }
 // 有向图：支持分叉与合并，自动分层；direction 缺省 LR（左→右），TB 为上→下
 export type GraphBlock = {
   type: "graph"; point?: string; caption: string; direction?: "LR" | "TB"
@@ -34,7 +36,9 @@ export type Block =
   | { type: "heading"; text: string; num?: string; level?: 1 | 2; appendix?: boolean; wide?: boolean }
   | { type: "paragraph"; text: string }
   | { type: "list"; ordered?: boolean; items: { title?: string; text: string }[] }
-  | { type: "flow"; point?: string; caption: string; nodes: FlowNode[] }
+  | { type: "flow"; point?: string; caption: string; nodes: FlowNode[]; edges?: FlowEdge[] }
+  // 提示块：warn 警示 / info 中性 / ok 肯定，三风格各按自己的视觉语言着色
+  | { type: "callout"; point?: string; tone: "warn" | "info" | "ok"; title: string; body: string }
   | GraphBlock
   | TableBlock
   | ChartBlock
@@ -60,7 +64,8 @@ export type Page = {
     logo?: string                            // 已内联的 data: URI
     generated?: string; version?: number; kind?: string; status?: string
   }
-  summary: { point: string; text: string; points: string[] }
+  // rootCause 可选：结论不前置的对策字段，渲染为页头 point 之后的醒目「根因」行
+  summary: { point: string; text: string; points: string[]; rootCause?: string }
   kpis?: Kpi[]                               // 缺省时由内容推导；[] 表示不显示
   watermark?: string | null                  // 缺省「署名 · 日期」；null 关闭
   blocks: Block[]; conclusion?: string

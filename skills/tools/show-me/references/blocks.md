@@ -2,20 +2,20 @@
 
 风格无关；各风格下的样子见 `references/styles/<风格>.md`，只读所选风格那一份。
 
-页面结构：① 页头 ② 结论区 ③ 指标卡 ④ 左侧目录 + 单栏正文面板 ⑤ 需要你决定的事（首节）/ 需要你做的事（末节） ⑥ 出处 ⑦ 页脚 ⑧ 显性水印（默认关闭）。必有：页头、结论区、正文面板（≥1）、出处、页脚。
+页面结构：① 页头 ② 结论区 ③ 指标卡 ④ 左侧目录 + 单栏正文面板 ⑤ 需要你决定的事（靠前）/ 需要你做的事（靠后）⑥ 出处 ⑦ 页脚 ⑧ 显性水印（默认关闭）。必有：页头、结论区、正文面板（≥1）、出处、页脚。
 
 | 块 | 用途 | 必填字段 |
 |---|---|---|
 | 页头 | 标题与元信息（作者、生成时间、版本、类型、状态、上一版链接）；作者名全页只出现一次，在页头作者处（paper：页头「作者」栏；sketch：标题区「作者 · 日期」；terminal：页头元信息行） | `title`（可选 `subtitle`、`meta`，配置 `logo` / `author`） |
-| 结论区 | 一句话结论 + 至多 3 条要点 | `summary.point`、`summary.text`、`summary.points` |
+| 结论区 | 一句话结论 + 根因行（可选）+ 至多 3 条要点 | `summary.point`、`summary.text`、`summary.points`，可选 `summary.rootCause`（渲染为醒目「根因」行） |
 | 指标卡 | 2–4 个关键数字 | `kpis[]`：`label`、`value`、`note` |
 | 目录 | 宽屏左栏固定、窄屏顶部可展开，按面板标题生成 | 自动（取带标题的 `heading` 与 `conclusion`） |
-| 正文面板 | 每个面板回答一个子问题 | `heading`：`text` |
+| 正文面板 | 每个面板回答一个子问题 | `heading`：`text` 是纯文本，不写 Markdown 井号前缀 |
 | 段落 | 正文 | `paragraph`：`text` |
 | 列表 | 要点、风险与限制 | `list`：`items` |
 | 流程图 | 纯顺序步骤或数据流 | `flow`：`caption`、`nodes` |
 | 有向图 | 分叉与合并：git 分支、调用树、架构依赖 | `graph`：`caption`、`nodes`、`edges` |
-| 对比表 | 方案对比 | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
+| 对比表 | 方案对比；单元格支持 `✓ ` / `✗ ` / `! ` 状态徽标（见下文） | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |
 | 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（缺省 / `bar` 自绘柱状图；其余走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`） |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
@@ -26,9 +26,10 @@
 | 叠放图 | 优先级 / 层次 | `stack`：`caption`、`layers` |
 | 整页线框 | 页面结构示意 | `wireframe`：`caption`、`regions` |
 | 图片 | 截图、示意图 | `image`：`caption`、`src` |
+| 提示框 | 关键提醒、结论性判断的醒目框（详见下文 callout 节） | `callout`：`tone`、`title`、`body` |
 | 旁注 | 块要点：读者该得出的结论；每节只给最关键的一块，最多 1 个（本节有表 / 图却没有时 CLI 警告） | 各块 `point` |
-| 需要你决定的事 | 待读者拍板的事（方案、评审、选型） | 第一节 `heading` + `steps` / `list`，每项写事实、影响与推荐方案，注明「决定经 ask-me 提出」，不列「请选择」式选项 |
-| 需要你做的事 | 读者照做、不用拍板的操作步骤 | 末节 `heading` + `steps` |
+| 需要你决定的事 | 待读者拍板的事（方案、评审、选型） | 靠前 `heading` + `steps` / `list`，每项写事实、影响与推荐方案，注明「决定经 ask-me 提出」，不列「请选择」式选项；不设固定章节位置 |
+| 需要你做的事 | 读者照做、不用拍板的操作步骤 | 靠后 `heading` + `steps`（通常在末尾） |
 | 与上一版的变更 | 版本差异（v≥2 显示） | `changes` |
 | 结论 | 文末一句话 | `conclusion` |
 | 出处 | 编号参考 | `references`：`text`、`source` |
@@ -36,3 +37,46 @@
 | 显性水印 | 版权标识（默认关闭） | 配置 `watermark.visible.enabled` |
 
 其余按需块的对应：时间线用 `steps`（`title` 写日期）；附录用 `heading` 写 `appendix: true`（默认折叠）+ 任意块；风险与限制用 `list`。
+
+## Mermaid 图的选择
+
+时序 / 流程 / 甘特类内容首选 `mermaid`：排查经过用 `timeline` 或 `sequenceDiagram`，状态流转或机制用 `flowchart`，阶段耗时用 `gantt`。图中的事件、关系、时间和数值必须来自材料；缺证据时不补画。纯顺序数据流需要高亮失败点时用 `flow` 的 `nodes[].fail` 与 `edges[].fail` / `label`。
+
+反例：材料只记录副本未更新，就画出未经核实的消息队列与消费者。正例：材料记录 10:00 主库写入成功、10:02 副本仍未更新，按实际记录画出这两次观察。下面是可直接使用的块示例；数据为示例，使用时替换为材料中核实过的事实。
+
+```json
+{
+  "type": "mermaid",
+  "caption": "副本未更新的排查经过",
+  "code": "sequenceDiagram\n    participant E as 排查人员\n    participant DB as 主库\n    participant CK as 副本\n    E->>DB: 10:00 查询，写入成功\n    E->>CK: 10:02 查询，记录未更新",
+  "point": "主库已写入，副本在两分钟后仍未更新"
+}
+```
+
+## 表格单元格状态徽标
+
+`table` / `kv` 单元格支持状态徽标：单元格字符串以固定前缀开头时渲染为徽标，前缀本身不显示；JSON 里仍是纯字符串，无独立字段。
+
+| 前缀 | 徽标 | 语义 |
+|---|---|---|
+| `✓ ` | ok（绿） | 正常 / 已完成 / 通过 / 支持 |
+| `✗ ` | bad（红） | 失败 / 缺失 / 不支持 |
+| `! ` | warn（黄） | 部分支持 / 需注意 / 有条件 |
+
+前缀后紧跟一个空格，徽标文字写状态本身（写 `"✓ 已入账"`，徽标显示「已入账」，不重复符号）。示例行：`["写路径", "✓ 主库写入", "✗ 副本未同步", "! 冻结中"]`——同一行状态对不上时一眼可见，不靠读者逐字读文字。两库 / 两方案逐项对照的表（配置对照、状态排查）优先用徽标；纯描述性单元格不加。
+
+## callout 块
+
+```json
+{ "type": "callout", "tone": "warn", "title": "冻结中的订单不要再发起重试", "body": "重试会重复扣款；先解冻再重放，2026-11 共 3 笔因此重复。" }
+```
+
+页内醒目提示框，用于关键提醒与结论性判断，不替代正文里的证据展开。`tone` 三档语义：
+
+| tone | 语义 | 适用场景 |
+|---|---|---|
+| `warn` | 警示 / 风险 | 别再这么做、有资损或数据风险的操作提醒 |
+| `info` | 补充说明 | 背景知识、跨节都要读者记住的约束、术语解释 |
+| `ok` | 已确认 / 正常 | 验证通过的判定、修数后回读结果 |
+
+必填 `tone`、`title`、`body`。整页 2–3 个以内，放结论节（根因提示）或各节关键判断处；多用会稀释醒目效果。

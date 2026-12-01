@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
-import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circled, fitCols, fitGraph, layout, nodeBox, useWidth } from "@/figures"
+import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circled, edgeLabelBox, fitCols, fitGraph, layout, nodeBox, textW, useWidth } from "@/figures"
 import { EChartsView } from "@/echarts"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
-import type { ChartBlock, DiffBlock, FlowNode, GraphBlock, Page } from "@/types"
+import type { ChartBlock, DiffBlock, FlowEdge, FlowNode, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
 
@@ -89,23 +89,56 @@ const Mark = ({ children, c = FILLS[0] }: { children: React.ReactNode; c?: strin
   <mark className="box-decoration-clone px-1 text-inherit" style={{ background: `linear-gradient(104deg, transparent 0.4em, ${c} 0.5em, ${c} 92%, transparent)`, backgroundSize: "100% 62%", backgroundPosition: "0 78%", backgroundRepeat: "no-repeat" }}>{children}</mark>
 )
 
-function SketchFlow({ nodes }: { nodes: FlowNode[] }) {
+function SketchFlow({ nodes, edges: marked }: { nodes: FlowNode[]; edges?: FlowEdge[] }) {
   const box = nodeBox(nodes, { minW: 200, maxW: 300, h: 92, fs: [21, 14], lh: [26, 19], pad: 16 }), { w, h } = box
   const [ref, cw] = useWidth<HTMLDivElement>()
   const { pos, edges, width, height } = layout(nodes.length, fitCols(nodes.length, w, 64, cw, 12 / 14), w, h, 64, 60)
+  const FAIL = "var(--strong-4)"
+  const idx = new Map(nodes.map((n, i) => [n.id, i]))
+  // 非相邻边画手绘直连（与 figures.tsx::Flow 同一规则；直连可能穿过中间节点，需要绕行时再引入虚拟节点）
+  const extra = (marked ?? []).flatMap(e => {
+    const a = idx.get(e.from), b = idx.get(e.to)
+    if (a == null || b == null || b === a + 1) return []
+    const p = pos[a], q = pos[b]
+    const same = p.y === q.y, dir = same ? (q.x > p.x ? 1 : -1) : 1
+    const [x1, y1, x2, y2] = same ? [p.x + w / 2 + dir * (w / 2 + 6), p.y + h / 2, q.x + w / 2 - dir * (w / 2 + 6), q.y + h / 2]
+      : [p.x + w / 2, p.y + h + 6, q.x + w / 2, q.y - 6]
+    return [{ ...e, x1, y1, x2, y2 }]
+  })
+  // 边标注：相邻对挂到自动边上，非相邻对挂到手绘直连上（与 figures.tsx::Flow 同一规则；避让与防裁用同一 helper）
+  const labels = (marked ?? []).flatMap(e => {
+    const a = idx.get(e.from), b = idx.get(e.to)
+    if (a == null || b == null || !e.label) return []
+    const g = b === a + 1 ? edges[a] : extra.find(x => x.from === e.from && x.to === e.to)
+    if (!g) return []
+    const horiz = g.y1 === g.y2
+    const anchor: "middle" | "start" = horiz ? "middle" : "start"
+    const b2 = edgeLabelBox(textW(e.label, 15), 15, horiz ? (g.x1 + g.x2) / 2 : g.x1 + 10, horiz ? g.y1 - 10 : (g.y1 + g.y2) / 2, anchor,
+      pos.map(p => ({ x: p.x, y: p.y, w, h })), width, height)
+    return [{ ...e, ...b2, anchor }]
+  })
+  const markedAt = (i: number) => marked?.find(m => idx.get(m.from) === i && idx.get(m.to) === i + 1)
+  const failPair = (i: number) => !!markedAt(i)?.fail || !!(nodes[i].fail && nodes[i + 1].fail)
   return (
     <div ref={ref} className="flex flex-col">
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible" role="img" aria-label={nodes.map(n => n.label).join(" → ")}>
       {pos.map((p, i) => (
         <g key={i}>
-          <Paths d={[gen.path(rrect(p.x, p.y, w, h, 16), { ...BOX, seed: 11 + i, fill: PLAIN, fillStyle: "solid" })]} />
+          <Paths d={[gen.path(rrect(p.x, p.y, w, h, 16), { ...BOX, seed: 11 + i, fill: nodes[i].fail ? FILLS[3] : PLAIN, fillStyle: "solid" })]} />
           <BoxText b={box} i={i} cx={p.x + w / 2} y={p.y} y0={40} gap={28} fs={[21, 14]} labelProps={{ fill: INK, className: "font-heading" }} detailProps={{ fill: INK }} />
           <circle cx={p.x + 8} cy={p.y + 8} r={13} fill="var(--background)" />
           <Paths d={[gen.circle(p.x + 8, p.y + 8, 26, { ...PEN, strokeWidth: 2, seed: 40 + i })]} />
           <text x={p.x + 8} y={p.y + 14} textAnchor="middle" fontSize={16} fill={INK}>{i + 1}</text>
         </g>
       ))}
-      {edges.map((e, i) => <Paths key={i} d={arrow(e.x1 + 4, e.y1, e.x2 - 4, e.y2, 70 + i)} />)}
+      {edges.map((e, i) => <Paths key={i} d={arrow(e.x1 + 4, e.y1, e.x2 - 4, e.y2, 70 + i, failPair(i) ? { stroke: FAIL } : undefined)} />)}
+      {extra.map((e, i) => <Paths key={"x" + i} d={arrow(e.x1, e.y1, e.x2, e.y2, 90 + i, e.fail ? { stroke: FAIL } : undefined)} />)}
+      {labels.map((l, i) => (
+        <g key={"l" + i}>
+          <rect x={l.rx} y={l.ry} width={l.rw} height={l.rh} rx={6} fill="var(--background)" />
+          <text x={l.tx} y={l.ty} textAnchor={l.anchor} fontSize={15} data-edge-label={l.label} fill={l.fail ? FAIL : INK}>{l.label}</text>
+        </g>
+      ))}
     </svg>
     </div>
   )
@@ -191,7 +224,7 @@ export function SketchPage({ page }: { page: Page }) {
       case "flow": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
-          <SketchFlow nodes={b.nodes} />
+          <SketchFlow nodes={b.nodes} edges={b.edges} />
           <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "graph": return (
@@ -242,8 +275,8 @@ export function SketchPage({ page }: { page: Page }) {
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
             <table data-cards className="w-full border-collapse text-left text-lg">
-              <thead><tr>{b.columns.map((c, k) => <th key={k} className="border-b-2 border-dashed border-foreground px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
-              <tbody>{b.rows.map((r, j) => <tr key={j} className="border-b border-dashed border-foreground/40 last:border-0">{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
+              <thead><tr>{b.columns.map((c, k) => <th key={k} className="px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
+              <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
             </table>
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">表 {n} · <InlineText text={b.caption} /></figcaption>
@@ -294,6 +327,16 @@ export function SketchPage({ page }: { page: Page }) {
           <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
           {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" /><InlineText text={b.note} /></span></RoughBox>}
         </figure>)
+      case "callout": {
+        const fill = b.tone === "ok" ? FILLS[2] : b.tone === "info" ? FILLS[1] : FILLS[0]
+        return (
+          <RoughBox seed={i + 3} fill={fill} rotate={-0.8} className="max-w-[44em] px-5 py-3">
+            <div data-callout={b.tone} className="flex flex-col gap-1 text-lg leading-8">
+              <span className="flex items-center gap-2 font-heading text-xl font-semibold"><Icon kind="bang" seed={i} className="size-6" /><InlineText text={b.title} /></span>
+              <span><InlineText text={b.body} /></span>
+            </div>
+          </RoughBox>)
+      }
       case "steps": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
@@ -323,6 +366,7 @@ export function SketchPage({ page }: { page: Page }) {
         <RoughBox seed={7} fill={FILLS[0]} rotate={-1} round={false} className="self-start px-6 py-4">
           <p data-headpoint className="flex items-center gap-3 font-heading text-[28px] font-semibold leading-snug"><Icon kind="star" seed={8} className="size-8" /><InlineText text={page.summary.point} /></p>
         </RoughBox>
+        {page.summary.rootCause && <p data-rootcause className="flex items-center gap-2 font-heading text-lg"><Icon kind="bang" seed={9} className="size-6" /><Mark c={FILLS[3]}>根因：<InlineText text={page.summary.rootCause} /></Mark></p>}
         <ul data-headpoints className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {page.summary.points.map((p, j) => (
             <li key={`${j}-${p}`}>

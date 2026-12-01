@@ -21,7 +21,7 @@ export function sections(blocks: Block[]): Section[] {
   const nums = numbering(blocks)
   const out: Section[] = []
   blocks.forEach((b, i) => {
-    if (b.type === "heading") out.push({ title: b.text, n: b.num ?? nums[i], items: [], part: b.level === 1, appendix: b.appendix })
+    if (b.type === "heading") out.push({ title: b.text.replace(/^#{1,6}\s+/, ""), n: b.num ?? nums[i], items: [], part: b.level === 1, appendix: b.appendix })
     else {
       if (!out.length) out.push({ n: 0, items: [] })
       const s = out[out.length - 1]
@@ -89,8 +89,12 @@ function segmentContent(s: MdSeg) {
 }
 
 // 表格单元格与表头里的行内 Markdown 渲染
+// 状态徽标：单元格以「✓ / ✗ / ! 」前缀标记状态（JSON 仍是纯字符串），渲染成 ok / bad / warn 徽标，徽标后跟剩余文本
 export function CellText({ text }: { text: string }) {
-  return <InlineText text={text} />
+  const m = /^([✓✗!]) ([\s\S]+)$/.exec(text)
+  if (!m) return <InlineText text={text} />
+  const tone = m[1] === "✓" ? "ok" : m[1] === "✗" ? "bad" : "warn"
+  return <span data-badge={tone}><InlineText text={m[2]} /></span>
 }
 
 // 正文文字载体的行内 Markdown（粗体/斜体/行内码/链接）：三风格共用；text 缺省不渲染
@@ -152,7 +156,7 @@ export function TocLayout({ page, children }: { page: Page; children: React.Reac
   const entries = tocEntries(page)
   const active = useActive(entries.map(e => e.id))
   return (
-    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div data-toclayout className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="hidden border-r border-current/15 lg:block">
         <nav data-toc="side" aria-label="目录" className="sticky top-0 max-h-svh overflow-y-auto px-4 py-8 font-heading text-sm">
           <p className="mb-3 px-2 text-xs tracking-widest opacity-60">目录</p>

@@ -43,7 +43,7 @@ export interface Content {
   title: string
   subtitle?: string
   meta?: { author?: string | string[]; date?: string; [k: string]: J }
-  summary: { point: string; text: string; points?: string[] }
+  summary: { point: string; text: string; points?: string[]; rootCause?: string }
   blocks: Block[]
   changes?: string[]
   references: { text: string; source: string }[]
@@ -270,6 +270,7 @@ function checkOutDir(root: string, tpl: string, topic: string, file: string): st
 const TOP = ["topic", "type", "style", "audience", "title", "subtitle", "meta", "summary", "kpis", "blocks", "conclusion", "changes", "references"]
 export const BLOCKS: Record<string, string[]> = {
   heading: ["text"], paragraph: ["text"], list: ["items"], flow: ["caption", "nodes"], graph: ["caption", "nodes", "edges"],
+  callout: ["tone", "title", "body"],
   table: ["caption", "columns", "rows"], kv: ["caption", "columns", "rows"], chart: ["caption", "unit", "series", "data"],
   code: ["caption", "lang", "filename", "code"], codes: ["caption", "panes"], steps: ["items"],
   mermaid: ["caption", "code"],
@@ -297,7 +298,10 @@ export function validateContent(c: Content, file: string): string[] {
   if (c.meta !== undefined && !isObj(c.meta)) e.push(at("meta") + ": 期望 object")
   else if (c.meta?.author != null && typeof c.meta.author !== "string" && !(Array.isArray(c.meta.author) && c.meta.author.length && c.meta.author.every(x => typeof x === "string"))) e.push(at("meta.author") + ": 期望 string 或非空 string 数组")
   if (!isObj(c.summary) || typeof c.summary.point !== "string" || typeof c.summary.text !== "string") e.push(at("summary") + ": 期望 {point: string, text: string, points?: string[]}")
-  else if (c.summary.points !== undefined && (!Array.isArray(c.summary.points) || c.summary.points.length > 3)) e.push(at("summary.points") + ": 期望最多 3 条的 string 数组")
+  else {
+    if (c.summary.points !== undefined && (!Array.isArray(c.summary.points) || c.summary.points.length > 3)) e.push(at("summary.points") + ": 期望最多 3 条的 string 数组")
+    if (c.summary.rootCause !== undefined && typeof c.summary.rootCause !== "string") e.push(at("summary.rootCause") + ": 期望 string")
+  }
   if (c.changes !== undefined && (!Array.isArray(c.changes) || c.changes.some(x => typeof x !== "string"))) e.push(at("changes") + ": 期望 string 数组")
   if (!Array.isArray(c.references) || c.references.some(r => !isObj(r) || typeof r.text !== "string" || typeof r.source !== "string")) e.push(at("references") + ": 期望 {text, source} 数组")
   if (!Array.isArray(c.blocks) || !c.blocks.length) e.push(at("blocks") + ": 期望非空数组")
@@ -322,6 +326,10 @@ export function validateContent(c: Content, file: string): string[] {
       })
     }
     if (b.type === "heading" && b.appendix !== undefined && typeof b.appendix !== "boolean") e.push(at(p + ".appendix") + ": 期望 boolean，实际 " + JSON.stringify(b.appendix))
+    if (b.type === "callout") {
+      if (!["warn", "info", "ok"].includes(b.tone as string)) e.push(at(p + ".tone") + ": 期望 warn | info | ok，实际 " + JSON.stringify(b.tone))
+      for (const k of ["title", "body"]) if (typeof b[k] !== "string") e.push(at(p + "." + k) + ": 期望 string")
+    }
     const sub = DETAIL_ITEMS[b.type]
     if (sub && Array.isArray(b[sub])) b[sub].forEach((x: J, j: number) => {
       if (!isObj(x) || typeof x.detail !== "string") e.push(at(p + "." + sub + "[" + j + "].detail") + ": " + b.type + " 子项缺 detail（不是 text）")
@@ -701,12 +709,15 @@ export async function render(contentFile: string, { out, style: cliStyle, noOpen
     return "<script>" + code + "</script>"
   }).join("")
   const json = JSON.stringify(page).replace(/</g, "\\u003c")
+  // 完整内容 JSON 原样内嵌为隐藏节点，供工具栏「复制源数据」复制（show-me 输入是内容 JSON，不是 Markdown 源稿）
+  const sourceJson = JSON.stringify(content).replace(/</g, "\\u003c")
   const head = "<title>" + esc(content.title) + "</title>" + (hid.meta
     ? Object.entries(payloadObj).map(([k, v]) => '<meta name="show-me:' + k + '" content="' + esc(v) + '">').join("") + "<!-- show-me:" + b64(payload) + " -->"
     : "")
   // 明暗写进 <html data-theme>：首帧即按配置配色，不等脚本
   const html = tpl.replace(/<html\b[^>]*>/i, t => t.replace(/ data-theme="[^"]*"/, "").replace(/>$/, ' data-theme="' + config.theme + '">'))
-    .replace(/<title>[^<]*<\/title>/, () => head).replace(MARKER, () => libTags + '<script type="application/json" id="page-data">' + json + "</script>")
+    .replace(/<title>[^<]*<\/title>/, () => head).replace(MARKER, () => libTags + '<script type="application/json" id="page-data">' + json + "</script>"
+    + '<script type="application/json" id="source-data">' + sourceJson + "</script>")
   const bytes = Buffer.byteLength(html)
   // 上限只约束内容本身：内联的第三方库体积不计入（Object.values(libBytes) 已含全部内联库）
   const libTotal = Object.values(libBytes).reduce((a, b) => a + b, 0)

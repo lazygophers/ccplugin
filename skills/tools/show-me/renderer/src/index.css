@@ -80,6 +80,11 @@
     --diff-add-bg: oklch(0.6 0.13 150 / 0.14);
     --diff-del: oklch(0.5 0.17 25);
     --diff-del-bg: oklch(0.55 0.19 25 / 0.12);
+    /* callout / 状态徽标三档语义色：warn 警示、info 中性、ok 肯定；深色档在下方统一提亮 */
+    --tone-warn: oklch(0.55 0.14 75);
+    --tone-info: oklch(0.5 0.12 260);
+    --tone-ok: oklch(0.5 0.13 150);
+    --tone-bad: oklch(0.5 0.17 25);
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -95,6 +100,34 @@
 :root { color-scheme: light; }
 :root:where([data-theme="dark"]) { color-scheme: dark; }
 :root:where([data-theme="auto"]) { color-scheme: light dark; }
+/* 语义色深色档：中亮度值在深底上偏暗，统一提亮 */
+:root:where([data-theme="dark"]) {
+    --tone-warn: oklch(0.75 0.13 75);
+    --tone-info: oklch(0.72 0.1 260);
+    --tone-ok: oklch(0.72 0.12 150);
+    --tone-bad: oklch(0.7 0.15 25);
+}
+
+/* 阅读器字号缩放：工具栏写 --showme-zoom，根字号随之缩放（工具栏自身用 px 不随动） */
+html { font-size: calc(16px * var(--showme-zoom, 1)); }
+
+/* 正文行距 1.65（宽栏决策不变，只调行距） */
+[data-content] p { line-height: 1.65; }
+
+/* 表格状态徽标：CellText 识别「✓ / ✗ / ! 」前缀后渲染 */
+[data-badge] { display: inline-flex; align-items: baseline; gap: 0.35em; font-weight: 600; white-space: nowrap; }
+[data-badge]::before { content: ""; align-self: center; width: 0.5em; height: 0.5em; border-radius: 9999px; background: currentColor; }
+[data-badge="ok"] { color: var(--tone-ok); }
+[data-badge="bad"] { color: var(--tone-bad); }
+[data-badge="warn"] { color: var(--tone-warn); }
+
+/* 打印：隐藏工具栏与目录，保留色块背景 */
+@media print {
+    [data-toolbar], [data-toc="top"], [data-toc="side"] { display: none !important; }
+    /* 左栏目录隐藏后收回其栅格轨道 */
+    [data-toclayout] { grid-template-columns: minmax(0, 1fr) !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 
 /* 三种风格：只覆盖 shadcn 语义变量与少量风格变量，内容 JSON 不变；每种风格浅色为基础值、@variant dark 内为深色值，正文对比度均 ≥ 4.5:1（WCAG 2.2 1.4.3）。不打包字体：font-family 只用浏览器默认或 CSS 通用族（serif / monospace）；"monospace, monospace" 写两次以避开浏览器对单独 monospace 缩小默认字号的处理 */
 :root[data-style="paper"] {
@@ -288,12 +321,17 @@
     }
 }
 
-/* 科研风三线表：顶底粗线、表头下细线、无竖线 */
-[data-style="paper"] [data-slot="table"] { border-top: 2px solid var(--foreground); border-bottom: 2px solid var(--foreground); }
-[data-style="paper"] [data-slot="table-header"] tr { border-bottom: 1px solid var(--foreground); }
-[data-style="paper"] [data-slot="table-body"] tr { border-bottom: 0; }
+/* 各风格表格均保留完整网格，线型随风格变化 */
+[data-style="paper"] table[data-cards] { border-collapse: collapse; border: 1px solid var(--foreground); }
+[data-style="paper"] table[data-cards] :is(th, td) { border: 1px solid var(--foreground); }
+[data-style="paper"] table[data-cards] th { border-bottom-width: 2px; }
 [data-style="paper"] [data-slot="card"] { box-shadow: none; }
-[data-style="terminal"] [data-slot="table"] { border: 1px solid var(--border); }
+[data-style="sketch"] table[data-cards] { border: 2px solid var(--foreground); }
+[data-style="sketch"] table[data-cards] :is(th, td) { border: 1px dashed var(--foreground); }
+[data-style="sketch"] table[data-cards] th { border-bottom-width: 2px; }
+[data-style="terminal"] table[data-cards] { border-collapse: collapse; border: 1px solid var(--border); }
+[data-style="terminal"] table[data-cards] :is(th, td) { border: 1px solid var(--border); }
+[data-style="terminal"] table[data-cards] th { font-weight: 700; }
 
 /* 手机（<640px）：表格每行转成一张卡片，表头作字段名；不放 @layer，压过组件的 whitespace-nowrap 等工具类 */
 @media (max-width: 639.98px) {
@@ -302,6 +340,8 @@
     table[data-cards] tr { border: 1px solid color-mix(in oklab, currentColor 30%, transparent); border-radius: 4px; margin-bottom: 0.75rem; padding: 0.25rem 0.75rem; }
     table[data-cards] td { padding: 0.25rem 0; white-space: normal; overflow-wrap: anywhere; }
     table[data-cards] td::before { content: attr(data-label); display: block; font-size: 0.8em; font-weight: 600; opacity: 0.7; }
+    /* 卡片模式下清零网格单元格框线（选择器带 [data-style] 压过各风格规则） */
+    [data-style] table[data-cards] :is(th, td) { border: 0; }
 }
 
 /* 代码高亮配色随风格变量变化 */

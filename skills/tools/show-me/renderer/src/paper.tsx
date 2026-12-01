@@ -100,7 +100,7 @@ export function PaperPage({ page }: { page: Page }) {
         return (
           <Row full main={
             <figure className="flex flex-col gap-3">
-              <div className="border-y border-foreground/20 py-4"><Flow nodes={b.nodes} style="paper" cols={b.nodes.length} /></div>
+              <div className="border-y border-foreground/20 py-4"><Flow nodes={b.nodes} edges={b.edges} style="paper" cols={b.nodes.length} /></div>
               <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={m}>
                 <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point && <><InlineText text={b.point} />：</>}{b.nodes.map(x => x.label).join(" → ")}。</span>
               </Caption>
@@ -237,6 +237,14 @@ export function PaperPage({ page }: { page: Page }) {
               {b.note && <p className={`text-[15px] leading-6 ${measure}`}><InlineText text={b.note} /></p>}
             </figure>} />)
       }
+      case "callout": {
+        return (
+          <Row main={
+            <div data-callout={b.tone} className={`border-l-4 px-5 py-3 ${measure}`} style={{ borderLeftColor: `var(--tone-${b.tone})` }}>
+              <p className="font-semibold"><InlineText text={b.title} /></p>
+              <p className="leading-6"><InlineText text={b.body} /></p>
+            </div>} />)
+      }
       case "steps": {
         const m = ++mark
         return (
@@ -262,6 +270,7 @@ export function PaperPage({ page }: { page: Page }) {
           <h1 className="font-heading text-4xl font-bold leading-tight min-[1440px]:text-5xl">{page.title}</h1>
           {page.subtitle && <p className="text-lg italic text-muted-foreground">{page.subtitle}</p>}
           <p data-headpoint className="mt-2 text-[28px] font-semibold leading-snug"><InlineText text={page.summary.point} /></p>
+          {page.summary.rootCause && <p data-rootcause className="text-[22px] font-semibold leading-snug"><span className="text-primary">根因　</span><InlineText text={page.summary.rootCause} /></p>}
           {page.summary.points.length > 0 && <ol data-headpoints className="flex flex-col gap-1">
             {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">{i + 1}.</span> <InlineText text={p} /></li>)}
           </ol>}

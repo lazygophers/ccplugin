@@ -93,6 +93,14 @@ function writeContent(sb: { root: string }, patch: object = {}) {
 }
 const pageData = (html: string): any => JSON.parse(/<script type="application\/json" id="page-data">([\s\S]*?)<\/script>/.exec(html)![1])
 
+test("三种风格产物包含表格单元格框线", () => {
+  for (const style of ["paper", "sketch", "terminal"]) {
+    const html = readFileSync(sm.template(style), "utf8")
+    const rule = new RegExp(`\\[data-style=["']?${style}["']?\\]\\s+table\\[data-cards\\]\\s*:is\\(th,\\s*td\\)\\s*\\{[^}]*border:\\s*1px\\s+(solid|dashed)`)
+    assert.match(html, rule, `${style} 单元格框线`)
+  }
+})
+
 test("配置：项目级 > 系统级 > 默认，对象逐键合并，数组/字符串整体替换", () => {
   const sb = sandbox({
     system: { style: "terminal", author: { name: "落心", url: "https://example.com/u" }, watermark: { visible: { text: "系统 · {date}" } } },
@@ -525,6 +533,25 @@ const renderStyles = async (sb: Sandbox, f: string, tag: string, check: (style: 
   }
 }
 
+test("heading 剥离 Markdown 井号前缀且保留标题层级与正文井号", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const blocks = ["## 带前缀标题", "普通标题", "保留 # 井号", "##无空格", "####### 七个井号"].flatMap(text => [
+    { type: "heading", text, level: 2 }, { type: "paragraph", text: "正文第一句。正文第二句。" },
+  ])
+  await renderStyles(sb, writeContent(sb, { blocks }), "heading-prefix", (style, _html, _page, dom) => {
+    assert.ok(dom)
+    const headings = [...dom.matchAll(/<h2\b([^>]*)>([\s\S]*?)<\/h2>/g)]
+    const find = (text: string) => headings.find(m => m[2].includes(text))
+    const prefixed = find("带前缀标题"), plain = find("普通标题")
+    assert.ok(prefixed && plain, style)
+    assert.doesNotMatch(prefixed[2], /##/, style)
+    assert.doesNotMatch(plain[2], /##/, style)
+    assert.match(prefixed[0], /^<h2\b/, style + " 保留 h2 语义")
+    assert.equal(prefixed[1], plain[1], style + " 标题属性")
+    assert.ok(find("保留 # 井号") && find("##无空格") && find("####### 七个井号"), style)
+  })
+})
+
 test("多位作者：页头作者处「作者甲、作者乙」各自链接，全页可见只出现一次；水印与隐水印载荷为「、」连接", async () => {
   const sb = sandbox({ system: { author: MULTI, watermark: { visible: { enabled: true } } } })
   await renderStyles(sb, writeContent(sb), "multi", (style, html, page, dom) => {
@@ -670,10 +697,12 @@ test("无配置：页面无显性水印，隐水印四项（meta、零宽、背�
 
 // ---------- 可读性：步骤正文、结论前缀、作者行对比度、表图 point/note、水印层序、页头字号 ----------
 // 页内探针：渲染稳定后把 fn() 的 JSON 结果写进 body 的 data-res
-const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900"): Promise<any> => {
+// 内联库（mermaid 等）源码里也含 </body>，探针必须插在最后一处 </body> 前，delay / budget 供重库页面调大
+const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900", delay = 1500, budget = 4000): Promise<any> => {
   const p = html.replace(/\.html$/, "-probe.html")
-  writeFileSync(p, readFileSync(html, "utf8").replace("</body>", "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + fn + ")())),1500)</script></body>"))
-  return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=4000", "--dump-dom", "file://" + p],
+  const src = readFileSync(html, "utf8"), i = src.lastIndexOf("</body>")
+  writeFileSync(p, src.slice(0, i) + "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + fn + ")()))," + delay + ")</script>" + src.slice(i))
+  return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=" + budget, "--dump-dom", "file://" + p],
     { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => {
       if (e) return no(e)
       const m = /data-res="([^"]*)"/.exec(out!)
@@ -742,7 +771,7 @@ test("可读性：①步骤缺 detail 报错、渲染兜底 text；②结论不�
     assert.ok(!x.conclDup, at + "结论重复「一句话：」")
     if (style === "sketch") assert.equal(x.concl, 1, at + "结论前缀只出现一次")
     assert.deepEqual(x.notes.map((t: string) => t.replace(/^\/\/ /, "")), ["表后解读"], at + "表后 note")
-    if (style === "terminal") assert.deepEqual(x.termPoint, ["# 表结论"], at + "程序员风显示 point")
+    if (style === "terminal") assert.deepEqual(x.termPoint, ["表结论"], at + "程序员风显示 point")
     assert.ok(x.blockPoint.every((v: number) => v < x.h2), at + "块 point 字号 " + x.blockPoint + " ≥ 节标题 " + x.h2)
     if (style === "sketch") assert.ok(x.headPoint.length && x.blockPoint.length, at + "未找到页头结论或块 point")
     assert.deepEqual([x.wm.z, x.pat.z, x.content.z, x.content.pos], ["0", "0", "10", "relative"], at + "水印层序 " + JSON.stringify(x))
@@ -799,6 +828,29 @@ test("视觉层级：页头 标题→结论→要点→摘要；结论 28–32px
   assert.equal(bad.status, 2); assert.match(bad.stderr, /blocks\[0\]\.appendix: 期望 boolean/)
 })
 
+
+test("paper 表格每个单元格四边有框线，状态徽标可见", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { blocks: [{ type: "heading", text: "表格" },
+    { type: "table", caption: "普通表", point: "网格", columns: ["项目", "值"], rows: [["甲", "一"], ["乙", "二"]] },
+    { type: "table", caption: "状态表", point: "状态", columns: ["项目", "状态"], rows: [["甲", "✓ 通过"], ["乙", "✗ 失败"], ["丙", "! 注意"]] }] })
+  const out = process.env.SHOW_ME_TABLE_CHECK || join(sb.root, "grid.html")
+  if (!process.env.SHOW_ME_TABLE_CHECK) {
+    const r = run(sb, ["render", f, "--no-open", "--style", "paper", "--out", out])
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const result = await probe(sb, out, String(() => ({
+    cells: [...document.querySelectorAll("table[data-cards] :is(th, td)")].map(el => {
+      const css = getComputedStyle(el)
+      return [css.borderTopWidth, css.borderRightWidth, css.borderBottomWidth, css.borderLeftWidth].map(parseFloat)
+    }),
+    badges: [...document.querySelectorAll("table [data-badge]")].map(el => [el.getAttribute("data-badge"), getComputedStyle(el).display]),
+  })), "1280,900")
+  assert.ok(result.cells.length >= 14 && result.cells.every((s: number[]) => s.every(w => w > 0)), JSON.stringify(result.cells))
+  assert.deepEqual(result.badges.map((b: string[]) => b[0]).sort(), ["bad", "ok", "warn"])
+  assert.ok(result.badges.every((b: string[]) => b[1] !== "none"))
+  console.log("表格计算样式", JSON.stringify(result))
+})
 
 // ---------- 排版：代码换行、行宽、单一强调色、手机表格卡片、纵向步骤、正文无点阵 ----------
 const TYPO_FN = String(() => {
@@ -1133,4 +1185,174 @@ test("mermaid 块：code 校验、按需内联三风格渲染（sketch handDrawn
   const nh = readFileSync(join(lb.root, "nommd.html"), "utf8")
   assert.ok(!nh.includes("MermaidStubMarker"), "缺库页面不含内联库")
   assert.ok(nh.includes("flowchart LR"), "图源仍注入页面数据")
+})
+
+// ---------- 渲染器差距优化：状态徽标 / callout / rootCause / flow 边标注 / 阅读器工具栏 ----------
+test("表格状态徽标：✓ / ✗ / ! 前缀渲染 ok / bad / warn 徽标（三风格 DOM）", async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { blocks: [
+    { type: "heading", text: "对账" },
+    { type: "table", caption: "状态表", point: "状态一眼可见", columns: ["库", "状态"], rows: [["主库", "✓ 已入账"], ["副本", "✗ 冻结中"], ["队列", "! 待确认"]] },
+  ] })
+  await renderStyles(sb, f, "badge", (style, html, page, dom) => {
+    if (!dom) return
+    for (const [tone, label] of [["ok", "已入账"], ["bad", "冻结中"], ["warn", "待确认"]] as [string, string][]) {
+      assert.ok(dom.includes(`<span data-badge="${tone}">${label}</span>`), style + `：缺 ${tone} 徽标`)
+    }
+  })
+})
+
+const CALLOUT = { type: "callout", tone: "warn", title: "冻结不影响资金安全", body: "资金停在平台结算户，未丢失。" }
+const RC = "根因是仓外同步程序写入"
+// 页内探针：读 callout / rootCause / flow 失败节点与边标注 / 工具栏 / 正文行距
+const NEWBLOCK_FN = String(() => {
+  const p = document.querySelector("[data-content] p")
+  return {
+    callout: document.querySelector('[data-callout="warn"]')?.textContent ?? null,
+    rc: document.querySelector("[data-rootcause]")?.textContent ?? null,
+    failNode: !!document.querySelector("svg [data-fail]"),
+    edgeLabel: document.querySelector("svg [data-edge-label]")?.getAttribute("data-edge-label") ?? null,
+    edgeLabels: [...document.querySelectorAll("svg [data-edge-label]")].map(x => x.getAttribute("data-edge-label")),
+    toolbar: !!document.querySelector("[data-toolbar]"),
+    lh: p ? getComputedStyle(p).lineHeight : null, fs: p ? getComputedStyle(p).fontSize : null,
+  }
+})
+
+test("callout / summary.rootCause / flow 失败节点与边标注 / 工具栏与正文行距：真实内容三风格渲染", async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, {
+    summary: { point: "RCOK", text: "摘要。", points: ["要点一"], rootCause: RC },
+    blocks: [
+      { ...CALLOUT },
+      { type: "callout", tone: "info", title: "中性提示", body: "说明文字。" },
+      { type: "callout", tone: "ok", title: "肯定结论", body: "已确认。" },
+      { type: "flow", caption: "链路", nodes: [{ id: "a", label: "甲", detail: "a", fail: true }, { id: "b", label: "乙", detail: "b" }, { id: "c", label: "丙", detail: "c" }], edges: [{ from: "a", to: "b", label: "未落库", fail: true }, { from: "a", to: "c", label: "跳过中转" }] },
+    ],
+  })
+  await renderStyles(sb, f, "gap", async (style, html) => {
+    assert.ok(html.includes('"type":"callout","tone":"warn"') && html.includes('"rootCause"') && html.includes('"edges":[{"from":"a","to":"b"'), style + "：真实内容通过 CLI 校验并注入")
+    const path = join(sb.root, "gap-" + style + ".html")
+    const x = await probe(sb, path, NEWBLOCK_FN)
+    assert.ok(x, style + "：未取到探针结果")
+    assert.match(x.callout, /冻结不影响资金安全/, style + "：callout 标题")
+    assert.match(x.callout, /未丢失/, style + "：callout 正文")
+    assert.ok(String(x.rc).includes(RC), style + "：rootCause 渲染")
+    assert.equal(x.edgeLabel, "未落库", style + "：flow 边标注")
+    assert.deepEqual(x.edgeLabels.sort(), ["未落库", "跳过中转"], style + "：相邻与非相邻边标注都渲染")
+    if (style !== "sketch") assert.ok(x.failNode, style + "：失败节点高亮")
+    assert.ok(x.toolbar, style + "：工具栏存在")
+    const ratio = parseFloat(x.lh) / parseFloat(x.fs)
+    assert.ok(ratio >= 1.6 && ratio <= 1.7, style + "：正文行距 " + ratio.toFixed(2))
+  })
+})
+
+test("工具栏：A+ 放大根字号并持久化、复制源数据写剪贴板、@media print 隐藏工具栏（headless Chrome DOM 断言）", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const f = writeContent(sb)
+  const r = run(sb, ["render", f, "--no-open", "--style", "paper", "--out", join(sb.root, "ui.html")])
+  assert.equal(r.status, 0, r.stderr)
+  const src = JSON.parse(r.stdout).path as string
+  const html = readFileSync(src, "utf8")
+  // 内嵌源数据节点：完整内容 JSON，可解析且与输入文件一致
+  const sourceText = /<script type="application\/json" id="source-data">([\s\S]*?)<\/script>/.exec(html)![1]
+  assert.deepEqual(JSON.parse(sourceText), JSON.parse(readFileSync(f, "utf8")), "source-data = 完整内容 JSON")
+  // headless + virtual time 下多个顶层定时器不触发：单击回调内嵌套定时器收尾；navigator.clipboard 是原型只读
+  // getter，测试桩用 defineProperty 装；React 合成事件用 dispatchEvent(bubbles) 触发
+  const UI = '<script>setTimeout(()=>{try{Object.defineProperty(navigator,"clipboard",{value:{writeText:t=>{window.__copied=(window.__copied||0)+t.length;return Promise.resolve()}},configurable:true});' +
+    'const click=el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));click(document.querySelector(\'[data-zoom="in"]\'));' +
+    'setTimeout(()=>{document.body.setAttribute("data-mid",document.documentElement.style.getPropertyValue("--showme-zoom"));click(document.querySelector(\'[data-zoom="out"]\'));click(document.querySelector(\'[data-copy-source]\'));' +
+    'setTimeout(()=>document.body.setAttribute("data-res",JSON.stringify({rootFs:parseFloat(getComputedStyle(document.documentElement).fontSize),zoom:document.documentElement.style.getPropertyValue("--showme-zoom"),stored:localStorage.getItem("showme-zoom"),copied:window.__copied||0,err:window.__err||null})),600)},600)}catch(e){window.__err=String(e)}},1500)</script>'
+  const path = join(sb.root, "ui2.html")
+  writeFileSync(path, html.replace("</body>", UI + "</body>"))
+  const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-ui"), "--window-size=1280,900", "--virtual-time-budget=6000", "--dump-dom", "file://" + path],
+    { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
+  const m = /data-res="([^"]*)"/.exec(dom)
+  assert.ok(m, "未取到探针结果")
+  const mid = /data-mid="([^"]*)"/.exec(dom)
+  assert.ok(mid, "未取到 A+ 中间态")
+  const x = JSON.parse(m[1].replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"))
+  assert.ok(!x.err, "页内无脚本错误：" + x.err)
+  assert.equal(mid![1], "1.15", "A+ 一次 = 1.15")
+  assert.equal(x.zoom, "1", "A− 一次回到 1")
+  assert.equal(x.stored, "1", "字号持久化到 localStorage")
+  assert.ok(Math.abs(x.rootFs - 16) < 0.5, "根字号随 CSS 变量缩放： " + x.rootFs)
+  assert.equal(x.copied, sourceText.length, "复制源数据 = source-data 内嵌内容 JSON 全文")
+  assert.match(html, /@media print/)
+})
+
+// ---------- 视觉缺陷回归：无字面井号 / flow 边标注避让与防裁 / mermaid timeline 深色配色 ----------
+// 页内探针：①标题/要点行不以 # / ## 开头 ②flow 边标注包围盒与节点文字不相交且不出画布 ③svg 容器无横向溢出 ④timeline 无纯黑填充
+const POLISH_FN = String(() => {
+  const inter = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
+  const label = document.querySelector("svg [data-edge-label]")
+  const svg = label ? (label.closest("svg") as SVGSVGElement) : null
+  const box = svg ? svg.parentElement!.getBoundingClientRect() : null
+  const labels = svg ? [...svg.querySelectorAll("[data-edge-label]")].map(t => {
+    const r = t.getBoundingClientRect()
+    return {
+      label: t.getAttribute("data-edge-label"),
+      overlap: [...svg.querySelectorAll("text")].filter(n => !n.hasAttribute("data-edge-label") && n.textContent!.trim() && inter(r, n.getBoundingClientRect())).length,
+      inBox: box ? r.left >= box.left - 1 && r.right <= box.right + 1 : false,
+    }
+  }) : []
+  const mer = [...document.querySelectorAll('[data-mermaid="on"] rect, [data-mermaid="on"] path, [data-mermaid="on"] circle, [data-mermaid="on"] polygon')]
+    .map(e => getComputedStyle(e).fill)
+  return {
+    hash: document.body.innerText.split("\n").filter(l => /^#{1,2} /.test(l)),
+    labels,
+    clip: svg ? svg.parentElement!.scrollWidth - svg.parentElement!.clientWidth : -1,
+    black: mer.filter(f => f === "rgb(0, 0, 0)" || f === "#000" || f === "black").length,
+    merCount: mer.length,
+    // mermaid 配色融入主题：实心填充去重、盒内文字色、页面前景/卡片底色作对照
+    merFills: [...new Set(mer.filter(f => f && f !== "none"))],
+    merText: [...new Set([...document.querySelectorAll('[data-mermaid="on"] text')].map(t => getComputedStyle(t).fill))],
+    pageFg: getComputedStyle(document.querySelector("[data-content] p") ?? document.body).color,
+    termPoint: [...document.querySelectorAll("[data-point]")].map(e => e.textContent),
+  }
+})
+
+test("视觉缺陷回归：①无字面井号标题/要点 ②flow 边标注不压节点文字不出画布 ③svg 容器无横向溢出 ④mermaid timeline 无纯黑/高饱和糖果填充且文字随前景（三风格 × 深浅主题，headless）", { skip: (!existsSync(CHROME) || !existsSync(NM_DIR)) && "缺 Chrome 或真实 renderer/node_modules" }, async () => {
+  for (const theme of ["dark", "light"] as const) {
+  const sb = sandbox({ system: { theme } })
+  // mermaid timeline 要真渲染：这一例指向真实 renderer/node_modules（只读，不动基线 mtime）
+  const env = { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }
+  const f = writeContent(sb, { blocks: [
+    { type: "heading", text: "结算现状" },
+    { type: "table", caption: "对账", point: "MySQL 已结算，CK 冻结中", columns: ["库", "状态"], rows: [["MySQL", "✓ 已结算"], ["CK", "✗ 冻结中"]] },
+    // 6 节点保证三风格都是多行布局：sketch 的 minScale 缩放会放更多列，单行布局里跨节点直连无行间空隙可避让（figures.tsx 已知 shortcut）
+    { type: "flow", caption: "机制", nodes: [
+      { id: "n1", label: "请求进入", detail: "参数校验" }, { id: "n2", label: "结算处理", detail: "写流水" }, { id: "n3", label: "失败分支", detail: "冻结账户" },
+      { id: "n4", label: "归档收尾", detail: "记录结果" }, { id: "n5", label: "对账复核", detail: "核对流水" }, { id: "n6", label: "通知下游", detail: "推送结果" },
+    ], edges: [
+      { from: "n1", to: "n2", label: "相邻标注" },
+      { from: "n1", to: "n3", label: "跨节点标注", fail: true },
+      { from: "n5", to: "n6", label: "靠右长标注：写入冻结台账并通知下游" },
+    ] },
+    { type: "mermaid", caption: "时间线", code: "timeline\n    title 结算时间线\n    section 已结算\n      MySQL 切流 : 完成校验\n    section 冻结中\n      CK 观察期 : 保持只读" },
+  ] })
+  for (const style of sm.STYLES) {
+    const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", join(sb.root, "polish-" + style + ".html")], { cwd: sb.root, env, encoding: "utf8" })
+    assert.equal(r.status, 0, r.stderr)
+    // mermaid 5.7MB 内联脚本解析重，探针延时与虚拟时间预算调大
+    const x = await probe(sb, JSON.parse(r.stdout).path, POLISH_FN, "1280,900", 8000, 60000)
+    assert.ok(x, style + "：未取到探针结果")
+    assert.deepEqual(x.hash, [], style + "：可见文本无井号前缀行 " + JSON.stringify(x.hash))
+    assert.ok(x.termPoint.every((t: string) => !t.startsWith("#")), style + "：point 无井号前缀 " + JSON.stringify(x.termPoint))
+    assert.ok(x.labels.length >= 3, style + "：边标注数 " + x.labels.length)
+    for (const l of x.labels) {
+      assert.equal(l.overlap, 0, style + `：标注「${l.label}」压到 ${l.overlap} 个节点文字`)
+      assert.ok(l.inBox, style + `：标注「${l.label}」超出画布`)
+    }
+    assert.ok(x.clip <= 1, style + "：svg 容器横向溢出 " + x.clip)
+    assert.ok(x.merCount > 0, theme + "/" + style + "：timeline 未渲染出图形")
+    assert.equal(x.black, 0, theme + "/" + style + "：timeline 含纯黑填充 " + x.black + "/" + x.merCount)
+    // ⑤融入主题：实心填充全部低饱和（无 mermaid 糖果分区色），盒内文字只用前景色或中性色
+    assert.ok(x.merFills.length > 0, theme + "/" + style + "：timeline 无实心填充可断言")
+    const sat = (c: string) => { const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c); if (!m) return 0; const [r, g, b] = [+m[1], +m[2], +m[3]].map(v => v / 255); const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return mx && d / mx <= 0.25 ? 0 : d }
+    // 判「糖果色」：相对饱和度 >0.25 且通道差（绝对彩量）>0.08——深底微染面板（通道差小）不算糖果，亮蓝通道差 0.62 拦下
+    assert.deepEqual(x.merFills.filter((c: string) => sat(c) > 0.25), [], theme + "/" + style + "：timeline 含高饱和糖果填充 " + JSON.stringify(x.merFills))
+    assert.ok(x.merText.length > 0, theme + "/" + style + "：timeline 无文字可断言")
+    assert.deepEqual(x.merText.filter((c: string) => c !== x.pageFg && sat(c) > 0.25), [], theme + "/" + style + "：盒内文字偏离前景色 " + JSON.stringify({ text: x.merText, fg: x.pageFg }))
+  }
+  }
 })

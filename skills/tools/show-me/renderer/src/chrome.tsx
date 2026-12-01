@@ -79,3 +79,41 @@ export function Watermark({ page }: { page: Page }) {
       style={{ backgroundColor: "var(--foreground)", ...mask(`url("data:image/svg+xml,${encodeURIComponent(svg)}")`), printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }} />
   )
 }
+
+// 阅读器工具栏：字号 A−/A+（CSS 变量 --showme-zoom 缩放根字号，localStorage 持久化）与「复制源数据」
+// （源数据 = CLI 内嵌在 #source-data 的完整内容 JSON，复制后可再交给 show-me render 重渲染）；打印时由 index.css @media print 隐藏
+const ZOOM_KEY = "showme-zoom", ZOOM_MIN = 0.8, ZOOM_MAX = 1.4, ZOOM_STEP = 0.15
+
+export function Toolbar() {
+  const [zoom, setZoom] = useState(() => {
+    const v = parseFloat(localStorage.getItem(ZOOM_KEY) ?? "")
+    return v >= ZOOM_MIN && v <= ZOOM_MAX ? v : 1
+  })
+  useEffect(() => {
+    document.documentElement.style.setProperty("--showme-zoom", String(zoom))
+    localStorage.setItem(ZOOM_KEY, String(zoom))
+  }, [zoom])
+  const copySource = () => {
+    // 优先复制内嵌的完整内容 JSON；旧产物无 #source-data 时回落 #page-data（处理后的页面数据）
+    const t = document.getElementById("source-data")?.textContent ?? document.getElementById("page-data")?.textContent ?? ""
+    const fallback = () => {
+      const ta = document.createElement("textarea")
+      ta.value = t
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand("copy")
+      ta.remove()
+    }
+    // file:// 下 navigator.clipboard 可能不存在：直接短路到 execCommand 兜底，不吃 TypeError
+    const write = navigator.clipboard?.writeText?.bind(navigator.clipboard)
+    if (write) write(t).catch(fallback)
+    else fallback()
+  }
+  return (
+    <div data-toolbar className="fixed right-4 bottom-4 z-50 flex items-center gap-1 rounded-md border border-current/30 bg-background/90 p-1 shadow" style={{ fontSize: "12px" }}>
+      <button data-zoom="out" aria-label="缩小字号" className="px-2 py-1 hover:bg-muted" onClick={() => setZoom(z => Math.max(ZOOM_MIN, +(z - ZOOM_STEP).toFixed(2)))}>A−</button>
+      <button data-zoom="in" aria-label="放大字号" className="px-2 py-1 hover:bg-muted" onClick={() => setZoom(z => Math.min(ZOOM_MAX, +(z + ZOOM_STEP).toFixed(2)))}>A+</button>
+      <button data-copy-source aria-label="复制源数据" className="px-2 py-1 hover:bg-muted" onClick={copySource}>复制源数据</button>
+    </div>
+  )
+}

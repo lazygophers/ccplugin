@@ -13,7 +13,7 @@
 | `title` | string | 是 | 标题 |
 | `subtitle` | string | 否 | 副标题 |
 | `meta` | object | 否 | `author`（页头作者文字：string 或 string 数组，数组用「、」连接，不带链接；缺省取配置全部作者 `name`，各带 `url` 链接与 `avatar` 头像；写了 `meta.author` 时不显示头像；作者名全页只在页头作者处出现一次）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`） |
-| `summary` | object | 是 | `point`：一句话结论；`text`：摘要段落；`points`：至多 3 条要点 |
+| `summary` | object | 是 | `point`：一句话结论；`text`：摘要段落；`points`：至多 3 条要点；`rootCause`（string，可选）：根因一句话，排查 / 复盘类内容建议写，渲染为结论区醒目「根因」行 |
 | `kpis` | Kpi[] | 否 | 指标卡（2–4 个），仅科研风显示；缺省或 `[]` 不显示 |
 | `blocks` | Block[] | 是 | 正文块，至少 1 个 |
 | `conclusion` | string | 否 | 文末一句话结论；不写「一句话：」前缀，手绘风渲染器会加 |
@@ -26,28 +26,29 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写一句 `paragraph`，写本节结论。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写 `paragraph`，先给本节结论再补支撑细节（禁止单句块）。
 
 行内 Markdown：纯文字字段支持四种行内语法——`**粗体**`（含 `__粗体__`）、`*斜体*`（含 `_斜体_`）、`` `行内码` ``、`[文字](地址)` 链接。支持范围：`summary`（point / text / points）、`paragraph.text`、`list` / `steps` 的 `text` 与 `detail`、`point`、`note`（table / kv / chart / code / diff / mermaid；stack 的 note 标在 SVG 箭头旁，按原文显示）、`kpi.note`、`conclusion`、`changes`、`caption`、wireframe `regions[].detail`、表格单元格与表头、`kv` 键值、节标题（`heading.text`，正文标题与目录同步生效）。不支持（按原文显示）：SVG 文本（flow / graph 节点标签与 detail、stack 图层 label / detail 与 stack.note）、`code` / `codes` / `diff` 的代码与补丁本体、`wireframe regions[].label`、`list` / `steps` 的 `title`、`mermaid.code`。链接安全口径：只放行 http(s) 与相对路径；其余协议（javascript: 等）、`//` 开头的协议相对地址与不成对语法一律按普通文字原样显示，宁可保持原文不可渲染错。行内码内部不嵌套解析其他语法。
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
-| `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`appendix: true` 为附录节（规则原文、脚本、完整数据），默认折叠、点标题展开；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
-| `paragraph` | `text` | | 正文段落，行长约 44 字 |
+| `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`text` 不写 Markdown 井号前缀；支持下述行内 Markdown。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`appendix: true` 为附录节（规则原文、脚本、完整数据），默认折叠、点标题展开；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
+| `paragraph` | `text` | | 正文段落，行长约 44 字；禁止单句块，每段 2–4 句以上，含数据 / 代码位置 / 来源等可核查细节 |
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
-| `flow` | `caption`、`nodes` | `point` | 纯顺序步骤。`nodes: {id, label, detail}[]`，单行从左到右，一行放不下（缩放后说明字号低于 12px）时自动折成蛇形多排；节点按文字加宽、超宽折行 |
+| `flow` | `caption`、`nodes` | `point`、`edges` | 纯顺序步骤。`nodes: {id, label, detail, fail?}[]`，节点可选 `fail: true`（失败节点高亮）；可选 `edges: {from, to, label?, fail?}[]`，`from` / `to` 引用节点 `id`，`label` 为边标注、`fail: true` 为警示色边（把根因标注在边上）。单行从左到右，一行放不下（缩放后说明字号低于 12px）时自动折成蛇形多排；节点按文字加宽、超宽折行 |
 | `graph` | `caption`、`nodes`、`edges` | `point`、`direction` | 有向图，用于有分叉或合并的结构（git 分叉、调用树、架构依赖）。`nodes: {id, label, detail?}[]`；`edges: {from, to, label?}[]`，`from` / `to` 引用节点 `id`，不得成环；`direction`：`LR`（缺省，左→右）或 `TB`（上→下），`LR` 横排放不下（缩放后说明字号低于 12px）时自动改为 `TB`。自动分层：层号为最长前驱链长度，节点优先沿用前驱所在的行（车道），分叉出的节点另起一行 |
-| `table` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | `columns: string[]`，`rows: string[][]`；`mono` 指定等宽显示的列下标；`note` 为表后解读（≤80 字，写跨行比较得出的结论），三种风格都显示在表后 |
-| `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形，用于配置项 / 术语表；缺省第 0 列等宽 |
+| `table` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | `columns: string[]`，`rows: string[][]`；单元格字符串以 `✓ ` / `✗ ` / `! ` 开头时渲染为 ok / bad / warn 状态徽标（前缀不显示，JSON 仍是纯字符串）；`mono` 指定等宽显示的列下标；`note` 为表后解读（≤80 字，写跨行比较得出的结论），三种风格都显示在表后 |
+| `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形（含 `✓ ` / `✗ ` / `! ` 徽标单元格），用于配置项 / 术语表；缺省第 0 列等宽 |
 | `chart` | `caption`、`unit`、`series`、`data` | `point`、`note`、`total`、`kind`、`nodes`、`links` | `kind` 缺省 / `bar` 为分组柱状图（模板内自绘，行为不变）；其余 kind 走 ECharts（SVG 渲染）：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`。`series: {key, label}[]`；`data` 每行 `stage` 为分类名，其余键与 `series[].key` 对应、值为数字；`kind` 为 `sankey` / `graph` 时改用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`），不进 `series` / `data`；`note` 为数据说明；`total` 给出时科研风附合计公式 T<sub>total</sub> = Σ 最后一个系列（仅自绘柱状图）。ECharts 未安装（缺 `renderer/node_modules/echarts/dist/echarts.min.js`，安装见 README）时该块降级为数据表、页面照常生成 |
 | `code` | `caption`、`lang`、`filename`、`code` | `point` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别 |
 | `diff` | `caption`、`patch` 或 `before`+`after` | `point`、`note`、`view` | 前后差异，行级增删高亮。`patch` 为 unified diff 文本（如 `git diff` 输出）或 `before` / `after` 两段文本，二选一、都写报错；`view`：`unified`（缺省，单栏）或 `split`（相邻删 / 增行并排两栏）；`note` 为差异解读；patch 头声明的行数与实际不符时整块退回逐行原文显示 |
 | `mermaid` | `caption`、`code` | `point`、`note` | mermaid 语法图（flowchart、sequenceDiagram、stateDiagram、classDiagram、erDiagram、gantt…）。`code` 为 mermaid 图源文本，页面打开时由官方 mermaid 全量包渲染（theme base + 实际色值随三风格深浅；sketch 风 `look: "handDrawn"`）；mermaid 未安装（缺 `renderer/node_modules/mermaid/dist/mermaid.min.js`）时降级显示图源、页面照常生成 |
 | `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |
-| `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`，不是 `list` 的 `text`；缺 `detail` 报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（首节）、「需要你做的事」（末节）与时间线（`title` 写日期） |
+| `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`，不是 `list` 的 `text`；缺 `detail` 报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（靠前）、「需要你做的事」（靠后）与时间线（`title` 写日期） |
 | `stack` | `caption`、`layers` | `point`、`note` | 叠放图，`layers[0]` 为最上层（优先级最高），`layers: {label, detail}[]`；`note` 标在箭头旁 |
 | `wireframe` | `caption`、`regions` | `point` | 整页线框 ①–⑧，`regions` 依次对应页头、结论区、指标卡、正文面板、需要你做的事、出处、页脚、水印 |
 | `image` | `caption`、`src` | `point`、`alt` | `src` 为本地文件路径（相对内容 JSON 所在目录；png/jpg/gif/webp/svg）或 `data:` URI，CLI 内联；远程 URL 拒绝 |
+| `callout` | `tone`、`title`、`body` | | 提示框：`tone` 取 `warn`（警示 / 风险）、`info`（补充说明）、`ok`（已确认 / 正常）；`title` 提示标题、`body` 提示正文。整页 2–3 个以内，用法见 [blocks.md](blocks.md) callout 节 |
 
 ## 布局规则
 
@@ -64,7 +65,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
   "topic": "cache-choice",
   "type": "compare",
   "title": "会话缓存选型",
-  "summary": { "point": "选 Redis", "text": "多实例部署要求共享会话，进程内 LRU 做不到。", "points": ["多实例共享是硬约束"] },
+  "summary": { "point": "选 Redis", "rootCause": "多实例部署下进程内缓存无法共享会话", "text": "多实例部署要求共享会话，进程内 LRU 做不到。", "points": ["多实例共享是硬约束"] },
   "blocks": [
     { "type": "heading", "text": "对比" },
     { "type": "table", "caption": "两种方案", "columns": ["维度", "Redis", "LRU"], "rows": [["多实例共享", "支持", "不支持"]] }

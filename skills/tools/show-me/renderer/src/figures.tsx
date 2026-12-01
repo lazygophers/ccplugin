@@ -3,7 +3,7 @@ import typescript from "highlight.js/lib/languages/typescript"
 import bash from "highlight.js/lib/languages/bash"
 import json from "highlight.js/lib/languages/json"
 import { useLayoutEffect, useRef, useState } from "react"
-import type { ChartBlock, DiffBlock, FlowNode, GraphBlock } from "@/types"
+import type { ChartBlock, DiffBlock, FlowEdge, FlowNode, GraphBlock } from "@/types"
 
 hljs.registerLanguage("typescript", typescript)
 hljs.registerLanguage("bash", bash)
@@ -92,12 +92,54 @@ export function BoxText({ b, i, cx, y, y0, gap, fs, labelProps, detailProps }: {
   </>
 }
 
-export function Flow({ nodes, style, cols = 3 }: { nodes: FlowNode[]; style: "paper" | "terminal"; cols?: number }) {
+// 边标注定位：背景衬垫包围盒（估算文字宽 + 上下 pad），x 夹在画布内防裁切；与任一节点框相交时沿 y 逐级偏移避让
+export function edgeLabelBox(lw: number, fs: number, x: number, y: number, anchor: "middle" | "start", rects: { x: number; y: number; w: number; h: number }[], width: number, height: number, pad = 5) {
+  const w = lw + pad * 2, h = fs + pad * 2
+  const rx = Math.min(Math.max((anchor === "middle" ? x - w / 2 : x - pad), 2), Math.max(2, width - w - 2))
+  const hit = (ry: number) => rects.some(r => rx < r.x + r.w && rx + w > r.x && ry < r.y + r.h && ry + h > r.y)
+  let ry = y - h / 2
+  if (hit(ry)) for (const d of [-1, 1]) {
+    const t = [12, 24, 36, 48, 64, 80].map(o => ry + d * o).find(t => t >= 2 && t + h <= height - 2 && !hit(t))
+    if (t != null) { ry = t; break }
+  }
+  return { rx, ry, rw: w, rh: h, tx: anchor === "middle" ? rx + w / 2 : rx + pad, ty: ry + pad + fs - 2 }
+}
+
+export function Flow({ nodes, edges: marked, style, cols = 3 }: { nodes: FlowNode[]; edges?: FlowEdge[]; style: "paper" | "terminal"; cols?: number }) {
   const tag = (i: number, n: FlowNode) => (style === "terminal" ? `[${String(i + 1).padStart(2, "0")}] ${n.label}` : n.label)
   const box = nodeBox(nodes.map((n, i) => ({ label: tag(i, n), detail: n.detail })), { minW: W, maxW: 280, h: H, fs: [15, 12], lh: [19, 16], pad: 12 })
   const [ref, cw] = useWidth<HTMLDivElement>()
   const { pos, edges, width, height } = layout(nodes.length, Math.min(cols, fitCols(nodes.length, box.w, GX, cw, 1)), box.w, box.h)
   const stroke = style === "terminal" ? "var(--primary)" : "var(--foreground)"
+  const FAIL = "var(--destructive)"
+  // 边标注：按 from / to 引用节点 id；相邻对挂到自动布局的那条边上，非相邻对画补充直连线
+  const idx = new Map(nodes.map((n, i) => [n.id, i]))
+  const extra = (marked ?? []).flatMap(e => {
+    const a = idx.get(e.from), b = idx.get(e.to)
+    if (a == null || b == null || b === a + 1) return []
+    const p = pos[a], q = pos[b]
+    const same = p.y === q.y, dir = same ? (q.x > p.x ? 1 : -1) : 1
+    const [x1, y1, x2, y2] = same ? [p.x + box.w / 2 + dir * (box.w / 2 + 6), p.y + box.h / 2, q.x + box.w / 2 - dir * (box.w / 2 + 6), q.y + box.h / 2]
+      : [p.x + box.w / 2, p.y + box.h + 6, q.x + box.w / 2, q.y - 6]
+    // shortcut: 非相邻边画直连线，可能穿过中间节点；需要绕行时再引入虚拟节点
+    return [{ ...e, x1, y1, x2, y2 }]
+  })
+  const labels = (marked ?? []).flatMap(e => {
+    const a = idx.get(e.from), b = idx.get(e.to)
+    if (a == null || b == null || !e.label) return []
+    const g = b === a + 1 ? edges[a] : extra.find(x => x.from === e.from && x.to === e.to)
+    if (!g) return []
+    const horiz = g.y1 === g.y2
+    const anchor = (horiz ? "middle" : "start") as "middle" | "start"
+    const b2 = edgeLabelBox(textW(e.label, 12), 12, horiz ? (g.x1 + g.x2) / 2 : g.x1 + 8, horiz ? g.y1 - 6 : (g.y1 + g.y2) / 2, anchor,
+      pos.map(p => ({ x: p.x, y: p.y, w: box.w, h: box.h })), width, height)
+    return [{ ...e, ...b2, anchor }]
+  })
+  const isFail = (e: { from: string; to: string; fail?: boolean }) => {
+    if (e.fail) return true
+    const a = idx.get(e.from), b = idx.get(e.to)
+    return !!(a != null && b != null && b === a + 1 && nodes[a].fail && nodes[b].fail)
+  }
   return (
     <div ref={ref}>
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={nodes.map(n => n.label).join(" → ")}>
@@ -105,16 +147,33 @@ export function Flow({ nodes, style, cols = 3 }: { nodes: FlowNode[]; style: "pa
         <marker id={`arrow-${style}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill={stroke} />
         </marker>
+        <marker id={`arrow-${style}-fail`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill={FAIL} />
+        </marker>
       </defs>
       <g>
           {pos.map((p, i) => (
             <rect key={i} x={p.x} y={p.y} width={box.w} height={box.h} rx={style === "terminal" ? 0 : 2}
-              fill={style === "terminal" ? "var(--card)" : "none"} stroke={stroke} strokeWidth={1} strokeDasharray={style === "terminal" && i % 2 ? "4 3" : undefined} />
+              fill={style === "terminal" ? "var(--card)" : "none"} stroke={nodes[i].fail ? FAIL : stroke} strokeWidth={nodes[i].fail ? 2 : 1}
+              data-fail={nodes[i].fail || undefined} strokeDasharray={style === "terminal" && i % 2 ? "4 3" : undefined} />
           ))}
-          {edges.map((e, i) => (
-            <line key={i} {...e} stroke={stroke} strokeWidth={1.2} markerEnd={`url(#arrow-${style})`} />
+          {edges.map((e, i) => {
+            const pair = marked?.find(m => idx.get(m.from) === i && idx.get(m.to) === i + 1)
+            const fail = pair ? !!isFail(pair) : !!(nodes[i].fail && nodes[i + 1].fail)
+            return <line key={i} {...e} stroke={fail ? FAIL : stroke} strokeWidth={1.2} markerEnd={`url(#arrow-${style}${fail ? "-fail" : ""})`} />
+          })}
+          {extra.map((e, i) => (
+            <line key={"x" + i} x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} stroke={e.fail ? FAIL : stroke} strokeWidth={1.2}
+              strokeDasharray={e.fail ? undefined : "4 3"} markerEnd={`url(#arrow-${style}${e.fail ? "-fail" : ""})`} />
           ))}
       </g>
+      {labels.map((l, i) => (
+        <g key={"l" + i}>
+          <rect x={l.rx} y={l.ry} width={l.rw} height={l.rh} rx={4} fill="var(--background)" />
+          <text x={l.tx} y={l.ty} textAnchor={l.anchor} fontSize={12}
+            data-edge-label={l.label} className={l.fail ? undefined : "fill-muted-foreground"} fill={l.fail ? FAIL : undefined}>{l.label}</text>
+        </g>
+      ))}
       {nodes.map((n, i) => (
         <g key={n.id}>
           <BoxText b={box} i={i} cx={pos[i].x + box.w / 2} y={pos[i].y} y0={28} gap={20} fs={[15, 12]}

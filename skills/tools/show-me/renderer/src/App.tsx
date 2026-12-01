@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Code, CodePanes, DataChart, DiffView, Flow, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
 import { MermaidView } from "@/mermaid"
-import { MetaLine, PageFooter, PatternMark, Watermark, WmImg } from "@/chrome"
+import { MetaLine, PageFooter, PatternMark, Toolbar, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
 import { END_ID, Fold, secId, sections, SectionGrid, CellText, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
@@ -86,8 +86,16 @@ function DevPage({ page }: { page: Page }) {
       case "paragraph": return <p data-lead={lead || undefined} className={lead ? "font-semibold" : "text-muted-foreground"}><InlineText text={b.text} /></p>
       case "flow": return (
         <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="architecture">
-          <div className="p-4"><Flow nodes={b.nodes} style="terminal" cols={b.nodes.length} /></div>
+          <div className="p-4"><Flow nodes={b.nodes} edges={b.edges} style="terminal" cols={b.nodes.length} /></div>
         </Window>)
+      case "callout": {
+        const icon = b.tone === "ok" ? "✓" : b.tone === "warn" ? "!" : "i"
+        return (
+          <div data-callout={b.tone} className="rounded-md border border-foreground/30 border-l-2 p-4" style={{ borderLeftColor: `var(--tone-${b.tone})` }}>
+            <p className="font-semibold" style={{ color: `var(--tone-${b.tone})` }}>{icon} <InlineText text={b.title} /></p>
+            <p className="text-muted-foreground"><InlineText text={b.body} /></p>
+          </div>)
+      }
       case "graph": return (
         <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="graph">
           <div className="flex justify-center p-4"><Graph block={b} style="terminal" /></div>
@@ -157,11 +165,12 @@ function DevPage({ page }: { page: Page }) {
       {/* 页头：标题 → TL;DR（一句话结论 → 要点 → 摘要）→ 副标题与元信息 */}
       <header className="flex flex-col gap-1">
         <p className="text-muted-foreground">~/docs/{page.topic ?? "show-me"} <span className="text-primary">v{page.meta.version ?? 1}</span> $ cat {page.topic ?? "index"}.md</p>
-        <h1 className="font-heading text-2xl font-bold"><span className="text-primary"># </span>{page.title}</h1>
+        <h1 className="font-heading text-2xl font-bold">{page.title}</h1>
       </header>
       <Window title="TL;DR" badge="summary">
         <div className="flex flex-col gap-3 p-4">
           <p data-headpoint className="text-[28px] font-semibold leading-snug"><span className="text-primary">&gt; </span><InlineText text={page.summary.point} /></p>
+          {page.summary.rootCause && <p data-rootcause className="font-semibold text-(--destructive)"><span>! 根因 </span><InlineText text={page.summary.rootCause} /></p>}
           {page.summary.points.length > 0 && <ul data-headpoints className="flex flex-col">
             {page.summary.points.map((p, i) => <li key={`${i}-${p}`}><span className="text-primary">✓ </span><InlineText text={p} /></li>)}
           </ul>}
@@ -175,8 +184,8 @@ function DevPage({ page }: { page: Page }) {
       <SectionGrid>
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
-            <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span><CellText text={s.title} /></h2>}>
-              {s.items.map(it => <div key={it.i} data-block={it.b.type} className="rounded-md border border-foreground/30 p-4">{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"># <InlineText text={it.b.point} /></p>}{block(it)}</div>)}
+            <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><CellText text={s.title} /></h2>}>
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className="rounded-md border border-foreground/30 p-4">{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"><InlineText text={it.b.point} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
               </section>}
@@ -185,7 +194,7 @@ function DevPage({ page }: { page: Page }) {
         ))}
       </SectionGrid>
       {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-7">
-        <h2 className="mt-4 font-heading text-lg font-semibold"><span className="text-primary">## </span>结论</h2>
+        <h2 className="mt-4 font-heading text-lg font-semibold">结论</h2>
         <p className="rounded-md border border-foreground/30 p-4"><InlineText text={page.conclusion} /></p>
       </section>}
       {!secs.some(s => s.appendix) && <><Separator />
@@ -210,6 +219,7 @@ export default function App({ page: raw }: { page: Page }) {
           {STYLE === "terminal" && <DevPage page={page} />}
         </TocLayout>
         <PageFooter page={page} />
+        <Toolbar />
       </div>
     </div>
   )
