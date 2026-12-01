@@ -873,7 +873,7 @@ const TYPO_FN = String(() => {
   }
 })
 
-test("排版：代码块换行无横向溢出；正文行宽 40–46 字；手绘风只留一种填充色；<640px 表格转卡片且无横向滚动；步骤纵排；正文底下无点阵", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+test("排版：代码块换行无横向溢出；正文不限宽填满宽栏；手绘风只留一种填充色；<640px 表格转卡片且无横向滚动；步骤纵排；正文底下无点阵", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
   const sb = sandbox()
   const f = writeContent(sb, {
     blocks: [{ type: "heading", text: "一" }, { type: "paragraph", text: "本节结论：".padEnd(110, "这是一段用来测量行宽的正文") + "。" },
@@ -894,7 +894,7 @@ test("排版：代码块换行无横向溢出；正文行宽 40–46 字；手�
     assert.ok(narrow.pre.every((d: number) => d <= 1), at + "窄屏代码块横向溢出 " + narrow.pre)
     assert.ok(wide.tbl.every((d: number) => d <= 1) && narrow.tbl.every((d: number) => d <= 1), at + "表格横向溢出 " + wide.tbl + " / " + narrow.tbl)
     if (style === "terminal") assert.ok(wide.cpl >= 60, at + "1280 正文应填满宽栏（不固定行宽）" + wide.cpl.toFixed(1) + " 字")
-    else assert.ok(wide.cpl >= 40 && wide.cpl <= 46, at + "1280 正文行宽 " + wide.cpl.toFixed(1) + " 字")
+    else assert.ok(wide.cpl >= 40, at + "1280 正文应填满宽栏（不限宽）" + wide.cpl.toFixed(1) + " 字")
     assert.equal(wide.steps, 4, at + "步骤项数"); assert.ok(wide.stepsDown, at + "步骤应纵向排列")
     assert.equal(wide.td.display, "table-cell", at + "宽屏仍是表格")
     assert.ok(narrow.width < 640, at + "窄屏探针宽度 " + narrow.width)

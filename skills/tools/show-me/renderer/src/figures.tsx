@@ -2,12 +2,39 @@ import hljs from "highlight.js/lib/core"
 import typescript from "highlight.js/lib/languages/typescript"
 import bash from "highlight.js/lib/languages/bash"
 import json from "highlight.js/lib/languages/json"
+import sql from "highlight.js/lib/languages/sql"
+import diff from "highlight.js/lib/languages/diff"
+import yaml from "highlight.js/lib/languages/yaml"
+import python from "highlight.js/lib/languages/python"
+import go from "highlight.js/lib/languages/go"
+import java from "highlight.js/lib/languages/java"
+import xml from "highlight.js/lib/languages/xml"
+import markdown from "highlight.js/lib/languages/markdown"
+import css from "highlight.js/lib/languages/css"
+import c from "highlight.js/lib/languages/c"
+import cpp from "highlight.js/lib/languages/cpp"
+import rust from "highlight.js/lib/languages/rust"
+import shell from "highlight.js/lib/languages/shell"
 import { useLayoutEffect, useRef, useState } from "react"
 import type { DiffBlock, GraphBlock } from "@/types"
 
 hljs.registerLanguage("typescript", typescript)
 hljs.registerLanguage("bash", bash)
 hljs.registerLanguage("json", json)
+hljs.registerLanguage("sql", sql)
+// diff 一个包同时覆盖 diff / patch 两种扩展名语义
+hljs.registerLanguage("diff", diff)
+hljs.registerLanguage("yaml", yaml)
+hljs.registerLanguage("python", python)
+hljs.registerLanguage("go", go)
+hljs.registerLanguage("java", java)
+hljs.registerLanguage("xml", xml)
+hljs.registerLanguage("markdown", markdown)
+hljs.registerLanguage("css", css)
+hljs.registerLanguage("c", c)
+hljs.registerLanguage("cpp", cpp)
+hljs.registerLanguage("rust", rust)
+hljs.registerLanguage("shell", shell)
 
 // flow 块已改走 mermaid（mermaid.tsx::FlowMermaid），手写 flow 布局 / 连线 / 边标注定位整体移除
 

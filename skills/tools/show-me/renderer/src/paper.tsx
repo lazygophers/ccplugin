@@ -75,7 +75,8 @@ function Caption({ label, title, mark, children }: { label: string; title: React
 // 一行 = 主栏 + 边栏旁注（Tufte）；宽屏下旁注在右侧栏，窄屏下旁注落到主栏下方
 function Row({ main, note, mark, full }: { main: React.ReactNode; note?: React.ReactNode; mark?: number; full?: boolean }) {
   return (
-    <div className={full ? "flex flex-col gap-3" : "grid grid-cols-1 gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_12em]"}>
+    // 不限宽：无旁注的行主栏占满整行，仅带旁注时保留 12em 边栏
+    <div className={full || !note ? "flex flex-col gap-3" : "grid grid-cols-1 gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_12em]"}>
       <div className="min-w-0">{main}</div>
       {note && (
         <aside className="border-l border-foreground/20 pl-3 text-[13px] leading-5 text-muted-foreground">

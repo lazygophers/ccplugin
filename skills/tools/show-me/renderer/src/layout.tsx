@@ -174,8 +174,8 @@ export function TocLayout({ page, children }: { page: Page; children: React.Reac
   )
 }
 
-// 正文段落行长约 44 个汉字（参照 GitHub Docs / Stripe / MDN 中文 42–45 字）
-export const measure = "max-w-[44em]"
+// 正文不限宽（用户要求）：measure 保留为空串占位，调用点模板引用不需逐处删
+export const measure = ""
 
 // 指标卡只取内容显式给出的 kpis；缺省或 [] 不显示
 export const kpis = (page: Page): Kpi[] => page.kpis ?? []
