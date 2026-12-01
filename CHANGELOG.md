@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.0.193] - 2026-04-25
 
 ### Changed
+- **ask-me 单题也走 UI**：CHECKPOINT 从「两题以上必须 UI」改为「任何需要用户回答的提问（含单题）都走 `ask`」，删除「单题直接在对话里问」的兜底（回退顺序例外保留）
 - **全量插件审查**：修复所有插件的版本滞后、配置错误、安全问题
 - **语言插件版本更新**：C23/C++26/C#14/.NET10/Go1.26/Java25/TS6.0/Python3.14/Rust1.95/Flutter3.41
 - **Agent description 精简**：移除冗余 `<example>` 块，改为触发词格式
