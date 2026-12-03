@@ -1358,16 +1358,16 @@ function showSubmissionConfirmation(): void {
   document.querySelector('.submission-overlay')?.remove();
   if (submissionConfirmationTimer) clearTimeout(submissionConfirmationTimer);
   if (submissionConfirmationInterval) clearInterval(submissionConfirmationInterval);
-  // 手动路径（create）没有进程在等提交，Agent 全靠用户回会话里说一声。自动关页
-  // 会把「回复已提交」那张卡一起关掉，用户不知道下一步、Agent 永远收不到——所以
-  // 只有 ask 路径（磁盘轮询、提交即醒）才倒计时关页。
+  // 两条路径都倒计时关页：direct（ask）提交即唤醒等待的 Agent；manual（create）
+  // 没有进程在等，靠确认卡上的「回会话说已提交」指引交代下一步，3 秒后由服务端关页。
   const direct = bundle?.ask?.deliveryMode === 'direct';
-  if (!direct) return;
 
   const overlay = element('div', 'submission-overlay');
   const card = element('div', 'submission-confirmation');
-  const title = element('strong', 'submission-confirmation-title', '已提交给 Agent');
-  const message = element('p', 'submission-confirmation-message', '答案已安全保存，Agent 正在继续工作。');
+  const title = element('strong', 'submission-confirmation-title', direct ? '已提交给 Agent' : '已提交');
+  const message = element('p', 'submission-confirmation-message', direct
+    ? '答案已安全保存，Agent 正在继续工作。'
+    : '答案已安全保存，请回到 Agent 会话回复「已提交」继续。');
   const countdown = element('span', 'submission-confirmation-countdown', '此页面将在 3 秒后自动关闭');
   let remaining = 3;
 
@@ -1575,7 +1575,7 @@ function renderSubmitDock(container: HTMLElement): void {
       'submit-readme',
       directReturn
         ? '提交后 Agent 会立即用你的答案继续工作，提交后不可再修改。'
-        : '提交后页面变为只读，请回到 Agent 会话回复「已提交」继续。',
+        : '提交后显示确认卡，3 秒后页面自动关闭；请回到 Agent 会话回复「已提交」继续。',
     ));
     const status = element('div', 'dock-status');
     progressCellsElement = element('div', 'progress-cells');

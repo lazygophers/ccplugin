@@ -186,6 +186,46 @@ export async function test() {
     assert.equal(serve.code, 0, `serve 该 idle 退出：${serve.stderr}`);
     assert.ok(serve.port > 0, `serve 启动时 stdout 应带 info JSON：${serve.stdout}`);
     assert.match(serve.stderr, /idle for 0 minutes/);
+
+    // manual（create）提问提交后同样收摊：serve 在 3 秒缓冲后退出，而不是等 idle。
+    const manualServeRoot = path.join(temporaryRoot, 'manual-serve-data');
+    const manualServeChild = spawn(process.execPath, [ASK_ME_SCRIPT, 'serve', '--data-dir', manualServeRoot],
+      { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const manualServe = await new Promise<{ port: number }>((resolve, reject) => {
+      let stdout = '';
+      manualServeChild.stdout.setEncoding('utf8');
+      manualServeChild.stdout.on('data', (chunk) => {
+        stdout += chunk;
+        try { resolve({ port: JSON.parse(stdout).port }); } catch { /* 等完整一行 JSON */ }
+      });
+      manualServeChild.once('error', reject);
+      setTimeout(() => reject(new Error('manual serve did not print info')), 8000);
+    });
+    try {
+      const manualAsk = await createAsk({
+        title: '手动提交收摊',
+        questions: [{ id: 'q1', type: 'text', text: '甲' }],
+      }, { dataDir: manualServeRoot, cwd: temporaryRoot, deliveryMode: 'manual' });
+      const posted = await fetch(`http://127.0.0.1:${manualServe.port}/api/asks/${manualAsk.askId}/answers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers: [{ questionId: 'q1', customText: '答' }] }),
+      });
+      assert.equal(posted.status, 200);
+      const exited = await new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
+        let stderr = '';
+        manualServeChild.stderr.setEncoding('utf8');
+        manualServeChild.stderr.on('data', (chunk) => { stderr += chunk; });
+        const timer = setTimeout(() => reject(new Error(`manual serve did not exit after submit: ${stderr}`)), 15000);
+        manualServeChild.once('close', (code) => { clearTimeout(timer); resolve({ code, stderr }); });
+      });
+      assert.equal(exited.code, 0, `serve 该在 manual 提交后退出：${exited.stderr}`);
+      assert.match(exited.stderr, new RegExp(`serve exiting: ${manualAsk.askId} submitted`));
+    } finally {
+      if (manualServeChild.exitCode === null && manualServeChild.signalCode === null) {
+        manualServeChild.kill('SIGKILL');
+      }
+    }
   } finally {
     await fs.rm(temporaryRoot, { recursive: true, force: true });
   }
