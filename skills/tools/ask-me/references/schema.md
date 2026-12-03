@@ -19,7 +19,6 @@
 - `showWhen.optionIds` 里的选项 id 必须真实存在于被指向的题里。
 - `showWhen.matches` 必须是合法 JS 正则。
 - 单选题最多认一个推荐项，多写的会被静默丢掉徽标（不报错）。
-- 旧版字段（`sessionId` / `roundNumber` / `basedOnRound` / `sessionTitle` / `sessionSummary` / `sessionBackground`）已移除，写了直接报错指路。
 
 运行时还会对缺省值做归一：`title` 省略时取 `text` 首个非空行，多选题的 `minSelections` 省略时为 `required ? 1 : 0`，`maxSelections` 省略时为选项总数，文本题 `maxLength` 省略时为 4000。
 

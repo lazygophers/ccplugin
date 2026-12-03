@@ -38,7 +38,7 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 
 2. **理解意图并检查材料**：先确定读者、用途、要回答的问题和范围；读者未明确时用 `general`，不凭口吻猜测。意图清楚就先使用用户给定的材料，按问题检查关键事实、依据、边界和例外是否足够。只有歧义会影响结果时才澄清；能查证的缺口按授权范围补证，不能补证的标明缺失及其影响，禁止捏造。
    - 用户已有完整报告、要求直接渲染时，保留原文的事实、结构、限定与出处，不擅自改写或补入新结论；下列写作规则与保留原文冲突时以原文为准，必填摘要忠实摘取原文。发现影响理解的缺口，交付时说明。若用户授权编排草稿或材料，可按读者问题组织、精简和补证，区分事实、推断和未证实内容。
-3. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `sketch` 手绘风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份风格指南不读；确定受众后，同时只读 [references/audiences.md](references/audiences.md) 中所选受众的那一节，其余 13 节不读。
+3. **确定风格**：用户点名的风格写进内容 JSON 的 `style`；未点名时运行 `sh <本 SKILL.md 所在目录>/scripts/show-me.sh show-me.mjs config get byType.<type>`，`value` 非 null 即是，否则 `config get style` 的 `value`（未配置为 `terminal` 程序员风）。之后只读 [references/styles/<风格>.md](references/styles/)，另两份风格指南不读；确定受众后，同时只读 [references/audiences.md](references/audiences.md) 中所选受众的那一节，其余 13 节不读。
 4. **编排稿件并写内容 JSON**，写到项目 `.scratch/<feature>/content.json`。按照[写内容的规则](#写内容的规则)组织事实、选图和审读文案。确定受众：用户当轮明确指定了读者（如「给后端工程师看」）→ `audience` 取对应值；没有 → `general`；不从说话方式猜测。必填：`topic`（安全文件名，决定输出文件名）、`type`、`title`、`summary`（`point` 一句话结论 + `text` 摘要 + 至多 3 条 `points`；排查 / 复盘类加可选 `rootCause` 根因行）、`blocks`（≥1）、`references`（出处，可为空数组）。块类型与字段见 [references/content-schema.md](references/content-schema.md)。
 5. **渲染前核对**：核心问题是否答全，关键证据和例外是否可见，图形是否合适，是否有可删的套话。材料已有但正文遗漏的内容补回；资料未给且无法补证的缺口，标明缺失及影响。完整报告仅作渲染时保持原文，影响理解的遗漏或资料缺口在交付时说明。
 6. **渲染**：

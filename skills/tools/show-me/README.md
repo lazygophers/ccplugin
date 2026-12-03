@@ -49,7 +49,7 @@ sh scripts/show-me.sh show-me.mjs render .scratch/<feature>/content.json
 | 手绘风 | `sketch` | 原理讲解、复盘 |
 | 程序员风 | `terminal` | 技术方案、代码相关进度 |
 
-决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `sketch`（内置默认手绘风）。页面只打包选中的那一种风格，没有风格切换；换风格要重新渲染。
+决定顺序：`--style` 参数 > 内容 JSON 的 `style` > 配置 `byType[type]` > 配置 `style` > `terminal`（内置默认程序员风）。页面只打包选中的那一种风格，没有风格切换；换风格要重新渲染。
 
 ## 配置
 

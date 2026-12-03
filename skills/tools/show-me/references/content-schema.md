@@ -26,14 +26,14 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写 `paragraph`，先给本节结论再补支撑细节（禁止单句块）。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写 `paragraph`，先给本节结论再补支撑细节。
 
 行内 Markdown：纯文字字段支持四种行内语法——`**粗体**`（含 `__粗体__`）、`*斜体*`（含 `_斜体_`）、`` `行内码` ``、`[文字](地址)` 链接。支持范围：`summary`（point / text / points）、`paragraph.text`、`list` / `steps` 的 `text` 与 `detail`、`point`、`note`（table / kv / chart / code / diff / mermaid；stack 的 note 标在 SVG 箭头旁，按原文显示）、`kpi.note`、`conclusion`、`changes`、`caption`、wireframe `regions[].detail`、表格单元格与表头、`kv` 键值、节标题（`heading.text`，正文标题与目录同步生效）。不支持（按原文显示）：SVG 文本（flow / graph 节点标签与 detail、stack 图层 label / detail 与 stack.note）、`code` / `codes` / `diff` 的代码与补丁本体、`wireframe regions[].label`、`list` / `steps` 的 `title`、`mermaid.code`。链接安全口径：只放行 http(s) 与相对路径；其余协议（javascript: 等）、`//` 开头的协议相对地址与不成对语法一律按普通文字原样显示，宁可保持原文不可渲染错。行内码内部不嵌套解析其他语法。
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
 | `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`text` 不写 Markdown 井号前缀；支持下述行内 Markdown。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`appendix: true` 为附录节（规则原文、脚本、完整数据），默认折叠、点标题展开；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
-| `paragraph` | `text` | | 正文段落，行长约 44 字；禁止单句块，每段 2–4 句以上，含数据 / 代码位置 / 来源等可核查细节 |
+| `paragraph` | `text` | | 正文段落，行长约 44 字；句数按事实需要定，含数据 / 代码位置 / 来源等可核查细节 |
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
 | `flow` | `caption`、`nodes` | `point`、`edges` | 纯顺序步骤。`nodes: {id, label, detail, fail?}[]`，节点可选 `fail: true`（失败节点高亮）；可选 `edges: {from, to, label?, fail?}[]`，`from` / `to` 引用节点 `id`，`label` 为边标注、`fail: true` 为警示色边（把根因标注在边上）。由 mermaid 图库按图源排布（横排为主，长链自动换行 / 竖排，布局归图库，模板不自绘） |
 | `graph` | `caption`、`nodes`、`edges` | `point`、`direction` | 有向图，用于有分叉或合并的结构（git 分叉、调用树、架构依赖）。`nodes: {id, label, detail?}[]`；`edges: {from, to, label?}[]`，`from` / `to` 引用节点 `id`，不得成环；`direction`：`LR`（缺省，左→右）或 `TB`（上→下），`LR` 横排放不下（缩放后说明字号低于 12px）时自动改为 `TB`。自动分层：层号为最长前驱链长度，节点优先沿用前驱所在的行（车道），分叉出的节点另起一行 |

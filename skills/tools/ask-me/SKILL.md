@@ -17,13 +17,11 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
 | **故障恢复 `resume`** | 仅「故障速查」表列出的情况 | `status: "submitted"` 里就是完整答案 |
 | **手动回退 `create`** | `ask` 确实用不了的最后手段（create 提交后同样 3 秒自动关页、服务收摊，确认卡提示回会话回复「已提交」） | 用户回复「已提交」后跑 `resume` |
 
-选错路径的代价都在后文用 🔴 标出。先读总览再往下走，不要跳进某条路径的细节里出不来。
-
-🔴 **红线清单只有一份，在文末的「反模式」表**——每行三列：不要做什么、为什么、改成什么。每次准备发命令或回话之前对照一遍。（中间各节里的 🔴 是就地提醒，不是另一份清单。）
+红线集中在文末的「反模式」表（三列：不要做什么、为什么、改成什么）；中间各节的 🔴 是就地提醒，不是另一份清单。
 
 ## 判断是否使用 UI
 
-🔴 **CHECKPOINT**：任何需要用户回答的提问——哪怕只有一题——都必须使用 UI，走 `ask`，不在对话里直接问。答案依赖前一题的问题写成同一次提问里的条件题（`showWhen`，见第 3 步）；只有需要 Agent 拿到答案后重新推理才能提出的问题，才留到下一次 `ask`。更正或补充已提交的答案同样再发起一次 `ask`——哪怕只有一题，因为对话里口头确认不落盘，后续流程读不到它。只有「回退顺序」里列出的渠道全部不可用时，才允许对话里的编号文本问题。
+任何需要用户回答的提问——哪怕只有一题——都必须使用 UI，走 `ask`，不在对话里直接问。答案依赖前一题的问题写成同一次提问里的条件题（`showWhen`，见第 3 步）；只有需要 Agent 拿到答案后重新推理才能提出的问题，才留到下一次 `ask`。更正或补充已提交的答案同样再发起一次 `ask`——哪怕只有一题，因为对话里口头确认不落盘，后续流程读不到它。只有「回退顺序」里列出的渠道全部不可用时，才允许对话里的编号文本问题。
 
 对 `grill-me`、`grill-with-docs`、头脑风暴，或其他确认与问题收集类工作流，只要包含需要用户回答的问题（含单题），一律使用 UI。
 
@@ -41,7 +39,7 @@ description: 开一个本地网页表单，一次把多个问题摆给用户、�
 
 1. 把包含本 `SKILL.md` 的目录解析为 `ASK_ME_SKILL_DIR`。
 2. 创建 JSON 前先读两份文件：[references/questionset.schema.json](references/questionset.schema.json) 是字段清单本身（JSON Schema 2020-12，每个字段带中文说明），[references/schema.md](references/schema.md) 讲 schema 表达不了的部分——跨字段硬规则、页面实际行为、为什么这样写。[references/example-question-set.json](references/example-question-set.json) 是一份可直接复制改字段的完整起手模板（单选 / 多选 / 自由文本各一题，带推荐答案和上下文字段）。
-3. 创建 QuestionSet JSON 文件。字段名与类型以 [references/questionset.schema.json](references/questionset.schema.json) 为准，禁止凭记忆写字段名；动手前先读该 schema 和 [references/schema.md](references/schema.md)。每次 `ask` 都是一次独立提问，id 由 CLI 自动生成。旧版字段（`sessionId` / `roundNumber` / `basedOnRound` / `sessionTitle` / `sessionSummary` / `sessionBackground`）已全部移除，写了会报错指路。以下七条逐条过一遍：
+3. 创建 QuestionSet JSON 文件。字段名与类型以 [references/questionset.schema.json](references/questionset.schema.json) 为准，禁止凭记忆写字段名；动手前先读该 schema 和 [references/schema.md](references/schema.md)。每次 `ask` 都是一次独立提问，id 由 CLI 自动生成。以下七条逐条过一遍：
 
    - **必写字段**：每道题必写两个字段：`type`（`single` / `multiple` / `text`，**没有默认值，漏写报错**）和 `text`（问题正文，问题本身和描述都写在这里）。
    - **选填题**：允许留空的题必须显式写 `"required": false`——`required` 默认 `true`，漏写就是必填，页面挂「必填」徽标、留空挡提交。**别在 `text` 里写「（可留空）」代替这个字段**：文案和徽标对不上，用户只能被迫编一句。「还有别的补充吗」「其他备注」「可选参数」这类题一律 `type: "text"` + `"required": false`。
@@ -97,7 +95,7 @@ sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh resume --id <askId>
 
 ## 手动回退与恢复
 
-🔴 **CHECKPOINT：这是最后手段，只在 `ask` 确实用不了时才走**——它是唯一需要用户回复「已提交」的路径。`ask` 在后台运行**不算**用不了，那是标准路径，按上面等通知即可。
+这是最后手段，只在 `ask` 确实用不了时才走——它是唯一需要用户回复「已提交」的路径。`ask` 在后台运行**不算**用不了，那是标准路径，按上面等通知即可。
 
 出现以下情况时走分离式（detached）流程：前台工具调用无法保持活跃、Bash 被换成 MCP 沙箱工具（沙箱后台没有完成通知，见故障速查表）、本地浏览器连不上临时服务、或需要恢复一个被中断的直连提问：
 
@@ -143,14 +141,12 @@ sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh create --input <questions.json>
 
 ## 反模式：这些事一次都不要做
 
-每次准备发命令或回话之前，对照一遍。
-
 | 🔴 不要做 | 为什么 | 改成 |
 |---|---|---|
 | 用 `nohup ... &` 之类手写后台 | harness 收不到退出事件，整条链路退回人工追问 | 用 harness 自己的后台机制 |
 | stdout 不重定向，直接从任务输出解析结果 | 两股输出混在一起，`JSON.parse` 必然失败 | `> <run>.stdout.json`，stderr 留在控制台 |
 | 把 stderr 也重定向进文件 | URL 和 `ask-me-id` 被埋进文件，用户看不到，页面没弹出来就没法自己打开 | 只重定向 stdout |
-| `sleep` 轮询、催用户、让用户回复「已提交」 | 后台任务的完成通知就是唤醒信号，等它即可 | 启动后立刻结束本轮 |
+| 标准 `ask` 路径下 `sleep` 轮询、催用户、让用户回复「已提交」 | 后台任务的完成通知就是唤醒信号，等它即可 | 启动后立刻结束本轮 |
 | 从任务输出里找答案，或手拼 `.ask-me/` 路径 | 任务输出只有 stderr 的进度行，答案不在那里 | 答案读 `<run>.stdout.json` 或跑 `resume`；任务输出只用来取 URL、`ask-me-id` 和报错 |
 | `解析 ; rm <run>.stdout.json` 一条命令串着跑，或按 `answers[]` 取答案 | 标准 `ask` 的提问目录已删，stdout 文件是唯一副本；顶层 `answers` 是对象，取值路径猜错解析就失败，`rm` 照跑，答案丢失 | 一条命令读 `answers.answers[]` 并核对；读到后另起一条命令删文件 |
 | 正文里写光秃秃的文件路径 | 页面上点不开，用户要自己去文件管理器里找 | 写成 Markdown 链接 `[报告](.scratch/report.html)`，点开就是页内弹层预览 |
@@ -158,7 +154,6 @@ sh <ASK_ME_SKILL_DIR>/scripts/ask-me.sh create --input <questions.json>
 | 写只有一个选项的选择题 | 脚本硬拒收，整批问题连会话都建不起来 | 补足第二个真实互斥的选项，或改成 `type: "text"` |
 | 在 `text` 里写「（可留空）」却不写 `"required": false` | `required` 默认 `true`，页面照挂「必填」徽标、留空挡提交，文案和校验对不上 | 选填题显式写 `"required": false` |
 | 漏写 `type`，或把选项写成字符串 | 两者都硬拒收，整批问题连会话都建不起来 | `type` 三选一必写；选项一律写成带 `text` 的 JSON 对象 |
-| 用题级 `recommendedOptionIds` 标推荐 | 已经不认这个字段，脚本会报错 | 推荐写在选项里：`"recommended": true` 配 `"reason"` |
 | 让 `showWhen` 指向排在后面的题 | 顺序即依赖序，向后引用会被硬拒收 | 把触发题排到前面 |
 | 因为「问题有依赖」就拆成多次 ask | 每次都要重开浏览器、Agent 也要多醒一次 | 同一次提问里用 `showWhen` 做分支 |
 | 覆盖已提交的问题或答案 | `answers.json` 提交后不可变 | 更正和补充再发起一次 `ask` |
