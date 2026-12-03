@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { cssColor, useThemeTick } from "@/echarts"
+import { DiagramTools } from "@/diagram-tools"
 import { STYLE, type FlowEdge, type FlowNode, type MermaidBlock } from "@/types"
 
 /* mermaid 图块：运行时读 window.mermaid（CLI 按需内联官方 dist，未装时降级显示源码）。
@@ -14,15 +15,16 @@ declare global {
 // 多图页并发 run 会互相丢图：全页共享一条渲染队列，initialize + run 串行执行
 let mermaidQueue: Promise<unknown> = Promise.resolve()
 
-export function MermaidView({ block, preview = false }: { block: MermaidBlock; preview?: boolean }) {
+export function MermaidView({ block }: { block: MermaidBlock }) {
   const ref = useRef<HTMLPreElement>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [opened, setOpened] = useState(false)
+  const [renderedSvg, setRenderedSvg] = useState<SVGSVGElement | null>(null)
   const tick = useThemeTick()
   useEffect(() => {
     const el = ref.current
     if (!el || !window.mermaid) return
-    mermaidQueue = mermaidQueue.then(() => {
+    let cancelled = false
+    mermaidQueue = mermaidQueue.then(async () => {
+      if (cancelled) return
       const m = window.mermaid!
       m.initialize({
       startOnLoad: false,
@@ -76,29 +78,30 @@ export function MermaidView({ block, preview = false }: { block: MermaidBlock; p
       },
       look: STYLE === "sketch" ? "handDrawn" : "classic",
       })
-      // mermaid.run 跳过 data-processed 元素，深浅切换重渲前先清掉
+      // 每次用原始图源重渲，深浅切换时 pre 里可能已是 SVG。
+      el.textContent = block.code
       delete el.dataset.processed
-      return m.run({ nodes: [el] }).then(() => {
-        const svg = el.querySelector("svg")
-        if (svg?.viewBox.baseVal.width) {
-          svg.style.width = `${svg.viewBox.baseVal.width * (preview ? 1.25 : 1)}px`
-          svg.style.maxWidth = "none"
-          svg.style.margin = "auto"
-        }
-      }).catch(() => {})
+      await m.run({ nodes: [el] })
+      if (cancelled) return
+      const svg = el.querySelector("svg")
+      if (!svg || !svg.viewBox.baseVal.width || !svg.viewBox.baseVal.height) return
+      svg.style.width = `${svg.viewBox.baseVal.width}px`
+      svg.style.maxWidth = "none"
+      svg.style.margin = "auto"
+      setRenderedSvg(svg)
+    }).catch(() => {
+      if (!cancelled) {
+        el.textContent = block.code
+        setRenderedSvg(null)
+      }
     })
+    return () => { cancelled = true }
   }, [block, tick])
-  if (!window.mermaid) return <div data-mermaid="off" className="px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap">{block.code}</div>
-  // 图源放 pre 文本里，mermaid.run 读 textContent 渲染并替换内容
   return <>
-    <pre ref={ref} data-mermaid="on" tabIndex={0} aria-label={`${block.caption}，可横向滚动`} className="mermaid overflow-auto py-2">{block.code}</pre>
-    {!preview && <>
-      <button type="button" className="px-3 py-1 border border-current" onClick={() => { setOpened(true); dialog.current?.showModal() }}>放大查看</button>
-      <dialog ref={dialog} aria-label={`${block.caption}放大预览`} onClose={() => setOpened(false)} className="fixed inset-0 m-auto max-w-[95vw] max-h-[90vh] w-full p-4 bg-background text-foreground border border-current backdrop:bg-black/60">
-        <div className="flex justify-end"><button type="button" className="px-3 py-1 border border-current" onClick={() => dialog.current?.close()}>关闭</button></div>
-        {opened && <MermaidView block={block} preview />}
-      </dialog>
-    </>}
+    <DiagramTools svg={renderedSvg} caption={block.caption} background={cssColor("--background", "#fff")} />
+    {window.mermaid
+      ? <pre ref={ref} data-mermaid="on" tabIndex={0} aria-label={`${block.caption}（Mermaid）`} className="mermaid overflow-auto py-2">{block.code}</pre>
+      : <div data-mermaid="off" className="px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap">{block.code}</div>}
   </>
 }
 

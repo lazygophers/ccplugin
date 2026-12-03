@@ -247,7 +247,7 @@ button {
 
 .workspace {
   display: grid;
-  grid-template-columns: 342px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
   min-height: 0;
   overflow: hidden;
 }
@@ -993,10 +993,6 @@ textarea {
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 1200px) {
-  .workspace {
-    grid-template-columns: 286px minmax(0, 1fr);
-  }
-
   .question-scroll {
     padding: 20px 22px 30px;
   }
