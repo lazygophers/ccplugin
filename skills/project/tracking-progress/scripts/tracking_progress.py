@@ -375,6 +375,16 @@ def iter_visible(root: Path):
                 yield Path(dirpath) / name
 
 
+def iter_search(root: Path):
+    """全文搜索遍历:进入目录前剪枝 PV_SEARCH_SKIP_DIRS,不走进依赖垃圾目录
+    再逐文件判。"""
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in PV_SEARCH_SKIP_DIRS]
+        for name in sorted(filenames):
+            if name.lower() not in JUNK_FILES:
+                yield Path(dirpath) / name
+
+
 def file_stat(path: Path):
     try:
         return path.stat()
@@ -447,28 +457,37 @@ def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
                 log_error("scan.reports", e, str(rdr))
         # 资产目录:design-demos 等按语义识别为设计样例区(任意层级);单文件
         # feature(path=scratch 根)不吸收
+        # 一次剪枝遍历(os.walk,进目录前剪隐藏目录)拿全:n_files、mtime、
+        # 设计样例目录;单文件 feature 与根不扫目录
+        walk_files: list[Path] = []
+        walk_mtimes: list[float] = []
+        ddirs: list[Path] = []
         if effort.name != ROOT and not effort.single:
-            # 任意层级的 DESIGN_DIRS 都归设计稿;隐藏目录里不找
-            ddirs = [
-                d for d in sorted(effort.path.rglob("*"))
-                if d.is_dir() and d.name in DESIGN_DIRS
-                and not any(part.startswith(".") for part in d.relative_to(effort.path).parts)
-            ]
-            effort.design_dirs = ddirs
+            for dirpath, dirnames, filenames in os.walk(effort.path):
+                dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+                if Path(dirpath) != effort.path and Path(dirpath).name in DESIGN_DIRS:
+                    ddirs.append(Path(dirpath))
+                for name in filenames:
+                    if name.lower() in JUNK_FILES:
+                        continue
+                    p = Path(dirpath) / name
+                    walk_files.append(p)
+                    st = file_stat(p)
+                    if st is not None:
+                        walk_mtimes.append(st.st_mtime)
+            # 任意层级的 DESIGN_DIRS 都归设计稿(隐藏目录已剪,不会再命中)
+            effort.design_dirs = sorted(ddirs)
             # 文件浏览器:目录里每个文件都可见,只有隐藏目录与系统垃圾被排除
-            effort.n_files = sum(1 for _ in iter_visible(effort.path))
+            effort.n_files = len(walk_files)
         effort.tasks = dedupe(effort.tasks)
         # analyse first: it splits blocked_by into real deps and dangling
         # refs, so blocking only counts ids that actually exist.
         analyse(effort)
         resolve_blocking(effort)
         if effort.name != ROOT:
-            # spec 更新时间 = 整个文件夹(递归)里文件的最后写入时间
-            effort.mtime = max(
-                (st.st_mtime for p in effort.path.rglob("*") if p.is_file()
-                 if (st := file_stat(p)) is not None),
-                default=effort.mtime,
-            )
+            # spec 更新时间 = 整个文件夹(递归)里文件的最后写入时间;
+            # 单文件 feature 无 walk,保留 effort_for_single 的文件自身 mtime
+            effort.mtime = max(walk_mtimes, default=effort.mtime)
         elif effort.tasks:
             effort.mtime = max(effort.mtime, max(t.mtime for t in effort.tasks))
 
@@ -1425,6 +1444,9 @@ IMG_MIME = {
 }
 PV_HTML_BUDGET = 600_000
 PV_IMG_BUDGET = 1_400_000
+# 全文搜索索引的文本总量上限(字节):超限停止收录,页面搜索框附近提示
+# 「索引不完整」。原实现无上限,大 .scratch 会把页面撑到不可读
+SEARCH_TEXT_BUDGET = 4_000_000
 # 视频/PDF 不进 tp-files/tp-imgs 通道、不吃预算:前端按扩展名直接用相对路径
 # src/iframe 渲染(file:// 下 <video>/<iframe> 相对路径可用),渲染失败回退 ↗
 # 必须显式跳过下面的文本嗅探:pdf 头 "%PDF-" 是 ASCII,utf-8 严格解码成功且
@@ -1512,23 +1534,38 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
     pv_budget = 2_000_000
     pv_titles: dict[str, str] = {}
 
+    # 目录遍历缓存:每个 feature 目录只走一遍,md 预览 / 附件通道 / 文件树共用
+    vis_cache: dict[str, list[Path]] = {}
+
+    def vis_of(e: Effort) -> list[Path]:
+        if e.name not in vis_cache:
+            vis_cache[e.name] = list(iter_visible(e.path))
+        return vis_cache[e.name]
+
     def add_pv(*paths) -> None:
         nonlocal pv_budget
         for p in paths:
             key = rel(str(p), scratch)
             if key in pv_files or pv_budget <= 0:
                 continue
+            st = file_stat(p)
+            if st is None:
+                continue
             try:
+                if st.st_size > pv_budget:
+                    # 超预算不整读:标题与正文预算解耦,md_title 只用前 2KB
+                    with p.open("rb") as fh:
+                        head = fh.read(2048)
+                    pv_titles[key] = md_title(
+                        head.decode("utf-8", errors="replace"), p.name)
+                    continue
                 text = p.read_text(encoding="utf-8", errors="replace")
             except FileNotFoundError:  # spec/map/decisions 等候选文件不存在是常态
                 continue
             except OSError as e:
                 log_error("render.preview_read", e, str(p))
                 continue
-            # 标题与 2MB 正文预算解耦:超预算的文件没有内联正文,仍有 h1 标题
             pv_titles[key] = md_title(text, p.name)
-            if len(text) > pv_budget:
-                continue
             pv_files[key] = text
             pv_budget -= len(text)
 
@@ -1548,7 +1585,7 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
         elif e.name != ROOT:
             # 目录树里的 md(design.md、notes.md 等附属文档)走 add_pv 的
             # 宽松解码(errors=replace);其余文本类由 rich 轮按大小公平分配
-            add_pv(*(p for p in iter_visible(e.path) if p.suffix.lower() == ".md"))
+            add_pv(*(p for p in vis_of(e) if p.suffix.lower() == ".md"))
     add_pv(*unparsed)
 
     # 附件弹窗预览:html 原文进 tp-files(前端 iframe srcdoc 渲染),图片按
@@ -1560,7 +1597,7 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
     rich: list[Path] = []
     for e in efforts:
         if e.name != ROOT and not e.single:
-            rich.extend(iter_visible(e.path))
+            rich.extend(vis_of(e))
     html_budget, img_budget = PV_HTML_BUDGET, PV_IMG_BUDGET
     seen_rich: set[str] = set()
     sized_rich = []
@@ -1569,7 +1606,7 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
             sized_rich.append((p.stat().st_size, str(p), p))
         except OSError as e:
             log_error("render.preview_stat", e, str(p))
-    for _, _, p in sorted(sized_rich):
+    for size, _, p in sorted(sized_rich):
         k = rel(str(p), scratch)
         if k in seen_rich or k in pv_files:
             continue
@@ -1580,7 +1617,7 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
             continue
         try:
             if ext == ".html":
-                if html_budget <= 0:
+                if html_budget <= 0 or size > html_budget:
                     continue
                 text = p.read_text(encoding="utf-8", errors="replace")
                 if len(text) > html_budget:
@@ -1588,7 +1625,7 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
                 pv_files[k] = text
                 html_budget -= len(text)
             elif ext in IMG_MIME:
-                if img_budget <= 0:
+                if img_budget <= 0 or size > img_budget:
                     continue
                 data = p.read_bytes()
                 if len(data) > img_budget:
@@ -1601,7 +1638,7 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
             else:
                 # 文本嗅探:前 8KB 无 NUL 且 utf-8 严格解码成功才算文本;
                 # 失败 = 二进制,不进弹窗通道(回退 ↗ 新标签)
-                if pv_budget <= 0:
+                if pv_budget <= 0 or size > pv_budget:
                     continue
                 data = p.read_bytes()
                 if len(data) > pv_budget or b"\0" in data[:8192]:
@@ -1616,24 +1653,32 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
         except UnicodeDecodeError:  # 二进制,预期内
             continue
 
-    # 搜索通道:全 .scratch 文本类全文嵌入,独立通道不吃任何预览预算,
-    # 不截断——搜索缺文件会出现「明明写了却搜不到」。嗅探规则与弹窗预览
-    # 一致:跳过视频/PDF/图片扩展,前 8KB 无 NUL 且 utf-8 严格解码成功才算
-    # 文本;progress.html 自身排除。
+    # 搜索通道:全 .scratch 文本类全文嵌入,独立通道不吃任何预览预算。
+    # 总量封顶 SEARCH_TEXT_BUDGET:超限停止收录并在搜索框附近提示「索引不完
+    # 整」,防止大 .scratch 把页面撑爆。嗅探规则与弹窗预览一致:跳过视频/PDF/
+    # 图片扩展,前 8KB 无 NUL 且 utf-8 严格解码成功才算文本;progress.html
+    # 自身排除。遍历用 iter_search(os.walk),进入依赖垃圾目录前剪枝。
     pv_search: dict[str, str] = {}
-    for p in scratch.rglob("*"):
-        if not p.is_file() or p == scratch / "progress.html":
-            continue
-        if any(part in PV_SEARCH_SKIP_DIRS for part in p.relative_to(scratch).parts):
+    search_budget = SEARCH_TEXT_BUDGET
+    search_truncated = False
+    for p in iter_search(scratch):
+        if p == scratch / "progress.html":
             continue
         ext = p.suffix.lower()
         if ext in PV_MEDIA_EXTS or ext in IMG_MIME:
             continue
+        st = file_stat(p)
+        if st is None:
+            continue
+        if st.st_size > search_budget:
+            search_truncated = True
+            break
         try:
             data = p.read_bytes()
             if b"\0" in data[:8192]:
                 continue
             pv_search[rel(str(p), scratch)] = data.decode("utf-8")
+            search_budget -= st.st_size
         except OSError as e:
             log_error("render.search_read", e, str(p))
             continue
@@ -2049,7 +2094,7 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
         # 树里(隐藏目录与系统垃圾除外)。目录条目可展开(details/summary,
         # 递归文件数),文件是叶子,条目规则与 chip 一致(文本/图片弹窗,二进制 ↗)
         if effort.n_files:
-            files = list(iter_visible(effort.path))
+            files = vis_of(effort)
             tree: dict = {}
             for f in files:
                 node = tree
@@ -2325,6 +2370,8 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
         "<label class='s-re'><input type='checkbox' id='sRe'>.*</label>",
         "<kbd>esc</kbd>",
         "</div>",
+        *( ["<div class='s-hint'>索引不完整:全文索引达上限,部分文件未收录</div>"]
+           if search_truncated else [] ),
         "<div class='s-results' id='sResults'><div class='s-hint'>输入即搜:文件夹名 / 文件名 / 内容三维度,勾选 .* 切正则</div></div>",
         "</div></div>",
         # 搜索核心:纯函数 window.tpSearch(data,q,useRe,cap),node 可独立跑
@@ -2798,6 +2845,9 @@ def main(argv: list[str]) -> int:
 
     efforts, unparsed = scan(scratch)
     out_path = scratch / "progress.html"
+    # 写出压缩:minify_html(标签间空白与注释全剥)已是单文件 HTML 的文本层
+    # 最高档,保持。不做 zlib/gzip 落盘:产物必须浏览器从 file:// 直开,
+    # 压缩字节流会破坏单文件直开语义
     out_path.write_text(minify_html(render(efforts, unparsed, scratch)), encoding="utf-8")
     print(out_path)
     return 0

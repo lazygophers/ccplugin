@@ -542,6 +542,55 @@ def test_search_channel_embeds_text_and_skips_binary(tmp_path):
     assert not any(k.startswith("node_modules/") for k in data)
 
 
+def test_search_index_caps_total_text(tmp_path, monkeypatch):
+    """索引总量上限:超 SEARCH_TEXT_BUDGET 停止收录,页面搜索框附近出现
+    「索引不完整」提示;node_modules 等垃圾目录在遍历层剪枝不进索引。"""
+    monkeypatch.setattr(tp, "SEARCH_TEXT_BUDGET", 2000)
+    scratch = tmp_path / ".scratch"
+    body = "x" * 900
+    write(scratch / "alpha" / "first.md", f"# 首篇\n\n{body}\n")
+    write(scratch / "alpha" / "second.md", f"# 次篇\n\n{body}\n")
+    write(scratch / "alpha" / "third.md", f"# 三篇\n\n{body}\n")
+    write(scratch / "node_modules" / "dep.js", "依赖垃圾 needle\n")
+    efforts, unparsed = tp.scan(scratch)
+    page = tp.render(efforts, unparsed, scratch)
+    data = _search_channel(page)
+    assert not any(k.startswith("node_modules/") for k in data)
+    assert "alpha/first.md" in data and "alpha/second.md" in data
+    assert "alpha/third.md" not in data  # 超限截断
+    assert "索引不完整" in page
+
+
+def test_preview_over_budget_no_full_read(tmp_path, monkeypatch):
+    """超 2MB 预算的 md 不整读:不进 tp-files 正文通道,标题仍取头 2KB
+    出现在 tp-titles;整份文件未被 read_text 读过。"""
+    scratch = tmp_path / ".scratch"
+    write(scratch / "alpha" / "spec.md", "# spec\n")
+    big = write(scratch / "alpha" / "big.md", "# 大文件标题\n\n" + "x" * 3_000_000 + "\n")
+    assert big.stat().st_size > 2_000_000
+    efforts, unparsed = tp.scan(scratch)
+    reads: list[str] = []
+    orig_read_text = Path.read_text
+
+    def spy_read_text(self, *a, **k):
+        reads.append(self.name)
+        return orig_read_text(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", spy_read_text)
+    page = tp.render(efforts, unparsed, scratch)
+    monkeypatch.undo()
+    m = re.search(
+        r"<script id='tp-files' type='application/json'>(.*?)</script>", page, re.S
+    )
+    files = json.loads(m.group(1))
+    assert "alpha/big.md" not in files  # 回退 ↗ 新标签,正文不嵌
+    t = re.search(
+        r"<script id='tp-titles' type='application/json'>(.*?)</script>", page, re.S
+    )
+    assert "大文件标题" in json.loads(t.group(1))["alpha/big.md"]  # 头 2KB 标题
+    assert not any(n == "big.md" for n in reads)  # 未整读(全量读走 read_text)
+
+
 def test_search_channel_escapes_script_breaker(tmp_path):
     """正文含 </script> 与 < 时经 \\u003c 转义,块结构不破、JSON 回读原样。"""
     scratch = tmp_path / ".scratch"
