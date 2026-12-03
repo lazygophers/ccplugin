@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 export function numbering(blocks: Block[]) {
   const c = { fig: 0, tab: 0, lst: 0, sec: 0 }
   return blocks.map(b =>
-    b.type === "flow" || b.type === "graph" || b.type === "chart" || b.type === "stack" || b.type === "wireframe" || b.type === "image" ? ++c.fig
+    b.type === "flow" || b.type === "graph" || b.type === "chart" || b.type === "stack" || b.type === "wireframe" || b.type === "image" || b.type === "mermaid" || b.type === "diff" ? ++c.fig
     : b.type === "table" || b.type === "kv" ? ++c.tab
     : b.type === "code" || b.type === "codes" ? ++c.lst
     : b.type === "heading" ? ++c.sec : 0)
@@ -108,9 +108,12 @@ export function InlineText({ text }: { text?: string }) {
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
 export const secId = (si: number) => "sec-" + si
 export const END_ID = "sec-end"
-export type TocEntry = { id: string; num: string; label: string }
+// 节层级：节号里的点数（"3.1" → 1），目录缩进与各风格标题字号共用
+export const depthOf = (n: number | string) => String(n).split(".").length - 1
+// depth：节号里的点数（"3.1" → 1），目录按它缩进；part 为 level:1 分部标题
+export type TocEntry = { id: string; num: string; label: string; depth?: number; part?: boolean }
 export const tocEntries = (page: Page): TocEntry[] => [
-  ...sections(page.blocks).flatMap((s, si) => (s.title ? [{ id: secId(si), num: s.n ? s.n + "　" : "", label: s.title }] : [])),
+  ...sections(page.blocks).flatMap((s, si) => (s.title ? [{ id: secId(si), num: s.n ? s.n + "　" : "", label: s.title, depth: depthOf(s.n), part: s.part }] : [])),
   ...(page.conclusion ? [{ id: END_ID, num: "", label: "结论" }] : []),
 ]
 
@@ -137,7 +140,7 @@ function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) 
         if (!segs.some(s => s.t === "text")) segs.unshift({ t: "text", v: "" })
         let numDone = false
         return (
-          <li key={e.id} className={cn("rounded-sm border-l-2 border-transparent px-2 py-1 leading-5 opacity-75 hover:opacity-100", e.id === active && "border-primary font-bold text-primary opacity-100")}>
+          <li key={e.id} style={e.depth ? { marginLeft: e.depth * 1.25 + "rem" } : undefined} className={cn("rounded-sm border-l-2 border-transparent px-2 py-1 leading-5 opacity-75 hover:opacity-100", e.part && "font-bold opacity-100", e.id === active && "border-primary font-bold text-primary opacity-100")}>
             {segs.map((sg, i) => {
               if (sg.t === "link") return <a key={i} href={sg.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{sg.v}</a>
               const num = numDone ? "" : e.num

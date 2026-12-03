@@ -29,6 +29,8 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       m.initialize({
       startOnLoad: false,
       theme: "base",
+      // 节点文字换行宽度：缺省 200px 会把中文短标签逐字折行，放宽到 360px
+      flowchart: { wrappingWidth: 360 },
       // 配色传实际色值（hex），随当前深浅取值；深浅切换时 tick 变化重渲
       themeVariables: {
         darkMode: document.documentElement.dataset.theme === "dark" || matchMedia("(prefers-color-scheme: dark)").matches,

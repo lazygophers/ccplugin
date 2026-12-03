@@ -5,7 +5,7 @@ import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circ
 import { EChartsView } from "@/echarts"
 import { FlowMermaid, MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
-import { END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
+import { depthOf, END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
@@ -167,7 +167,7 @@ export function SketchPage({ page }: { page: Page }) {
   const block = ({ b, i, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p data-lead={lead || undefined} className={`${measure} text-lg leading-8 ${lead ? "font-semibold" : ""}`}><InlineText text={b.text} /></p>
+      case "paragraph": return <p data-lead={lead || undefined} className={`${measure} text-lg leading-8 ${lead ? "border-l-4 border-foreground/60 pl-4 font-semibold" : ""}`}><InlineText text={b.text} /></p>
       case "flow": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
@@ -345,9 +345,9 @@ export function SketchPage({ page }: { page: Page }) {
       <SectionGrid className="gap-x-12 gap-y-14">
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
-            <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <h2 className="flex items-center gap-3 font-heading text-3xl font-semibold"><NumCircle n={s.n} seed={90 + si} size={48} /><CellText text={s.title} /></h2>}>
+            <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <h2 className={`flex items-center gap-3 font-heading font-semibold ${s.part ? "text-4xl" : depthOf(s.n) ? "text-2xl" : "text-3xl"}`}><NumCircle n={s.n} seed={90 + si} size={s.part ? 56 : depthOf(s.n) ? 38 : 48} /><CellText text={s.title} /></h2>}>
               {/* 自带手绘框形本的块（RoughBox 系）不再包第二层虚线框，其余块保留单层虚线框作分界 */}
-              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={SKETCH_FRAMED.has(it.b.type) ? "" : "rounded-xl border-2 border-dashed border-foreground/50 p-4"}>{block(it)}</div>)}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={SKETCH_FRAMED.has(it.b.type) || it.lead ? "" : "rounded-xl border-2 border-dashed border-foreground/50 p-4"}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
               </div>}

@@ -85,7 +85,7 @@ function DevPage({ page }: { page: Page }) {
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p data-lead={lead || undefined} className={lead ? "font-semibold" : "text-muted-foreground"}><InlineText text={b.text} /></p>
+      case "paragraph": return <p data-lead={lead || undefined} className={lead ? "border-l-2 border-primary pl-3 font-semibold" : "text-muted-foreground"}><InlineText text={b.text} /></p>
       case "flow": return (
         <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="architecture">
           <div className="p-4"><FlowMermaid block={b} /></div>
@@ -199,9 +199,10 @@ function DevPage({ page }: { page: Page }) {
       <SectionGrid>
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
-            <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && <h2 className="mt-4 font-heading text-lg font-semibold"><CellText text={s.title} /></h2>}>
+            <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && <h2 className={s.part ? "mt-8 border-b border-foreground/30 pb-2 font-heading text-2xl font-bold" : "mt-4 font-heading text-lg font-semibold"}>{s.n ? <span className="mr-3 text-primary">{s.n}</span> : null}<CellText text={s.title} /></h2>}>
               {/* 已自带卡片 / 窗口形本的块不再包第二层边框（Window 与 callout 自带框），其余块保留单层边框作分界 */}
-              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={FRAMED.has(it.b.type) ? "" : "rounded-md border border-foreground/30 p-4"}>{"point" in it.b && it.b.point && <p data-point className="mb-2 font-semibold text-primary"><InlineText text={it.b.point} /></p>}{block(it)}</div>)}
+              {/* 层级：节标题 > 本节结论（lead，左竖线、不加框）> 块；point 作块前小号强调行，贴着所属块（自测禁字面井号） */}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={FRAMED.has(it.b.type) || it.lead ? "" : "rounded-md border border-foreground/30 p-4"}>{"point" in it.b && it.b.point && <p data-point className="mb-1 font-mono text-xs text-primary"><InlineText text={it.b.point} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
                 {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
               </section>}

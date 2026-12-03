@@ -3,7 +3,7 @@ import { EChartsView } from "@/echarts"
 import { FlowMermaid, MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
+import { depthOf, END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
 
 // 编号参考文献列表；附录节内与页脚回退共用（节内不放 h2，避免节标题字重探针计入）
@@ -95,7 +95,7 @@ export function PaperPage({ page }: { page: Page }) {
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "font-semibold" : "indent-8"} ${measure}`}><InlineText text={b.text} /></p>} />
+      case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "border-l-2 border-primary pl-3 font-semibold" : "indent-8"} ${measure}`}><InlineText text={b.text} /></p>} />
       case "flow": {
         const m = ++mark
         return (
@@ -324,10 +324,11 @@ export function PaperPage({ page }: { page: Page }) {
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
             <Fold s={s} className="mt-4 flex flex-col gap-7" head={s.title && (
-              <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold">
+              <h2 className={`flex items-baseline gap-3 pb-1 font-heading ${s.part ? "mt-6 border-b-2 border-foreground text-3xl font-bold" : depthOf(s.n) ? "border-b border-foreground/30 text-xl font-semibold" : "border-b border-foreground/80 text-2xl font-semibold"}`}>
                 <span className="text-primary">{s.n}</span><CellText text={s.title} />
               </h2>)}>
-              {s.items.map(it => <div key={it.i} data-block={it.b.type} className="border-t border-foreground/30 pt-4">{block(it)}</div>)}
+              {/* 本节结论（lead）不加分隔线，靠左竖线与下方内容块区分层级 */}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={it.lead ? "" : "border-t border-foreground/30 pt-4"}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <PaperRefs refs={page.references} />}
             </Fold>
           </section>

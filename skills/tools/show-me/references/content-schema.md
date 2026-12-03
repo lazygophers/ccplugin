@@ -32,7 +32,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 | type | 必填 | 可选 | 字段说明 |
 |---|---|---|---|
-| `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`text` 不写 Markdown 井号前缀；支持下述行内 Markdown。`num` 覆盖自动节号（如 `"3.1"`）；`level: 1` 为分部标题（不带正文）；`appendix: true` 为附录节（规则原文、脚本、完整数据），默认折叠、点标题展开；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
+| `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`text` 不写 Markdown 井号前缀；支持下述行内 Markdown。`num` 覆盖自动节号（如 `"3.1"`，点数决定层级：目录缩进、标题字号逐级减小）；`level: 1` 为分部标题（不带正文，字号最大）；`appendix: true` 为附录节（只放正文引用的原始材料：规则原文、脚本、命令输出原文），默认折叠、点标题展开；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
 | `paragraph` | `text` | | 正文段落，行长约 44 字；句数按事实需要定，含数据 / 代码位置 / 来源等可核查细节 |
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
 | `flow` | `caption`、`nodes` | `point`、`edges` | 纯顺序步骤。`nodes: {id, label, detail, fail?}[]`，节点可选 `fail: true`（失败节点高亮）；可选 `edges: {from, to, label?, fail?}[]`，`from` / `to` 引用节点 `id`，`label` 为边标注、`fail: true` 为警示色边（把根因标注在边上）。由 mermaid 图库按图源排布（横排为主，长链自动换行 / 竖排，布局归图库，模板不自绘） |
