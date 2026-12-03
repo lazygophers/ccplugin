@@ -35,7 +35,7 @@ pnpm --dir <skill目录>/renderer install   # 或 yarn --cwd … / npm --prefix 
 在对话里让 Claude 写报告、讲原理或画图时自动触发；也可手动渲染（`show-me.sh` 按 mise > nvm > PATH node 选路）：
 
 ```bash
-sh scripts/show-me.sh show-me.mjs render .scratch/<feature>/content.json
+sh scripts/show-me.sh show-me.mjs render .scratch/<topic>.content.json
 # stdout: {"path": "<绝对路径>", "style": "sketch", "version": 1}
 ```
 
