@@ -29,13 +29,16 @@ ln -s <主仓>/skills/tools/show-me/renderer/node_modules <worktree>/skills/tool
 使用 `renderer/node_modules/.bin/tsc`；报 TS2688 时 `--typeRoots` 指向主仓的
 `renderer/node_modules/@types`。
 
-## 合并涉及 skill 源码进主检出后：先重建该 skill 产物再跑自测
+## skill 源码变动（合并或会话内编辑）后：先重建该 skill 产物再跑自测
 
-gitignored 的编译产物（.mjs 等）不随 git merge 更新：合并进主检出后，主检出里的
-产物仍是合并前的旧版本。此时跑自测，skill 入口脚本（先例：ask-me.sh）的自动重建
-在自测用例的受限 PATH 下会失败，报空输出假失败。固定动作：合并涉及 skill 源码的
-分支后、跑该 skill 自测前，先 `npm --prefix skills/tools/<name> run build` 重建产物
-（先例：ask-me 24h 过期批次 `ba6c591` 合并后自测假失败，重建后 EXIT=0）。
+gitignored 的编译产物（.mjs 等）不随 git merge 更新，也不会随会话内的源码编辑自动
+重建：**任何使产物过期的源码变动**——合并进主检出、或会话内 `npm run build` 之后
+又改了该 skill 的 `.mts`（测试文件 `scripts/test-*.mts` 算源码，改它同样使测试产物
+过期）——之后跑自测，skill 入口脚本（先例：ask-me.sh）的产物过期自动重建在自测
+用例的受限 PATH 下会失败（`npm not found`），报空输出假失败。固定动作：源码变动后、
+跑该 skill 自测前，先 `npm --prefix skills/tools/<name> run build` 重建产物（先例：
+ask-me 24h 过期批次 `ba6c591` 合并后自测假失败；另一次是会话内 build 后改
+test-node-routing.mts 再跑 self-test 假失败，两次重建后均 EXIT=0）。
 
 ## show-me 根目录无 package.json：`npm --prefix <show-me> run build` 报 ENOENT
 
