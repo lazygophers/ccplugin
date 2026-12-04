@@ -45,6 +45,14 @@ export async function test() {
     /image\.addEventListener\('error', \(\) => reportClientError\('prose-img'/,
     '正文图片加载失败必须上报 client-error',
   );
+  // 改写必须幂等：openPreview 克隆体重跑 rewriteLocalLinks，src 已是 /preview 形式
+  // 时要先解包，否则叠两层再次 404（先例：弹层里碎图，服务端日志 requested 是
+  // /preview?path=/preview?path=… 双层串）。
+  assert.match(
+    app,
+    /const wrapped = target\.match\(.+\);\s*if \(wrapped\) \{\s*try \{\s*target = decodeURIComponent\(wrapped\[1\]\);/,
+    '图片改写必须识别已改写的 /preview 形式并解包',
+  );
   assert.match(
     app,
     /image\.style\.cursor = 'zoom-in';\s*image\.addEventListener\('click', \(event\) => \{\s*event\.preventDefault\(\);\s*openLocalPreview\(target, ''\);/,

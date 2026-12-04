@@ -459,10 +459,18 @@ function rewriteLocalLinks(host: HTMLElement): void {
   }
   // 正文 markdown 里的 `![…](/本地路径.png)`：直接留在 src 上会被当成站内相对路径
   // 请求、404 碎图。改写成 /preview 由服务端投递（img-src 'self' 放行同源）。
+  // 必须幂等：openPreview 克隆体会重跑本函数，src 已是 /preview 形式时先解包，
+  // 不然会叠成 /preview?path=%2Fpreview%3Fpath%3D… 再次 404。
   for (const image of host.querySelectorAll<HTMLImageElement>('img[src]')) {
     const src = image.getAttribute('src');
-    const target = src ? resolveLocalTarget(src) : null;
+    let target = src ? resolveLocalTarget(src) : null;
     if (target === null) continue;
+    const wrapped = target.match(/^\/preview\?path=(.+)$/);
+    if (wrapped) {
+      try {
+        target = decodeURIComponent(wrapped[1]);
+      } catch {}
+    }
     image.src = `/preview?path=${encodeURIComponent(target)}`;
     image.classList.add('local-image');
     image.addEventListener('error', () => reportClientError('prose-img', new Error(`图片加载失败：${target}`)));
