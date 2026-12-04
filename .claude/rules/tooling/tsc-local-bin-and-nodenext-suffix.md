@@ -36,3 +36,9 @@ gitignored 的编译产物（.mjs 等）不随 git merge 更新：合并进主�
 在自测用例的受限 PATH 下会失败，报空输出假失败。固定动作：合并涉及 skill 源码的
 分支后、跑该 skill 自测前，先 `npm --prefix skills/tools/<name> run build` 重建产物
 （先例：ask-me 24h 过期批次 `ba6c591` 合并后自测假失败，重建后 EXIT=0）。
+
+## show-me 根目录无 package.json：`npm --prefix <show-me> run build` 报 ENOENT
+
+`skills/tools/show-me/` 根目录没有 package.json（先例：`npm error enoent ... show-me/package.json`）。
+改 `scripts/*.mts` 后用 `skills/tools/show-me/renderer/node_modules/.bin/tsc -p skills/tools/show-me/tsconfig.scripts.json`
+构建，不用 `npm --prefix`。

@@ -18,3 +18,9 @@ diff 的 `EXIT=1` 属预期；差异全部为「Only in <仓库侧>」的 gitign
 （先例：caveman:cavecrew-builder 改完 README 无 Bash 可用，rsync / diff /
 git add 全跑不了）。没有 Bash 的 builder agent 只负责改文件，任务书写明
 同步、diff 核对、暂存三步回落主对话补跑；要 agent 一条龙就派带 Bash 的。
+
+## `npx skills update <name>` 会用 GitHub 版本覆盖副本，并删掉 gitignored 编译产物
+
+push 前跑 update 拉到的是旧远端版本，会覆盖刚 rsync 的副本；副本里的 `.mjs` 编译产物也被清掉。
+固定顺序：先 push，再 update，最后 `diff -rq` 核对。副本里的 skill 入口脚本（先例：
+show-me.sh）首跑自动重建产物（已实测 EXIT=0），以首跑 EXIT 为准，不手工补产物。
