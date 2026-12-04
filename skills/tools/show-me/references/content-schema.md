@@ -9,7 +9,7 @@
 | `topic` | string | 是 | 主题短名，决定输出文件 `<topic>-v<N>.html` 与 `outDir` 的 `{topic}`。只允许字母（含中文）、数字、`. _ -`，首字符为字母或数字，≤80 字符，不含 `..` |
 | `type` | `research` \| `plan` \| `compare` \| `review` \| `explain` \| `report` \| `spec` | 是 | 产物类型，参与风格决定（`byType`），显示在页头 |
 | `style` | `paper` \| `sketch` \| `terminal` | 否 | 仅在用户点名风格时写；优先于配置 |
-| `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；仅在用户当轮明确指定读者时写，缺省等价 `general`，不从说话方式猜测；写作规则见 [audiences.md](audiences.md)；不进 config，无命令行参数 |
+| `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；仅在用户当轮明确指定读者时写，缺省等价 `general`，不从说话方式猜测；写作规则见 [audiences.md](audiences.md)；不进 config；渲染参数 `--audience` 优先于本字段 |
 | `title` | string | 是 | 标题 |
 | `subtitle` | string | 否 | 副标题 |
 | `meta` | object | 否 | `author`（页头作者文字：string 或 string 数组，数组用「、」连接，不带链接；缺省取配置全部作者 `name`，各带 `url` 链接与 `avatar` 头像；写了 `meta.author` 时不显示头像；作者名全页只在页头作者处出现一次）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`） |
@@ -40,7 +40,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 | `table` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | `columns: string[]`，`rows: string[][]`；单元格字符串以 `✓ ` / `✗ ` / `! ` 开头时渲染为 ok / bad / warn 状态徽标（前缀不显示，JSON 仍是纯字符串）；`mono` 指定等宽显示的列下标；`note` 为表后解读（≤80 字，写跨行比较得出的结论），三种风格都显示在表后 |
 | `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形（含 `✓ ` / `✗ ` / `! ` 徽标单元格），用于配置项 / 术语表；缺省第 0 列等宽 |
 | `chart` | `caption`、`unit`、`series`、`data` | `point`、`note`、`total`、`kind`、`nodes`、`links` | `kind` 缺省 / `bar`：paper / sketch 为模板内风格自绘柱状图（Tufte / xkcd，行为不变），terminal 走 ECharts；其余 kind 全风格走 ECharts（SVG 渲染）：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`。`series: {key, label}[]`；`data` 每行 `stage` 为分类名，其余键与 `series[].key` 对应、值为数字；`kind` 为 `sankey` / `graph` 时改用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`），不进 `series` / `data`；`note` 为数据说明；`total` 给出时科研风附合计公式 T<sub>total</sub> = Σ 最后一个系列（仅自绘柱状图）。ECharts 未安装（缺 `renderer/node_modules/echarts/dist/echarts.min.js`，安装见 README）时该块降级为数据表、页面照常生成 |
-| `code` | `caption`、`lang`、`filename`、`code` | `point` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别 |
+| `code` | `caption`、`lang`、`filename`、`code`；或 `caption`、`lang`、`src` | `point`；用 `src` 时可选 `lines`、`filename` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别。引用项目里已有的代码用 `src`（相对内容 JSON 所在目录，必须在项目根内）+ `lines`（`"18-30"` 或 `"22"`，缺省整个文件），CLI 读出这几行填进 `code`，`filename` 缺省为 `src:lines`；`code` 与 `src` 只给其一 |
 | `diff` | `caption`、`patch` 或 `before`+`after` | `point`、`note`、`view` | 前后差异，行级增删高亮。`patch` 为 unified diff 文本（如 `git diff` 输出）或 `before` / `after` 两段文本，二选一、都写报错；`view`：`unified`（缺省，单栏）或 `split`（相邻删 / 增行并排两栏）；`note` 为差异解读；patch 头声明的行数与实际不符时整块退回逐行原文显示 |
 | `mermaid` | `caption`、`code` | `point`、`note` | mermaid 语法图（flowchart、sequenceDiagram、stateDiagram、classDiagram、erDiagram、gantt…）。`code` 为 mermaid 图源文本，页面打开时由官方 mermaid 全量包渲染（theme base + 实际色值随三风格深浅；sketch 风 `look: "handDrawn"`）；mermaid 未安装（缺 `renderer/node_modules/mermaid/dist/mermaid.min.js`）时降级显示图源、页面照常生成 |
 | `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |

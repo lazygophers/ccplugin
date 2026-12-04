@@ -20,7 +20,7 @@
 | 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`） |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
 | 流程图 / 时序图等 | mermaid 语法图（flowchart、sequence、state、class、ER、gantt…） | `mermaid`：`caption` + `code`（mermaid 图源文本）；可选 `point`、`note`。页面打开时由官方 mermaid 渲染，sketch 风自动手绘 |
-| 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code` |
+| 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code`；引用项目里已有的代码写 `src` + `lines` 代替 `filename` + `code`，CLI 读真实文件行，不手抄 |
 | 并排代码 | 多文件 / 前后对照 | `codes`：`caption`、`panes` |
 | 编号步骤 | 操作步骤、需要你决定 / 做的事 | `steps`：`items`（每项 `title` + `detail`） |
 | 时间线 | 时间经过、排查 / 复盘事件序列（页面排版组件，纵向轴线 + 时间点） | `timeline`：`events`（每项 `time` + `text`，可选 `tone`），可选 `title`；写作规则见下文 timeline 块节 |
@@ -38,6 +38,30 @@
 | 显性水印 | 版权标识（默认关闭） | 配置 `watermark.visible.enabled` |
 
 其余按需块的对应：时间线用 `timeline` 块；附录用 `heading` 写 `appendix: true`（默认折叠）+ 任意块；风险与限制用 `list`。
+
+## 图表选择指南（chart 的 kind）
+
+先问读者要从数字里看出什么，再按下表选 `kind`。数字只有 1–3 个时不画图，写进正文或页头 `kpis`；读者要查精确值时用 `table`。数据来自材料，缺数据不补画。
+
+| 读者要看出什么 | kind | 数据怎么写 |
+|---|---|---|
+| 几项之间谁大谁小 | `bar`（缺省） | 每行 `data` 一项（`stage` 为项名），每个 `series` 一个指标 |
+| 一个量随时间怎么变（≥3 个时间点） | `line` | `stage` 写时间点（带年月或日期），每个 `series` 一条线 |
+| 随时间变化，且要看累计量或总量 | `area` | 同 `line` |
+| 几类构成随时间此消彼长 | `themeRiver` | `stage` 写时间点，每个 `series` 一类 |
+| 一个整体分成几份，各占多少（≤6 份） | `pie`；要在中间留白放总数用 `donut` | 每行一份，只取第一个 `series` 的值 |
+| 份数多于 6 份的占比 | `treemap` | 只取 `data` 第一行，每个 `series` 一块（当前不支持多层级） |
+| 两个数值之间有没有关系 | `scatter` | 每行一个点：第一个 `series` 是横轴值，第二个是纵轴值 |
+| 两个维度交叉处的强弱（如星期 × 小时） | `heatmap` | 行（`stage`）是横轴，`series` 是纵轴，格子值取 `data[i][series.key]` |
+| 2–3 个对象在 3–8 个维度上的得分 | `radar` | 每行一个对象，每个 `series` 一个维度 |
+| 一步步往下走、每步剩多少（转化、筛选） | `funnel` | 只取 `data` 第一行，每个 `series` 一步，按顺序写 |
+| 一个指标离目标还差多少 | `gauge` | 只取 `data` 第一行第一个 `series`；单个数字更适合 `kpis` |
+| 多组数值的分布、中位数和离群值（如各版本耗时） | `boxplot` | 每个 `series` 一组，页面按该组全部行的值算五数概括 |
+| 价格的开、收、低、高 | `candlestick` | `series` 按开、收、低、高顺序写四个 |
+| 量从哪里流到哪里、每段流失多少 | `sankey` | `nodes`（`{name}[]`）+ `links`（`{source, target, value}[]`），不写 `series` / `data` |
+| 带权重的关系网络（谁和谁关系多） | `graph` | 同 `sankey`；有明确方向和步骤的流程改用 `graph` 块或 `flow` 块 |
+
+`sunburst` 当前和 `treemap` 一样只画一层，没有多层级数据入口，不要为了层级选它。paper / sketch 风格的 `bar` 由风格自绘，其余 kind 和 terminal 风格走 ECharts。
 
 ## Mermaid 图的选择
 

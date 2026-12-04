@@ -285,6 +285,12 @@ export const BLOCKS: Record<string, string[]> = {
 const DETAIL_ITEMS: Record<string, string> = { steps: "items", stack: "layers", wireframe: "regions", flow: "nodes" }
 // 表与图缺 point（读者该得出的结论）只警告不失败，旧内容 JSON 仍能渲染
 const POINT_BLOCKS = ["table", "kv", "chart", "flow", "graph", "diff", "mermaid"]
+// 多图少字检查认的「图或表」块
+const FIG_BLOCKS = [...POINT_BLOCKS, "timeline", "steps", "stack", "wireframe", "image", "code", "codes"]
+// 套话检查：与 SKILL.md「文字友好」一条同一份词表；只扫正文文字，不扫代码与图源
+export const LINT_PHRASES = ["首先", "其次", "总之", "综上所述", "综上", "值得注意的是", "需要指出的是", "不难看出", "众所周知"]
+const LINT_SKIP = ["code", "codes", "diff", "mermaid"]
+export const LINT_LEVELS = ["off", "warn", "strict"]
 export const TOPIC_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 
 // 返回警告列表（不阻断渲染）；错误抛 UserError
@@ -314,10 +320,18 @@ export function validateContent(c: Content, file: string): string[] {
     if (!isObj(b) || !(b.type in BLOCKS)) return e.push(at(p + ".type") + ": 期望 " + Object.keys(BLOCKS).join(" | ") + "，实际 " + JSON.stringify(b?.type))
     // 桑基 / 关系图的数据在 nodes + links，series / data 不要求
     const relChart = b.type === "chart" && (b.kind === "sankey" || b.kind === "graph")
+    // code 块写 src 时由 CLI 读文件填 code，filename 缺省取 src
+    const srcCode = b.type === "code" && b.src != null
     for (const k of BLOCKS[b.type]) {
       if (relChart && (k === "series" || k === "data")) continue
+      if (srcCode && (k === "code" || k === "filename")) continue
       if (b[k] === undefined || b[k] === null) e.push(at(p + "." + k) + ": " + b.type + " 块缺少必填字段")
     }
+    if (srcCode) {
+      if (typeof b.src !== "string" || !b.src || /^[a-z][a-z0-9+.-]*:/i.test(b.src)) e.push(at(p + ".src") + ": 期望本地文件路径（相对内容 JSON 所在目录），实际 " + JSON.stringify(b.src))
+      if (b.code != null) e.push(at(p) + ": code 与 src 只给其一")
+      if (b.lines !== undefined && (typeof b.lines !== "string" || !/^\d+(-\d+)?$/.test(b.lines))) e.push(at(p + ".lines") + ": 期望 \"起-止\" 或 \"行号\"（从 1 开始），实际 " + JSON.stringify(b.lines))
+    } else if (b.type === "code" && b.lines !== undefined) e.push(at(p + ".lines") + ": lines 只配合 src 使用")
     if (b.type === "graph") validateGraph(b, at(p), e)
     if (b.type === "diff") validateDiff(b, at(p), e)
     if (b.type === "mermaid" && typeof b.code === "string" && b.code.trim() === "") e.push(at(p + ".code") + ": mermaid 图源不能为空")
@@ -349,6 +363,29 @@ export function validateContent(c: Content, file: string): string[] {
   })
   if (e.length) throw new UserError(e.join("\n"))
   return pointWarnings(c, at)
+}
+
+// 文字检查：套话（禁用词表）+ 多图少字（brief 时每个正文节至少一块图或表）；返回提示列表，由调用方按 --lint 档位处理
+export function lintWarnings(c: Content, at: (k: string) => string, { brief = true }: { brief?: boolean } = {}): string[] {
+  const w: string[] = []
+  const scan = (v: unknown, p: string): void => {
+    if (typeof v === "string") { for (const ph of LINT_PHRASES) if (v.includes(ph)) { w.push(at(p) + ": 套话「" + ph + "」，删掉或换成具体事实"); break } }
+    else if (Array.isArray(v)) v.forEach((x, i) => scan(x, p + "[" + i + "]"))
+    else if (isObj(v)) for (const [k, x] of Object.entries(v)) if (k !== "type" && k !== "id" && k !== "src" && k !== "source") scan(x, p + "." + k)
+  }
+  scan(c.summary, "summary")
+  if (c.conclusion !== undefined) scan(c.conclusion, "conclusion")
+  c.blocks.forEach((b: Block, i: number) => { if (!LINT_SKIP.includes(b.type)) scan(b, "blocks[" + i + "]") })
+  if (brief) {
+    let head = -1, appendix = false, fig = false, hasBody = false
+    const close = (): void => { if (head >= 0 && !appendix && hasBody && !fig) w.push(at("blocks[" + head + "]") + ": 多图少字：本节没有图或表，给本节补一块图 / 表，或渲染时加 --no-brief") }
+    c.blocks.forEach((b: Block, i: number) => {
+      if (b.type === "heading") { close(); head = i; appendix = b.appendix === true; fig = false; hasBody = false }
+      else { hasBody = true; if (FIG_BLOCKS.includes(b.type)) fig = true }
+    })
+    close()
+  }
+  return w
 }
 
 // 表与图缺 point（读者该得出的结论）只警告不失败，旧内容 JSON 仍能渲染
@@ -649,18 +686,35 @@ export function versions(dir: string, topic: string): number[] {
   return existsSync(dir) ? readdirSync(dir).map(f => re.exec(f)).filter((m): m is RegExpExecArray => m !== null).map(m => Number(m[1])) : []
 }
 
-export async function render(contentFile: string, { out, style: cliStyle, noOpen = false, cwd = process.cwd(), env = process.env, now = new Date() }: { out?: string; style?: string; noOpen?: boolean; cwd?: string; env?: NodeJS.ProcessEnv; now?: Date } = {}): Promise<{ path: string; style: string; version: number }> {
+function replacedVersion(p: string): number {
+  const m = /<script type="application\/json" id="page-data">([\s\S]*?)<\/script>/.exec(readFileSync(p, "utf8"))
+  try { const v = m ? Number(JSON.parse(m[1]!).meta?.version) : NaN; if (Number.isInteger(v) && v >= 1) return v } catch { /* 非 show-me 页面：按文件名 */ }
+  const f = /-v(\d+)\.html$/.exec(p)
+  return f ? Number(f[1]) : 1
+}
+
+export async function render(contentFile: string, { out, replace, style: cliStyle, audience: cliAudience, brief = true, lint = "warn", noOpen = false, cwd = process.cwd(), env = process.env, now = new Date() }: { out?: string; replace?: string; style?: string; audience?: string; brief?: boolean; lint?: string; noOpen?: boolean; cwd?: string; env?: NodeJS.ProcessEnv; now?: Date } = {}): Promise<{ path: string; style: string; version: number }> {
+  if (cliStyle !== undefined && !STYLES.includes(cliStyle)) throw new UserError("--style: 期望 " + STYLES.join(" | ") + "，实际 " + JSON.stringify(cliStyle))
+  if (cliAudience !== undefined && !AUDIENCES.includes(cliAudience)) throw new UserError("--audience: 期望 " + AUDIENCES.join(" | ") + "，实际 " + JSON.stringify(cliAudience))
+  if (!LINT_LEVELS.includes(lint)) throw new UserError("--lint: 期望 " + LINT_LEVELS.join(" | ") + "，实际 " + JSON.stringify(lint))
+  if (out !== undefined && replace !== undefined) throw new UserError("--out 与 --replace 只给其一")
+  const rp = replace === undefined ? undefined : resolve(cwd, replace)
+  if (rp !== undefined && !existsSync(rp)) throw new UserError("--replace: 文件不存在：" + rp)
   const cf = resolve(cwd, contentFile)
   const content = readJson(cf) as Content
   for (const w of validateContent(content, cf)) process.stderr.write("show-me: 警告: " + w + "\n")
-  if (cliStyle !== undefined && !STYLES.includes(cliStyle)) throw new UserError("--style: 期望 " + STYLES.join(" | ") + "，实际 " + JSON.stringify(cliStyle))
+  const lw = lint === "off" ? [] : lintWarnings(content, k => cf + ": " + k, { brief })
+  if (lint === "strict" && lw.length) throw new UserError(lw.join("\n") + "\n--lint strict：有以上问题不出页")
+  for (const w of lw) process.stderr.write("show-me: 警告: " + w + "\n")
   const { root, sysDir, files, config, sources } = loadConfig({ cwd, env })
   const topic = content.topic
   const style = cliStyle ?? content.style ?? config.byType[content.type] ?? config.style
-  const dir = out ? dirname(resolve(cwd, out)) : sources.outDir === "project" ? checkOutDir(root, config.outDir, topic, files.project) : resolve(root, config.outDir.replaceAll("{topic}", topic))
-  const prevN = Math.max(0, ...versions(dir, topic))
+  const dir = rp ? dirname(rp) : out ? dirname(resolve(cwd, out)) : sources.outDir === "project" ? checkOutDir(root, config.outDir, topic, files.project) : resolve(root, config.outDir.replaceAll("{topic}", topic))
+  // --replace：原地覆盖，版本号沿用被覆盖页面（取页内 meta.version，取不到按文件名 -vN），不升版本
+  const keptV = rp ? replacedVersion(rp) : undefined
+  const prevN = keptV !== undefined ? keptV - 1 : Math.max(0, ...versions(dir, topic))
   const version = prevN + 1
-  const file = out ? resolve(cwd, out) : join(dir, topic + "-v" + version + ".html")
+  const file = rp ?? (out ? resolve(cwd, out) : join(dir, topic + "-v" + version + ".html"))
   const prev = prevN && existsSync(join(dir, topic + "-v" + prevN + ".html")) ? topic + "-v" + prevN + ".html" : undefined
 
   const hid = config.watermark.hidden, vis = config.watermark.visible
@@ -677,6 +731,17 @@ export async function render(contentFile: string, { out, style: cliStyle, noOpen
   const baseDir = dirname(cf)
   const blocks: Block[] = content.blocks.map((b, i) => {
     if (b.type === "paragraph" && zw) return { ...b, text: withZw(b.text, zw) }
+    if (b.type === "code" && typeof b.src === "string") {
+      const sp = resolve(baseDir, b.src), at = cf + ": blocks[" + i + "].src"
+      if (!existsSync(sp)) throw new UserError(at + ": 文件不存在：" + sp)
+      if (!inside(root, real(sp))) throw new UserError(at + ": 路径必须在项目根 " + root + " 内，实际 " + real(sp))
+      const all = readFileSync(sp, "utf8").replace(/\n$/, "").split("\n")
+      const [a, z] = typeof b.lines === "string" ? b.lines.split("-").map(Number) : [1, all.length]
+      const end = z ?? a!
+      if (a! < 1 || end < a! || end > all.length) throw new UserError(cf + ": blocks[" + i + "].lines: 超出范围，文件共 " + all.length + " 行，实际 " + JSON.stringify(b.lines))
+      const { src: _s, lines: _l, ...rest } = b
+      return { ...rest, filename: (b.filename as string | undefined) ?? b.src + (b.lines ? ":" + b.lines : ""), code: all.slice(a! - 1, end).join("\n") }
+    }
     if (b.type === "image") {
       const src = b.src as string
       if (/^data:/i.test(src)) return b
@@ -687,7 +752,7 @@ export async function render(contentFile: string, { out, style: cliStyle, noOpen
   })
   const page = {
     ...content,
-    audience: content.audience ?? "general",
+    audience: cliAudience ?? content.audience ?? "general",
     subtitle: content.subtitle ?? "",
     summary: { ...content.summary, points: content.summary.points ?? [], text: zw ? withZw(content.summary.text, zw) : content.summary.text },
     blocks,
@@ -899,20 +964,21 @@ export function configList(opts: LoadOpts = {}) {
 }
 
 // ---------- 入口 ----------
-const USAGE = "用法：\n  show-me render <content.json> [--out <file>] [--no-open] [--style paper|sketch|terminal]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
+const USAGE = "用法：\n  show-me render <content.json> [--out <file> | --replace <file>] [--no-open] [--style paper|sketch|terminal] [--audience <受众>] [--no-brief] [--lint off|warn|strict]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
 
 export function main(argv: string[]): string | Promise<string> {
   const [cmd, ...rest] = argv
   if (cmd === "render") {
-    const opts: { noOpen?: boolean; out?: string; style?: string } = {}
+    const opts: { noOpen?: boolean; out?: string; replace?: string; style?: string; audience?: string; brief?: boolean; lint?: string } = {}
     const pos: string[] = []
     for (let i = 0; i < rest.length; i++) {
       const a = rest[i]!
       if (a === "--no-open") opts.noOpen = true
-      else if (a === "--out" || a === "--style") {
+      else if (a === "--brief") opts.brief = true
+      else if (a === "--no-brief") opts.brief = false
+      else if (["--out", "--replace", "--style", "--audience", "--lint"].includes(a)) {
         if (rest[i + 1] === undefined) throw new UserError(a + " 缺少参数")
-        if (a === "--out") opts.out = rest[++i]
-        else opts.style = rest[++i]
+        opts[a.slice(2) as "out" | "replace" | "style" | "audience" | "lint"] = rest[++i]
       }
       else if (a.startsWith("--")) throw new UserError("未知参数 " + a + "\n" + USAGE)
       else pos.push(a)
