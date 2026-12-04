@@ -166,6 +166,13 @@ export async function test() {
       const missing = await preview(`path=${encodeURIComponent('nope.md')}`);
       assert.equal(missing.status, 404, '文件不存在报 404');
 
+      // 目录不给弹层预览：真读到那一步 200 响应头已发出、连接只能销毁，前端只会
+      // 拿到莫名的 Failed to fetch。服务端先拦下，带 directory 标记让前端降级。
+      const directory = await preview(`path=${encodeURIComponent(dataRoot)}`);
+      assert.equal(directory.status, 400, '目录预览报 400');
+      const directoryBody: unknown = await directory.json();
+      assert.equal((directoryBody as { directory?: boolean }).directory, true, '目录 400 错误体必须带 directory 标记');
+
       const noPath = await fetch(`${base}/preview`, { headers });
       assert.equal(noPath.status, 400, '缺 path 参数报 400');
 

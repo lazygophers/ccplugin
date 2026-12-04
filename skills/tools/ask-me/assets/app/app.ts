@@ -347,6 +347,11 @@ async function openLocalPreview(target: string, hash: string): Promise<void> {
   try {
     await renderLocalFile(host, target, hash);
   } catch (error) {
+    // 目录没法在弹层里预览（服务端标记 directory）：降级交给系统直接打开。
+    if ((error as { directory?: boolean }).directory) {
+      openLocalFile(target, hash);
+      return;
+    }
     reportClientError('preview', new Error(`${target}: ${messageOf(error)}`));
     showToast(`打不开 ${target}：${messageOf(error)}`);
     return;
@@ -366,7 +371,9 @@ async function fetchPreviewText(target: string): Promise<string> {
   const response = await fetch(`/preview?path=${encodeURIComponent(target)}`);
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => ({}));
-    throw new Error((body as { error?: string }).error || `请求失败：${response.status}`);
+    const error = new Error((body as { error?: string }).error || `请求失败：${response.status}`) as Error & { directory?: boolean };
+    error.directory = Boolean((body as { directory?: boolean }).directory);
+    throw error;
   }
   return response.text();
 }
@@ -407,32 +414,40 @@ async function renderLocalFile(host: HTMLElement, target: string, hash: string):
   }
 }
 
-// 指向本机文件的链接（`.scratch/report.html`、`/abs/notes.md`、`file:///…`）。
+// 指向本机文件的链接和图片（`.scratch/report.html`、`/abs/notes.md`、`file:///…`）。
 // 判据是「不像网址」：带已知协议、`//` 开头、纯锚点、纯 query 的一律不动。
-function rewriteLocalLinks(host: HTMLElement): void {
+// 不像本机文件路径的返回 null，调用方保持原样。
+function resolveLocalTarget(raw: string): string | null {
+  if (!raw || /^(https?:|mailto:|tel:|data:|blob:|#|\?|\/\/)/i.test(raw)) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^file:/i.test(raw)) return null;
+  // `notes.md#某章节` 的 `#` 之后是页内锚点，不属于文件名。混进路径会让服务端
+  // 去找一个带 `#` 的文件，直接报文件不存在。
+  const hashAt = raw.indexOf('#');
+  // `file:///C:/a` 剥协议后要留 `C:/a` 而不是 `/C:/a`，盘符前那道斜杠是协议格式的一部分。
+  const written = (hashAt < 0 ? raw : raw.slice(0, hashAt))
+    .replace(/^file:\/\//i, '')
+    .replace(/^\/(?=[a-zA-Z]:)/, '');
+  // 绝对路径三种写法都要认：POSIX 的 `/a/b`、Windows 的 `C:\a\b`、UNC 的 `\\host\share`。
   const workspace = bundle?.ask.workspace || '';
+  const absolute = /^([a-zA-Z]:[\\/]|\/|\\\\)/.test(written)
+    ? written
+    : `${workspace}/${written.replace(/^\.\//, '')}`;
+  let target = absolute.replace(/\\/g, '/');
+  // marked 对 href/src 做 encodeURI，非 ASCII 路径到这里是百分号编码；解码回文件系统
+  // 原样。路径含裸 % 不是编码串，解码会抛 URIError，保留原样。
+  try {
+    target = decodeURIComponent(target);
+  } catch {}
+  return target;
+}
+
+function rewriteLocalLinks(host: HTMLElement): void {
   for (const anchor of host.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = anchor.getAttribute('href');
-    if (!href || /^(https?:|mailto:|tel:|data:|blob:|#|\?|\/\/)/i.test(href)) continue;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^file:/i.test(href)) continue;
-    // `notes.md#某章节` 的 `#` 之后是页内锚点，不属于文件名。混进路径会让服务端
-    // 去找一个带 `#` 的文件，直接报文件不存在。
-    const hashAt = href.indexOf('#');
-    // `file:///C:/a` 剥协议后要留 `C:/a` 而不是 `/C:/a`，盘符前那道斜杠是协议格式的一部分。
-    const written = (hashAt < 0 ? href : href.slice(0, hashAt))
-      .replace(/^file:\/\//i, '')
-      .replace(/^\/(?=[a-zA-Z]:)/, '');
-    const hash = hashAt < 0 ? '' : href.slice(hashAt);
-    // 绝对路径三种写法都要认：POSIX 的 `/a/b`、Windows 的 `C:\a\b`、UNC 的 `\\host\share`。
-    const absolute = /^([a-zA-Z]:[\\/]|\/|\\\\)/.test(written)
-      ? written
-      : `${workspace}/${written.replace(/^\.\//, '')}`;
-    let target = absolute.replace(/\\/g, '/');
-    // marked 对 href 做 encodeURI，非 ASCII 路径到这里是百分号编码；解码回文件系统
-    // 原样。路径含裸 % 不是编码串，解码会抛 URIError，保留原样。
-    try {
-      target = decodeURIComponent(target);
-    } catch {}
+    const target = href ? resolveLocalTarget(href) : null;
+    if (target === null) continue;
+    const hashAt = href!.indexOf('#');
+    const hash = hashAt < 0 ? '' : href!.slice(hashAt);
     // 三道斜杠固定要有：`file:///C:/a` 和 `file:///a/b` 都靠它，少一道 Windows 认不出。
     anchor.href = `file:///${target.replace(/^\/+/, '')}${hash}`;
     anchor.classList.add('local-link');
@@ -441,6 +456,16 @@ function rewriteLocalLinks(host: HTMLElement): void {
       event.preventDefault();
       openLocalPreview(target, hash);
     });
+  }
+  // 正文 markdown 里的 `![…](/本地路径.png)`：直接留在 src 上会被当成站内相对路径
+  // 请求、404 碎图。改写成 /preview 由服务端投递（img-src 'self' 放行同源）。
+  for (const image of host.querySelectorAll<HTMLImageElement>('img[src]')) {
+    const src = image.getAttribute('src');
+    const target = src ? resolveLocalTarget(src) : null;
+    if (target === null) continue;
+    image.src = `/preview?path=${encodeURIComponent(target)}`;
+    image.classList.add('local-image');
+    image.addEventListener('error', () => reportClientError('prose-img', new Error(`图片加载失败：${target}`)));
   }
 }
 

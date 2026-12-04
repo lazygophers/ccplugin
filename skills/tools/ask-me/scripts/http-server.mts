@@ -198,6 +198,13 @@ function previewLocalFile(response: ServerResponse, requestUrl: URL, dataRoot: s
     reject(response, 'GET /preview', 404, `文件不存在：${target}`, requested);
     return;
   }
+  // 目录没法 createReadStream：真读到那一步 200 响应头已发出、连接只能销毁，前端
+  // 只会看到莫名的 Failed to fetch。在这里拦下，带 directory 标记让前端降级。
+  if (statSync(target).isDirectory()) {
+    log('error', { where: 'GET /preview', status: 400, message: '目录不支持弹层预览', path: requested });
+    sendJson(response, 400, { error: `目录不支持弹层预览：${target}`, directory: true });
+    return;
+  }
   const type = previewContentType(target);
   if (/\.(html?|svg)$/i.test(target)) {
     response.setHeader('X-Content-Type-Options', 'nosniff');

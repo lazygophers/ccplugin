@@ -28,6 +28,37 @@ export async function test() {
     'rewriteLocalLinks 必须解码 href 且带 URIError 兜底',
   );
 
+  // 正文 markdown 的 `![…](/本地路径.png)`：src 直接留在标签上会被当站内相对路径
+  // 请求、404 碎图。必须改写成 /preview 投递，加载失败要上报 client-error。
+  assert.match(
+    app,
+    /for \(const image of host\.querySelectorAll<HTMLImageElement>\('img\[src\]'\)\)/,
+    'rewriteLocalLinks 必须改写本地图片的 src',
+  );
+  assert.match(
+    app,
+    /image\.src = `\/preview\?path=\$\{encodeURIComponent\(target\)\}`/,
+    '本地图片必须改写成 /preview 直出',
+  );
+  assert.match(
+    app,
+    /image\.addEventListener\('error', \(\) => reportClientError\('prose-img'/,
+    '正文图片加载失败必须上报 client-error',
+  );
+
+  // 目录点开不能弹莫名的 Failed to fetch：服务端 400 带 directory 标记，前端
+  // openLocalPreview 认标记降级走系统打开（新标签/Finder）。
+  assert.match(
+    app,
+    /error\.directory = Boolean\(\(body as \{ directory\?: boolean \}\)\.directory\)/,
+    'fetchPreviewText 必须透传服务端的 directory 标记',
+  );
+  assert.match(
+    app,
+    /if \(\(error as \{ directory\?: boolean \}\)\.directory\) \{\s*openLocalFile\(target, hash\);/,
+    'openLocalPreview 遇目录必须降级走 openLocalFile',
+  );
+
   // 预览初始适配必须等图片加载完再算：img 未 complete 时 fitScale 量到旧尺寸，
   // 缩放会超出屏幕。图片 load 后补适配，用户已手动缩放/拖动（manuallyAdjusted）
   // 时不再覆盖其操作。
