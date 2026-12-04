@@ -466,6 +466,12 @@ function rewriteLocalLinks(host: HTMLElement): void {
     image.src = `/preview?path=${encodeURIComponent(target)}`;
     image.classList.add('local-image');
     image.addEventListener('error', () => reportClientError('prose-img', new Error(`图片加载失败：${target}`)));
+    // 点图放大：和链接同一套弹层预览（缩放、平移、「新标签打开」都是现成的）。
+    image.style.cursor = 'zoom-in';
+    image.addEventListener('click', (event) => {
+      event.preventDefault();
+      openLocalPreview(target, '');
+    });
   }
 }
 

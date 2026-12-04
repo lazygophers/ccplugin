@@ -45,6 +45,11 @@ export async function test() {
     /image\.addEventListener\('error', \(\) => reportClientError\('prose-img'/,
     '正文图片加载失败必须上报 client-error',
   );
+  assert.match(
+    app,
+    /image\.style\.cursor = 'zoom-in';\s*image\.addEventListener\('click', \(event\) => \{\s*event\.preventDefault\(\);\s*openLocalPreview\(target, ''\);/,
+    '正文图片必须点开弹层放大预览',
+  );
 
   // 目录点开不能弹莫名的 Failed to fetch：服务端 400 带 directory 标记，前端
   // openLocalPreview 认标记降级走系统打开（新标签/Finder）。
