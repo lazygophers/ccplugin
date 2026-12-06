@@ -172,6 +172,22 @@ def test_parse_checklist_marks(tmp_path):
     assert tasks[1].blocked_by == ["I2", "I4"]
 
 
+def test_parse_checklist_inline_marks(tmp_path):
+    path = write(
+        tmp_path / "memory.md",
+        "## 目标\n\n"
+        "- R18: [ ] 三风格标题验收\n"
+        "- R19: [x] terminal 表格外框\n"
+        "- R20: [~] 手动标进行中\n"
+        "- R21 完成但无标记，不算任务\n"
+        "普通段落里出现 [x] 标记，不是列表项，不算任务\n",
+    )
+    tasks = tp.parse_checklist_file(path, "spec")
+    assert [t.status for t in tasks] == [tp.OPEN, tp.DONE, tp.ACTIVE]
+    assert [t.tid for t in tasks] == ["R18", "R19", "R20"]
+    assert tasks[0].title == "三风格标题验收"
+
+
 def test_dedupe_takes_furthest_status_and_keeps_file(tmp_path):
     row = tp.Task("s", "I01", "骨架", tp.DONE, source="memory.md")
     ticket = tp.Task("s", "I01", "骨架", tp.OPEN, source="impl/I01.md", from_file=True)

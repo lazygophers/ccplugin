@@ -124,6 +124,9 @@ BLOCKED_RE = re.compile(
 INLINE_BLOCKED_RE = re.compile(r"[（(](?:阻塞于|blocked by)[:：]?\s*([^）)]+)[）)]", re.I)
 H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
 CHECKBOX_RE = re.compile(r"^\s*[-*]\s*\[([ xX~/\-])\]\s*(.+?)\s*$")
+# 行中段勾选标记:session 状态文件的目标段把标记写在行中(`- R1: [ ] …`),
+# 行首正则吃不到;只认单字符标记且整行必须是列表项,正文散文里的 `[x]` 不算。
+CHECKBOX_INLINE_RE = re.compile(r"\[([ xX~/\-])\]")
 # Leading ticket id inside a title: "01 — foo", "**I01** foo", "23: foo".
 # Group 2 captures the separator + trailing whitespace: a bare number with no
 # separator must be ≤2 digits AND space-separated to mint an id — that keeps
@@ -326,8 +329,16 @@ def parse_checklist_file(path: Path, effort: str) -> list[Task]:
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         match = CHECKBOX_RE.match(line)
         if not match:
-            continue
-        mark, body = match.group(1), match.group(2)
+            # 行中段标记(`- R1: [ ] …`):必须是列表项且剥掉标记后还有正文,
+            # 否则当普通散文跳过。
+            m2 = CHECKBOX_INLINE_RE.search(line)
+            body = (line[: m2.start()] + line[m2.end() :]).strip() if m2 else ""
+            if not m2 or not re.match(r"[-*]\s+\S", body):
+                continue
+            mark = m2.group(1)
+            body = re.sub(r"^[-*]\s+", "", body)
+        else:
+            mark, body = match.group(1), match.group(2)
         if mark in "xX":
             status = DONE
         elif mark in "~/-":
