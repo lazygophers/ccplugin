@@ -75,8 +75,11 @@ def log_error(where: str, exc: BaseException | None = None, message: str = "") -
 
 # Directories under .scratch that never hold task state. "report" is the
 # wrap-up migration target .scratch/report/ (public archive), "reports" the
-# per-feature one-off report dir — neither is scanned for tasks.
-SKIP_DIRS = {"memory", "research", "report", "reports", ".ask-me", "node_modules", ".git"}
+# per-feature one-off report dir — neither is scanned for tasks. "session"
+# holds per-session state files: parsed separately into the 会话 view, never
+# merged into feature tasks.
+SKIP_DIRS = {"memory", "research", "report", "reports", "session",
+             ".ask-me", "node_modules", ".git"}
 
 # Files that are structural, not tasks — never reported as unrecognised.
 KNOWN_FILENAMES = {"map.md", "spec.md", "decisions.md", "readme.md"}
@@ -205,6 +208,15 @@ class Effort:
     n_files: int = 0
     # 设计样例目录(design-demos/ 等任意层级):每个目录一组「设计样例」区块
     design_dirs: list[Path] = field(default_factory=list)
+
+
+@dataclass
+class Session:
+    """一个会话状态文件 `.scratch/session/<id>.md`:独立展示,不并入 feature。"""
+    path: Path
+    title: str = ""
+    mtime: float = 0.0
+    tasks: list[Task] = field(default_factory=list)
 
 
 def negated(head: str, i: int) -> bool:
@@ -404,9 +416,10 @@ def file_stat(path: Path):
         return None
 
 
-def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
+def scan(scratch: Path) -> tuple[list[Effort], list[Path], list[Session]]:
     efforts: dict[str, Effort] = {}
     unparsed: list[Path] = []
+    sessions: list[Session] = []
 
     def effort_for(path: Path) -> Effort:
         rel = path.relative_to(scratch)
@@ -453,7 +466,21 @@ def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
         except OSError as e:
             log_error("scan.read", e, str(path))
 
-    absorb_root_checklist(efforts)
+    # 会话状态文件:.scratch/session/*.md 逐个解析,独立成组,不进任何 feature。
+    sdir = scratch / "session"
+    if sdir.is_dir():
+        for p in sorted(sdir.glob("*.md")):
+            try:
+                sessions.append(Session(
+                    path=p, title=md_title(
+                        p.read_text(encoding="utf-8", errors="replace"), p.stem),
+                    mtime=p.stat().st_mtime,
+                    tasks=parse_checklist_file(p, "(会话)"),
+                ))
+            except OSError as e:
+                log_error("scan.session", e, str(p))
+    sessions.sort(key=lambda s: (-s.mtime, s.path.stem))
+
     for effort in efforts.values():
         # 顶层 .scratch/research/ 是跨项目历史,不进页;只有 spec 级 research/ 展示
         rdir = effort.path / "research"
@@ -506,7 +533,7 @@ def scan(scratch: Path) -> tuple[list[Effort], list[Path]]:
     ordered = sorted(efforts.values(), key=lambda e: (-e.mtime, e.name))
     kept = [e for e in ordered if e.tasks or e.is_map or e.has_spec or e.single
             or e.n_files]
-    return kept, unparsed
+    return kept, unparsed, sessions
 
 
 def dedupe(tasks: list[Task]) -> list[Task]:
@@ -528,33 +555,6 @@ def dedupe(tasks: list[Task]) -> list[Task]:
         winner.blocked_by = winner.blocked_by or loser.blocked_by
         merged[task.key] = winner
     return list(merged.values())
-
-
-def absorb_root_checklist(efforts: dict[str, Effort]) -> None:
-    """The root `.scratch/session/*.md` rows mirror a spec's tickets; don't count them twice.
-
-    A root checklist row moves into the spec whose ticket files it matches, but
-    only when exactly one spec claims that id — an ambiguous match stays put.
-    """
-    root = efforts.get(ROOT)
-    if root is None:
-        return
-    owners: dict[str, list[Effort]] = {}
-    for effort in efforts.values():
-        if effort.name == ROOT:
-            continue
-        for task in effort.tasks:
-            if task.from_file:
-                owners.setdefault(task.key, []).append(effort)
-    kept = []
-    for task in root.tasks:
-        claimants = owners.get(task.key, [])
-        if len(claimants) == 1:
-            task.effort = claimants[0].name
-            claimants[0].tasks.append(task)
-        else:
-            kept.append(task)
-    root.tasks = kept
 
 
 def resolve_blocking(effort: Effort) -> None:
@@ -1507,7 +1507,9 @@ def ticket_tags(t: "Task") -> str:
     return f"<span class='tags'>{''.join(parts)}</span>" if parts else ""
 
 
-def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
+def render(efforts: list[Effort], unparsed: list[Path], scratch: Path,
+           sessions: list[Session] | None = None) -> str:
+    sessions = sessions or []
     all_tasks = [t for e in efforts for t in e.tasks]
     c = {s: 0 for s in STATUS_LABEL}
     for t in all_tasks:
@@ -1534,10 +1536,8 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
         key=lambda t: (-t.unlocks, t.effort, t.tid),
     )
     mem_files, res_files, rep_files = scan_index(scratch)
-    root_effort = next((e for e in efforts if e.name == ROOT), None)
-    # 根级 session 勾选行:渲染进独立的任务状态视图(不再出现在 (根目录) 卡)
-    sess_rows = [t for t in (root_effort.tasks if root_effort else [])
-                 if not t.from_file and Path(t.source).name != "map.md"]
+    # 会话状态文件:独立「会话」视图逐文件成组展示,不并入任何 feature 任务集
+    sess_rows = [t for s in sessions for t in s.tasks]
 
     # 页内预览:把 md 原文嵌进页面——file:// 下 fetch 本地文件会被 CORS 拦,
     # 只能在生成期读。按相对路径去重,总字节封顶,超限的文件回退为新标签打开。
@@ -1585,8 +1585,8 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
     for e in efforts:
         # decisions.md 只进已知文件集与预览通道,没有独立区块
         add_pv(e.path / "spec.md", e.path / "map.md", *e.research, e.path / "decisions.md")
-        if e.name == ROOT:  # 根级状态文件 session/*.md(勾选行的来源)
-            add_pv(*sorted((e.path / "session").glob("*.md")))
+        if e.name == ROOT:
+            add_pv(*[s.path for s in sessions])  # 会话状态文件进预览通道
         add_pv(*(p for p in e.reports if p.suffix.lower() in (".md", ".txt")))
         # 票文件在目录树 md 之前嵌入:小文件优先吃 2MB 预算,大块头由下方
         # rich 轮按大小兜底
@@ -1716,8 +1716,8 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
     tabs.append(f"<a href='#/specs'>功能台<span class='n'>{len(efforts)}</span></a>")
     if mem_files:
         tabs.append(f"<a href='#/memory'>决策档案<span class='n'>{len(mem_files)}</span></a>")
-    if sess_rows:
-        tabs.append(f"<a href='#/session'>任务状态<span class='n'>{len(sess_rows)}</span></a>")
+    if sessions:
+        tabs.append(f"<a href='#/session'>会话<span class='n'>{len(sessions)}</span></a>")
     if res_files:
         tabs.append(
             f"<a href='#/research'>调研<span class='n'>{len(res_files)}</span></a>"
@@ -1795,8 +1795,8 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
                     f"<a href='#/report'>{icon_search}报告<span class='cnt'>{len(rep_files)}</span></a>"
                     if rep_files
                     else "",
-                    f"<a href='#/session'>{icon_clock}任务状态<span class='cnt'>{len(sess_rows)}</span></a>"
-                    if sess_rows
+                    f"<a href='#/session'>{icon_clock}会话<span class='cnt'>{len(sessions)}</span></a>"
+                    if sessions
                     else "",
                 ]
             ),
@@ -1851,16 +1851,16 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
         "</div>",
         f"<p class='statline rise d3'>feature <span>{len(efforts)}</span> 个 · 票 <span>{total}</span> 张 · "
         f"总进度 <span>{pct}%</span>（{c[DONE]} ÷ {total}） · 生成于 {time.strftime('%Y-%m-%d %H:%M')} · "
-        f"扫描 <code>{esc(str(scratch))}</code> 下 {len(efforts)} 个 feature 目录的票面文件与 "
-        f"<code>.scratch/session/*.md</code> 勾选行。一次快照，无历史记录——本页所有数字都由这一次扫描直接数出来。</p>",
+        f"扫描 <code>{esc(str(scratch))}</code> 下 {len(efforts)} 个 feature 目录的票面文件，"
+        f"另有 <code>.scratch/session/*.md</code> 会话状态文件 {len(sessions)} 个（独立展示，不计入进度）。一次快照，无历史记录——本页所有数字都由这一次扫描直接数出来。</p>",
         f"<div class='stack rise d3'>{band}</div><div class='ticks rise d3'>{ticks}</div>",
         "<p class='note rise d4'>",
         "<b>进度 = 已完成 ÷ 总票数</b>，被阻塞的票也算在分母里——所以这个百分比是"
         "「全部要做的事完成了多少」，不是「手头能推进的事完成了多少」。<br>",
         "<b>四种状态是一条单向的路</b>：被阻塞 → 可开工 → 进行中 → 已完成，票只前进不后退。<br>",
         "<b>未建票</b> = 只在 map.md / 清单上有一行、还没有票面文件的条目；「票已建齐」= 每一条都有对应票面文件。<br>",
-        "<b>一张票 = 一个票面文件，或 <code>session/*.md</code> 里的一行勾选</b>。两种来源同等计数，"
-        "所以「已完成」里可能包含「写 spec.md」这类过程记录，不等于功能数。",
+        "<b>一张票 = 一个票面文件</b>；<code>session/*.md</code> 是各会话自己的状态文件，"
+        "在「会话」页独立展示，不计入这里的进度。所以「已完成」里可能包含「写 spec.md」这类过程记录，不等于功能数。",
         "</p></section>",
     ]
 
@@ -1993,8 +1993,8 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
             f"<span>{epct}%({ec[DONE]} ÷ {et})</span></div>" if et else "",
         ]
         # 分区按来源归类:票面文件(from_file)进 tickets 表;非票面勾选行按
-        # 来源文件分——map.md 行走 roadmap 路线列表,其余(session/*.md 等)是
-        # 任务状态勾选行,进 memory 表。计数口径不变:两类来源同等计入总票数。
+        # 来源文件分——map.md 行走 roadmap 路线列表,其余是 feature 内清单
+        # 勾选行,进 memory 表。会话文件(session/)不进 feature 任务集。
         file_tasks = [t for t in effort.tasks if t.from_file]
         map_rows = [t for t in effort.tasks
                     if not t.from_file and Path(t.source).name == "map.md"]
@@ -2276,36 +2276,39 @@ def render(efforts: list[Effort], unparsed: list[Path], scratch: Path) -> str:
             ]
         out.append("</section>")
 
-    if sess_rows:
-        # 根级 session/*.md 勾选行:独立任务状态视图(汇总行 + 勾选行,口径不变)
-        ss = {s: 0 for s in STATUS_LABEL}
-        for t in sess_rows:
-            ss[t.status] += 1
-        st = len(sess_rows)
-        st_pct = round(ss[DONE] * 100 / st) if st else 0
-        st_tbd = sum(1 for t in sess_rows if not t.from_file)
+    if sessions:
+        # 会话状态文件:每个 .scratch/session/<id>.md 一张独立卡,不并入 feature
         out += [
             "<section class='view' id='session' data-route='session'>",
-            "<h2>任务状态 <span class='badge'>session/</span></h2>",
-            "<p class='sub'>.scratch/session/*.md 的勾选行，只读参考；勾选行仍计入全局进度（已完成 ÷ 总票数）。</p>",
-            f"<div class='minicap'><span>已完成 {ss[DONE]}</span>"
-            f"{('<span>未建票 %d</span>' % st_tbd) if st_tbd else ''}"
-            f"<span>{st_pct}%({ss[DONE]} ÷ {st})</span></div>",
-            "<section class='filebox'><h4>session <span class='badge'>"
-            f"{len(sess_rows)}</span></h4>",
-            "<table><thead><tr><th>任务</th>"
-            "<th style='width:64px'>勾选</th></tr></thead><tbody>",
-            "".join(
-                f"<tr class='r-{STATUS_CLASS[t.status]}'>"
-                f"<td class='t'>{task_link(t, scratch, pv_files)}"
-                f"{copy_btn(t.title, '任务')}</td>"
-                f"<td><span class='st st-{STATUS_CLASS[t.status]}'>"
-                f"{STATUS_LABEL[t.status]}</span></td></tr>"
-                for t in sess_rows
-            ),
-            "</tbody></table></section>",
-            "</section>",
+            "<h2>会话 <span class='badge'>session/</span></h2>",
+            "<p class='sub'>.scratch/session/ 下每个会话状态文件一组：各自的目标验收行与勾选状态，"
+            "只读参考，不计入全局进度。</p>",
         ]
+        for s in sessions:
+            done_n = sum(1 for t in s.tasks if t.status == DONE)
+            k = rel(str(s.path), scratch)
+            mark = "" if k in pv_files else " ↗"
+            days = int((now - s.mtime) / 86400)
+            when = "今天" if days <= 0 else f"{days} 天前"
+            out += [
+                "<section class='filebox'><h4>"
+                f"<a class='chipf' href='{esc(k)}' target='_blank' rel='noopener'>"
+                f"{esc(s.title or s.path.stem)}{mark}</a> "
+                f"<span class='badge'>已完成 {done_n} / {len(s.tasks)}</span>"
+                f"<span class='cnt'>{when}更新</span></h4>",
+                "<table><thead><tr><th>任务</th>"
+                "<th style='width:64px'>勾选</th></tr></thead><tbody>",
+                "".join(
+                    f"<tr class='r-{STATUS_CLASS[t.status]}'>"
+                    f"<td class='t'>{task_link(t, scratch, pv_files)}"
+                    f"{copy_btn(t.title, '任务')}</td>"
+                    f"<td><span class='st st-{STATUS_CLASS[t.status]}'>"
+                    f"{STATUS_LABEL[t.status]}</span></td></tr>"
+                    for t in s.tasks
+                ),
+                "</tbody></table></section>",
+            ]
+        out.append("</section>")
 
     out += [
         "<footer>口径：进度 = 已完成 ÷ 总票数，被阻塞计入分母 · 一次快照，无历史统计 · "
@@ -2854,12 +2857,13 @@ def main(argv: list[str]) -> int:
         log_error("main", message=f"no .scratch dir: {scratch}")
         return 1
 
-    efforts, unparsed = scan(scratch)
+    efforts, unparsed, sessions = scan(scratch)
     out_path = scratch / "progress.html"
     # 写出压缩:minify_html(标签间空白与注释全剥)已是单文件 HTML 的文本层
     # 最高档,保持。不做 zlib/gzip 落盘:产物必须浏览器从 file:// 直开,
     # 压缩字节流会破坏单文件直开语义
-    out_path.write_text(minify_html(render(efforts, unparsed, scratch)), encoding="utf-8")
+    out_path.write_text(minify_html(render(efforts, unparsed, scratch, sessions)),
+                        encoding="utf-8")
     print(out_path)
     return 0
 

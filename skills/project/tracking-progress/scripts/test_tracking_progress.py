@@ -28,7 +28,7 @@ def test_render_skips_file_deleted_before_rich_sort(tmp_path, monkeypatch):
     feature = scratch / "feature"
     feature.mkdir(parents=True)
     (feature / "spec.md").write_text("# spec", encoding="utf-8")
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     original = tp.iter_visible
     calls = 0
 
@@ -250,41 +250,41 @@ def build_repo(tmp_path: Path) -> Path:
 
 def test_scan_end_to_end(tmp_path):
     root = build_repo(tmp_path)
-    efforts, unparsed = tp.scan(root / ".scratch")
+    efforts, unparsed, sessions = tp.scan(root / ".scratch")
     names = {e.name: e for e in efforts}
-    assert set(names) == {"alpha", "beta", tp.ROOT}
+    assert "alpha" in names and "beta" in names
     assert names["alpha"].is_map and names["alpha"].has_spec
 
     alpha = {t.key: t for t in names["alpha"].tasks}
-    assert alpha["1"].status == tp.DONE  # root checklist row absorbed into alpha
+    assert alpha["1"].status == tp.DONE  # ticket file Status: resolved
     assert alpha["2"].status == tp.BLOCKED
     assert alpha["3"].status == tp.OPEN
     assert alpha["1"].kind == "research"
     assert names["beta"].tasks[0].status == tp.DONE
 
-    # The unnumbered root row has nowhere to go, so it stays at the root.
-    assert len(names[tp.ROOT].tasks) == 1
+    # session 状态文件独立成组,不进任何 feature 任务集
+    assert not any("session" in str(t.source) for e in efforts for t in e.tasks)
+    assert len(sessions) == 1
+    assert [t.status for t in sessions[0].tasks] == [tp.DONE, tp.OPEN]
     # 未识别桶取消:feature 内文件进文件浏览器(beta/notes.md),顶层文件升格单文件 feature
     assert unparsed == []
     assert names["beta"].n_files >= 1  # notes.md 在文件浏览器底数里
 
 
-def test_absorb_skips_ambiguous_ids(tmp_path):
-    """Two specs numbering from 01 must not swallow the same checklist row."""
+def test_sessions_stay_independent_of_spec_ids(tmp_path):
+    """session 行与票面同 id 也不并入:会话组独立展示,不重复计数。"""
     root = build_repo(tmp_path)
-    write(
-        root / ".scratch" / "beta" / "issues" / "01-dup.md",
-        "# 01 — beta 也有一张 01\n\nStatus: open\n",
-    )
-    efforts, _ = tp.scan(root / ".scratch")
+    efforts, _, sessions = tp.scan(root / ".scratch")
     names = {e.name: e for e in efforts}
-    assert len(names[tp.ROOT].tasks) == 2
+    assert len(sessions) == 1
+    assert all(t.effort == "(会话)" for t in sessions[0].tasks)
+    assert "1" not in {t.key for t in names["alpha"].tasks if not t.from_file}
 
 
 def test_render_contains_every_section(tmp_path):
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     for anchor in (
         "id='overview'",
@@ -325,7 +325,7 @@ def test_decisions_md_is_known_file(tmp_path):
     write(scratch / "decisions.md", "- 改成: x | 原本: 首次决定 | 我说: 无 | 为什么: y | 否掉了: 无\n")
     write(scratch / "alpha" / "spec.md", "# Spec\n")
     write(scratch / "alpha" / "decisions.md", "- [ ] 决策账本行不该被当任务\n")
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     assert unparsed == []
     names = {e.name for e in efforts}
     assert names == {"alpha"}
@@ -339,7 +339,7 @@ def test_feature_reports_section(tmp_path):
     write(scratch / "alpha" / "spec.md", "# Spec\n")
     write(scratch / "alpha" / "reports" / "audit.md", "# 审计报告\n\n一次性报告。\n")
     write(scratch / "alpha" / "reports" / "data.csv", "a,b\n1,2\n")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     e = efforts[0]
     assert sorted(p.name for p in e.reports) == ["audit.md", "data.csv"]
     page = tp.render(efforts, [], scratch)
@@ -356,7 +356,7 @@ def test_root_report_dir_not_a_feature(tmp_path):
     scratch = tmp_path / ".scratch"
     write(scratch / "report" / "alpha" / "audit.md", "# 收尾迁移的报告\n\nStatus: open\n")
     write(scratch / "beta" / "spec.md", "# Spec\n")
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     names = {e.name for e in efforts}
     assert "report" not in names and "alpha" not in names
     assert unparsed == [] and all(e.name != tp.ROOT for e in efforts)
@@ -377,7 +377,7 @@ def test_report_view_independent_of_research(tmp_path):
     scratch = tmp_path / ".scratch"
     write(scratch / "research" / "2026-01-01-对比.md", "# 对比\n")
     write(scratch / "report" / "alpha" / "audit.md", "# 收尾迁移的报告\n")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert "id='research'" in page and "id='report'" in page
     # 公共报告区块不在 research section 内
@@ -396,7 +396,7 @@ def test_report_view_groups_by_subdir(tmp_path):
     write(scratch / "report" / "alpha" / "a2.md", "# a2\n")
     write(scratch / "report" / "beta" / "b1.md", "# b1\n")
     write(scratch / "report" / "loose.md", "# 根散件\n")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     rep_sec = page.split("id='report'", 1)[1].split("</section>", 1)[0]
     # 两个具名组 + 一个 (根目录) 组
@@ -416,7 +416,7 @@ def test_report_view_root_only_no_named_group(tmp_path):
     scratch = tmp_path / ".scratch"
     write(scratch / "report" / "loose.md", "# 根散件\n")
     write(scratch / "beta" / "spec.md", "# Spec\n")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     rep_sec = page.split("id='report'", 1)[1].split("</section>", 1)[0]
     assert "<h4>(根目录) <span class='badge'>1</span></h4>" in rep_sec
@@ -435,7 +435,7 @@ def test_design_demos_filters_non_design(tmp_path):
     write(d / "shot.gif", "GIF89a fake")
     write(d / "notes.md", "# 混进来的文档\n")
     write(d / "spec.json", "{}\n")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert "design-demos/demo.html" in page
     assert "design-demos/shot.png" in page
@@ -467,7 +467,7 @@ def test_render_memory_and_research_hidden_when_absent(tmp_path):
     """memory/research 目录没有文件时整段隐藏(含页签与侧栏项),和 unknown 同一口径。"""
     scratch = tmp_path / ".scratch"
     write(scratch / "alpha" / "spec.md", "# Spec\n")
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     for gone in ("id='memory'", "id='research'", "#memory", "#research"):
         assert gone not in page
@@ -475,7 +475,7 @@ def test_render_memory_and_research_hidden_when_absent(tmp_path):
 
 def test_mermaid_dependency_graph(tmp_path):
     root = build_repo(tmp_path)
-    efforts, _ = tp.scan(root / ".scratch")
+    efforts, _, sessions = tp.scan(root / ".scratch")
     page = tp.render(efforts, [], root / ".scratch")
     # alpha has one real edge (02 blocked by 03); the graph rides it.
     assert "class='mmd'" in page
@@ -492,7 +492,7 @@ def test_view_switch_closes_preview_overlays(tmp_path):
     """切换 spec 详情(hash 路由 show)时必须关掉已打开的预览弹窗。
     用户反馈:在 spec A 展开美人鱼预览后点进 spec B,弹窗残留遮挡。"""
     root = build_repo(tmp_path)
-    efforts, _ = tp.scan(root / ".scratch")
+    efforts, _, sessions = tp.scan(root / ".scratch")
     page = tp.render(efforts, [], root / ".scratch")
     # show() 里调用两个弹窗的关闭函数——文件预览(pvWrap)与美人鱼放大(mmdViewer);
     # 关闭函数定义在后面的 IIFE 里,经 window 暴露,show 首跑时用守卫防未定义
@@ -545,7 +545,7 @@ def test_search_channel_embeds_text_and_skips_binary(tmp_path):
     write(scratch / "progress.html", "<html>旧的</html>")
     write(scratch / "node_modules" / "x.js", "needle 依赖垃圾\n")
     (scratch / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n")  # 伪图片:非 utf-8
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     data = _search_channel(page)
     assert "needle 正文" in data["memory/2026-10-28.md"]
@@ -568,7 +568,7 @@ def test_search_index_caps_total_text(tmp_path, monkeypatch):
     write(scratch / "alpha" / "second.md", f"# 次篇\n\n{body}\n")
     write(scratch / "alpha" / "third.md", f"# 三篇\n\n{body}\n")
     write(scratch / "node_modules" / "dep.js", "依赖垃圾 needle\n")
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     data = _search_channel(page)
     assert not any(k.startswith("node_modules/") for k in data)
@@ -584,7 +584,7 @@ def test_preview_over_budget_no_full_read(tmp_path, monkeypatch):
     write(scratch / "alpha" / "spec.md", "# spec\n")
     big = write(scratch / "alpha" / "big.md", "# 大文件标题\n\n" + "x" * 3_000_000 + "\n")
     assert big.stat().st_size > 2_000_000
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     reads: list[str] = []
     orig_read_text = Path.read_text
 
@@ -612,7 +612,7 @@ def test_search_channel_escapes_script_breaker(tmp_path):
     scratch = tmp_path / ".scratch"
     payload = "script 炸弹: </script><b onmouseover=x> & \"quotes\"\n"
     write(scratch / "note.md", payload)
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     data = _search_channel(page)
     assert data["note.md"] == payload
@@ -621,7 +621,7 @@ def test_search_channel_escapes_script_breaker(tmp_path):
 def test_search_markup_and_hooks_present(tmp_path):
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     for anchor in (
         "id='tp-search'",
@@ -662,16 +662,20 @@ def test_status_from_path_ignores_ancestors_above_scratch(tmp_path):
     assert tp.parse_issue_file(path, "spec").status == tp.OPEN
 
 
-def test_absorb_without_root_effort():
-    efforts = {"alpha": tp.Effort("alpha", Path("."))}
-    tp.absorb_root_checklist(efforts)  # must not raise
-    assert list(efforts) == ["alpha"]
+def test_sessions_alone_make_session_view(tmp_path):
+    scratch = tmp_path / ".scratch"
+    write(scratch / "session" / "only.md", "- [x] 只有一个会话\n")
+    _, _, sessions = tp.scan(scratch)
+    assert len(sessions) == 1
+    page = tp.render([], [], scratch, sessions)
+    assert "id='session'" in page and "href='#/session'" in page
+    assert "只有一个会话" in page
 
 
 def test_render_empty_project(tmp_path):
     scratch = tmp_path / ".scratch"
     write(scratch / "alpha" / "spec.md", "# Spec\n")
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     assert "没有可直接开工的票" in page
     assert "只有 spec / 地图，没扫到票" in page
@@ -687,7 +691,7 @@ def test_render_flags_stale_spec(tmp_path):
     os.utime(path, (old, old))
     os.utime(path.parent, (old, old))
     os.utime(scratch / "alpha", (old, old))
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     row = page[page.find("id='stale'"):]
     assert "alpha" in row and "1 张" in row
@@ -702,7 +706,7 @@ def test_specs_sorted_by_folder_mtime_desc(tmp_path):
     os.utime(scratch / "old-spec" / "issues" / "01-a.md", (old, old))
     os.utime(scratch / "old-spec" / "issues", (old, old))
     os.utime(scratch / "old-spec", (old, old))
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     assert [e.name for e in efforts] == ["new-spec", "old-spec"]
     page = tp.render(efforts, [], scratch)
     heads = page[page.find("id='specs'"):]
@@ -804,7 +808,7 @@ def test_research_docs_listed(tmp_path):
     (spec / "research").mkdir(parents=True)
     (spec / "spec.md").write_text("# spec\n")
     (spec / "research" / "01-notes.md").write_text("note\n")
-    efforts, _ = tp2.scan(tmp_path)
+    efforts, _, _ = tp2.scan(tmp_path)
     e = next(e for e in efforts if e.name == "s1")
     assert len(e.research) == 1
 
@@ -813,7 +817,7 @@ def test_ticket_establishment_marks(tmp_path):
     """未建票(map/清单行、无票面文件)与票已建齐的 spec 在页面上要分得开。"""
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     # alpha: map 上有 04 无票文件 → 未建票徽章 + roadmap 路线列表 + 图上虚线
     assert "未建票 1" in page  # map 上的 04;根清单的无编号行算在根 effort 头上
@@ -859,7 +863,7 @@ def test_now_view_feature_cells_link_to_detail(tmp_path):
     """可开工/停滞/最近表里那列是 feature(.scratch/<feature>/ 单位),不是 spec;
     单元格要能点进该 feature 的独立视图。"""
     root = build_repo(tmp_path)
-    efforts, _ = tp.scan(root / ".scratch")
+    efforts, _, sessions = tp.scan(root / ".scratch")
     page = tp.render(efforts, [], root / ".scratch")
     assert "<th style='width:130px'>feature</th>" in page  # 可开工表头
     assert ">spec</th>" not in page
@@ -878,7 +882,7 @@ def test_memory_view_stubs_and_on_demand(tmp_path):
         "- 遗留: 旧渲染器未删\n",
         encoding="utf-8",
     )
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert "class='mstub' data-mem='memory/2026-10-22.md'" in page
     assert "1 条规整 · 3 行原文" in page
@@ -895,7 +899,7 @@ def test_top_level_unknown_md_becomes_single_file_feature(tmp_path):
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
     (scratch / "平台管理页-重设计.md").write_text("# 平台管理页重设计\n草稿,还没有 spec/ticket。\n", encoding="utf-8")
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     sf = [e for e in efforts if e.name == "平台管理页-重设计"]
     assert sf and sf[0].single is not None
     assert unparsed == []
@@ -919,7 +923,7 @@ def test_feature_assets_and_dirs(tmp_path):
     (dd / "A.html").write_text("<b>a</b>", encoding="utf-8")
     (dd / "B.html").write_text("<html><head><title>板卡演示</title></head><body><b>b</b></body></html>", encoding="utf-8")
     (dd / "A-v2.png").write_bytes(b"\x89PNG fake")  # 同名 png 当封面(取 -v2 后缀最新)
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     alpha = next(e for e in efforts if e.name == "alpha")
     # design-demos 按语义识别为设计样例区;文件浏览器不做桶归类
     assert [d.name for d in alpha.design_dirs] == ["design-demos"]
@@ -948,7 +952,7 @@ def test_design_demos_nested_grouped(tmp_path):
     nested.mkdir(parents=True)
     (nested / "mock.html").write_text("<b>x</b>", encoding="utf-8")
     (scratch / "alpha" / "sub" / "note.txt").write_text("n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     alpha = next(e for e in efforts if e.name == "alpha")
     assert [d.name for d in alpha.design_dirs] == ["design-demos"]
     # 文件浏览器:sub/ 的递归计数含设计稿子树(design-demos/mock.html + note.txt)
@@ -987,7 +991,7 @@ def test_render_badges_are_plain_labels(tmp_path):
     """徽章去链接化:kind 全是 span 不带 href/target,展示入口移到 docbar。"""
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert "<span class='kind'>spec</span>" in page
     assert "<span class='kind'>wayfinder 地图</span>" in page
@@ -999,7 +1003,7 @@ def test_render_doc_blocks_and_tp_titles(tmp_path):
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
     (scratch / "alpha" / "spec.md").write_text("# Alpha 规格\n正文\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert "class='docbar'" not in page
     assert "<h4>spec <span class='badge'>1</span></h4>" not in page  # spec 清单已并入 tickets 卡头
@@ -1019,7 +1023,7 @@ def test_memory_block_table_without_section_list(tmp_path):
     scratch = root / ".scratch"
     (scratch / "alpha" / "checklist.md").write_text(
         "# 记忆标题\n\n- [ ] 09 记忆任务甲\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     # 任务表仍在:表头带 badge + 更新时间,行带复制按钮
     assert "天前更新" in page
@@ -1037,7 +1041,7 @@ def test_render_data_attachments_embedded_and_beautify_fns(tmp_path):
     (scratch / "alpha" / "table.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     (scratch / "alpha" / "conf.yaml").write_text("k: v\n", encoding="utf-8")
     (scratch / "alpha" / "diagram.png").write_bytes(b"\x89PNG")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     # 数据附件进预览通道
     for key in ('"alpha/data.json":', '"alpha/table.csv":', '"alpha/conf.yaml":'):
@@ -1063,7 +1067,7 @@ def test_render_asset_dir_expandable(tmp_path):
     dd.mkdir()
     (dd / "A.png").write_bytes(b"\x89PNG")
     (dd / "B.png").write_bytes(b"\x89PNG")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     alpha = next(e for e in efforts if e.name == "alpha")
     assert alpha.n_files >= 2
     page = tp.render(efforts, [], scratch)
@@ -1081,7 +1085,7 @@ def test_render_asset_dir_nested_tree(tmp_path):
     (dd / "v1" / "deep" / "x.png").write_bytes(b"\x89PNG")
     (dd / "v1" / "a.txt").write_text("a\n", encoding="utf-8")
     (dd / "top.md").write_text("# 顶\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     alpha = next(e for e in efforts if e.name == "alpha")
     page = tp.render(efforts, [], scratch)
     # 根 summary 用整个 feature 目录的递归文件数;mockups 顶层 summary 用递归文件数
@@ -1110,7 +1114,7 @@ def test_render_html_design_embedded_with_iframe_srcdoc(tmp_path):
         "<!DOCTYPE html><html><body><script>alert(1)</script><b>稿</b></body></html>",
         encoding="utf-8",
     )
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert '"alpha/design-demos/A.html":' in page
     assert 'sandbox=\\"allow-scripts allow-same-origin\\"' in page
@@ -1127,7 +1131,7 @@ def test_render_image_data_uri_per_type(tmp_path):
     (scratch / "alpha" / "b.jpg").write_bytes(b"\xff\xd8\xff")
     (scratch / "alpha" / "c.gif").write_bytes(b"GIF8")
     (scratch / "alpha" / "d.svg").write_text("<svg/>", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert '"alpha/a.png": "data:image/png;base64,' in page
     assert '"alpha/b.jpg": "data:image/jpeg;base64,' in page
@@ -1144,7 +1148,7 @@ def test_render_rich_budget_fallback_and_fair_share(tmp_path, monkeypatch):
     (scratch / "alpha" / "big.png").write_bytes(b"P" * 500)
     monkeypatch.setattr(tp, "PV_HTML_BUDGET", 200)
     monkeypatch.setattr(tp, "PV_IMG_BUDGET", 100)
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     # 预算语义只看预览通道;tp-search 全文索引不吃预算,剥掉再断言
     pv_page = _without_search(page)
@@ -1163,7 +1167,7 @@ def test_render_unknown_text_extension_embedded(tmp_path):
     scratch = root / ".scratch"
     (scratch / "alpha" / "util.py").write_text("print('hi')\n", encoding="utf-8")
     (scratch / "alpha" / "run.log").write_text("line1\nline2\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert '"alpha/util.py":' in page
     assert '"alpha/run.log":' in page
@@ -1175,7 +1179,7 @@ def test_render_binary_non_image_falls_back_new_tab(tmp_path):
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
     (scratch / "alpha" / "blob.bin").write_bytes(b"\x00\x01\x02\xff\xfe")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert '"alpha/blob.bin":' not in page
     assert ">blob.bin ↗</a>" in page
@@ -1187,7 +1191,7 @@ def test_render_video_pdf_not_embedded_no_arrow(tmp_path):
     scratch = root / ".scratch"
     (scratch / "alpha" / "demo.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
     (scratch / "alpha" / "doc.pdf").write_bytes(b"%PDF-1.4\n")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert '"alpha/demo.mp4":' not in page
     assert '"alpha/doc.pdf":' not in page
@@ -1200,7 +1204,7 @@ def test_render_docx_keeps_new_tab_arrow(tmp_path):
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
     (scratch / "alpha" / "r.docx").write_bytes(b"PK\x00\x00")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert '"alpha/r.docx":' not in page
     assert ">r.docx ↗</a>" in page
@@ -1211,7 +1215,7 @@ def test_openpv_video_pdf_interceptor_source(tmp_path):
     按 media 扩展名接住 _blank 条目,metaKey/ctrlKey 逃生口保留。"""
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert "v.controls=true;v.preload='metadata'" in page
     assert "v.src=k" in page
@@ -1233,7 +1237,7 @@ def test_render_webp_bmp_data_uri(tmp_path):
     scratch = root / ".scratch"
     (scratch / "alpha" / "p.webp").write_bytes(b"RIFF\x00\x00WEBP")
     (scratch / "alpha" / "q.bmp").write_bytes(b"BM\x00\x00")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert '"alpha/p.webp": "data:image/webp;base64,' in page
     assert '"alpha/q.bmp": "data:image/bmp;base64,' in page
@@ -1248,7 +1252,7 @@ def test_orphan_md_visible_in_file_tree(tmp_path):
     (dd / "x.txt").write_text("x\n", encoding="utf-8")
     (dd / "note.md").write_text("普通文档,无任务清单\n", encoding="utf-8")
     (scratch / "alpha" / "brief.md").write_text("# 附带说明\n无任务。\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     alpha = next(e for e in efforts if e.name == "alpha")
     page = tp.render(efforts, [], scratch)
     # 树里可见,每条路径只出现一次
@@ -1267,7 +1271,7 @@ def test_fdir_default_open(tmp_path):
     dd = scratch / "alpha" / "mockups"
     (dd / "v1").mkdir(parents=True)
     (dd / "v1" / "x.txt").write_text("x\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     assert "<details class='fdir' open><summary>mockups/" in page
     assert "<details class='fdir' open><summary>v1/" in page
@@ -1299,7 +1303,7 @@ def test_pv_resolve_strips_scratch_prefix(tmp_path):
         pytest.skip("node 不可用")
     root = build_repo(tmp_path)
     scratch = root / ".scratch"
-    efforts, unparsed = tp.scan(scratch)
+    efforts, unparsed, sessions = tp.scan(scratch)
     page = tp.render(efforts, unparsed, scratch)
     m = re.search(r"function pvResolve\(h\)\{.*?return out\.join\('/'\)\}", page, re.DOTALL)
     assert m, "pvResolve 未内嵌进页面"
@@ -1340,7 +1344,7 @@ def test_feature_view_sections_classified_by_source(tmp_path):
         "# routed map\n\n- [ ] 10 路线条目\n", encoding="utf-8"
     )
     (scratch / "flat.md").write_text("# 平铺\n\n说明文字,无勾选行。\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     solo_tasks = {t.title: t for t in next(e for e in efforts if e.name == "solo").tasks}
     assert solo_tasks["真票面"].from_file is True
     assert solo_tasks["记忆完成行"].from_file is False
@@ -1381,7 +1385,7 @@ def test_feature_view_roadmap_mermaid_blocks(tmp_path):
     (solo / "issues").mkdir()
     (solo / "issues" / "01-a.md").write_text(
         "# 01 — 甲\n\nStatus: open\nBlocked by: —\n", encoding="utf-8")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     page = tp.render(efforts, [], scratch)
     # map.md 的 mermaid 块不再发成 pre.mmd(pv 嵌入正文不算渲染)
     assert "<pre class='mmd'>" not in page
@@ -1445,7 +1449,7 @@ def test_precheck_logs_bad_preview_files(tmp_path, monkeypatch):
     write(root / ".scratch" / "alpha" / "bad.png", "not a png")
     (root / ".scratch" / "alpha" / "ok.pdf").write_bytes(b"%PDF-1.4\n")
     (root / ".scratch" / "alpha" / "bad.html").write_bytes(b"<p>\xff\xfe</p>" + b" " * 20)
-    efforts, unparsed = tp.scan(root / ".scratch")
+    efforts, unparsed, sessions = tp.scan(root / ".scratch")
     tp.render(efforts, unparsed, root / ".scratch")
     recs = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()]
     msgs = " ".join(r["where"] + r["message"] for r in recs)
@@ -1469,7 +1473,7 @@ def test_precheck_unreadable_file(tmp_path, monkeypatch):
 
 def test_page_has_error_badge_and_hooks(tmp_path):
     root = build_repo(tmp_path)
-    efforts, _ = tp.scan(root / ".scratch")
+    efforts, _, sessions = tp.scan(root / ".scratch")
     page = tp.render(efforts, [], root / ".scratch")
     assert "id='tpErrBadge'" in page and "id='tpErrPanel'" in page
     assert "window.onerror=" in page and "unhandledrejection" in page
@@ -1482,26 +1486,23 @@ def test_session_files_counted_memory_ledger_and_feature_memory_not(tmp_path):
     write(scratch / "session" / "bbbb.md", "- [ ] 会话乙待办\n")
     write(scratch / "memory" / "2026-11-09.md", "- [ ] 日期账本不计\n")
     write(scratch / "alpha" / "spec.md", "# Spec\n")
-    efforts, _ = tp.scan(scratch)
-    root = next(e for e in efforts if e.name == tp.ROOT)
-    assert sorted(t.title for t in root.tasks) == ["会话乙待办", "会话甲完成", "会话甲待办"]
+    efforts, _, sessions = tp.scan(scratch)
     assert not any(e.name == "session" for e in efforts)
+    assert not any(
+        "session" in str(t.source) for e in efforts for t in e.tasks)
+    assert sorted(s.path.stem for s in sessions) == ["aaaa", "bbbb"]
     assert "memory.md" not in tp.KNOWN_FILENAMES
-    page = tp.render(efforts, [], scratch)
-    # session 勾选行渲染进独立 session 视图(汇总行+勾选行),导航含「任务状态」项
+    page = tp.render(efforts, [], scratch, sessions)
+    # 每个 session 文件一张独立卡,导航含「会话」项
     assert "id='session'" in page
     assert "href='#/session'" in page
-    sess_sec = page.split("id='session'", 1)[1].split("</section>", 1)[0]
-    assert "任务状态" in sess_sec and "已完成 1" in sess_sec
+    sess_sec = page.split("id='session'", 1)[1].split("<footer>", 1)[0]
     assert "会话甲完成" in sess_sec and "会话乙待办" in sess_sec
-    # 不在 (根目录) feature 卡内(卡在下一个视图开始处结束;最近完成等全局视图不受限)
-    seg = page.split("id='view-feature-(根目录)'", 1)[1]
-    ends = [x for x in (seg.find("</div><div class='view'"),
-                        seg.find("</div><section class='view'")) if x >= 0]
-    root_card = seg[:min(ends)]
-    assert "会话甲完成" not in root_card and "会话乙待办" not in root_card
-    # 全局计数不变:3 条 session 勾选行仍计入总票数(3 票 · 33%)
-    assert "3 票 · 33%" in page
+    assert "已完成 1 / 2" in sess_sec and "已完成 0 / 1" in sess_sec
+    # 不在 (根目录) feature 卡内:会话行不进 feature 任务集,根卡整个不存在
+    assert "id='view-feature-(根目录)'" not in page
+    # 会话行不计入全局进度:总票数为 0
+    assert "票 <span>0</span> 张" in page
 
 
 def test_legacy_memory_md_skipped_at_scratch_and_feature_root_only(tmp_path):
@@ -1509,6 +1510,6 @@ def test_legacy_memory_md_skipped_at_scratch_and_feature_root_only(tmp_path):
     write(scratch / "memory.md", "- [x] 旧根账本不计\n")
     write(scratch / "alpha" / "memory.md", "- [x] 旧feature账本不计\n")
     write(scratch / "alpha" / "issues" / "memory.md", "- [ ] ticket子目录照计\n")
-    efforts, _ = tp.scan(scratch)
+    efforts, _, sessions = tp.scan(scratch)
     titles = sorted(t.title for e in efforts for t in e.tasks)
     assert titles == ["ticket子目录照计"]
