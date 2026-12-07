@@ -4,7 +4,7 @@
 
 | 优先级 | 来源 | 位置 |
 |---|---|---|
-| 1（最高） | `render --style` 参数、内容 JSON 的 `style` | 用户点名风格时由模型写入内容 JSON |
+| 1（最高） | `render --style` 参数、内容 JSON 的 `style` | 用户点名风格时由模型写入内容的 `style`（Markdown frontmatter 或 JSON） |
 | 2 | 项目级配置 | `<项目根>/.claude/.show-me/config.json` |
 | 3 | 系统级配置 | `~/.claude/.show-me/config.json` |
 | 4（最低） | 内置默认 | `scripts/show-me.mjs` 的 `DEFAULTS` |
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | `style` | `paper` \| `sketch` \| `terminal` | `terminal` | 默认风格（程序员风） |
 | `theme` | `dark` \| `light` \| `auto` | `dark` | 明暗。生成时写进页面根元素 `<html data-theme>`，页面上不放切换按钮：`dark` 深色配色、`light` 浅色配色、`auto` 跟随读者系统设置（`prefers-color-scheme`）。三种风格各有深浅两套配色，正文对比度均 ≥ 4.5:1；页面 CSS 总带两套，体积与 `auto` 无关。内容 JSON 没有对应字段 |
-| `byType` | 对象：产物类型 → 风格 | `{}` | 按 `type` 指定风格，键限 `research plan compare review explain report spec` |
+| `byType` | 对象：产物类型 → 风格 | `{}` | 按 `type` 指定风格，键限 `research plan compare review explain report spec code` |
 | `outDir` | 路径模板 | `.scratch/{topic}/reports` | 输出目录，相对项目根；`{topic}` 替换为内容 `topic` |
 | `open` | boolean | `false` | 设为 `true` 时生成后用 `open`（macOS）/ `xdg-open` 打开；`--no-open` 优先 |
 | `author` | 非空数组 `[{name, url?, avatar?}]` 或对象 `{name, url?, avatar?}` | `[{"name": "lazygophers/ccplugin", "url": "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md"}]` | 作者。作者名全页只出现一次，在页头作者处（paper：页头「作者」栏；sketch：标题区「作者 · 日期」；terminal：页头元信息行）；有 `url` 的带链接，多位作者用「、」分隔；数组里每位必填 `name`，`url`、`avatar` 可省。内容 JSON 写了 `meta.author` 时页头作者显示其文字、不带链接与头像。旧的单对象写法继续可用；默认是数组，因此只写 `{"url": …}` 不写 `name` 的对象会报 `须写 name` |

@@ -36,7 +36,7 @@ hljs.registerLanguage("cpp", cpp)
 hljs.registerLanguage("rust", rust)
 hljs.registerLanguage("shell", shell)
 
-// flow 块已改走 mermaid（mermaid.tsx::FlowMermaid），手写 flow 布局 / 连线 / 边标注定位整体移除
+// flow 块自绘在 flow.tsx::FlowSvg（不依赖 mermaid）
 
 const H = 64
 

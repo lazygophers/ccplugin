@@ -13,13 +13,13 @@
 | 正文面板 | 每个面板回答一个子问题 | `heading`：`text` 是纯文本，不写 Markdown 井号前缀 |
 | 段落 | 正文 | `paragraph`：`text` |
 | 列表 | 要点、风险与限制 | `list`：`items` |
-| 流程图 | 纯顺序步骤或数据流 | `flow`：`caption`、`nodes` |
+| 流程图 | 纯顺序步骤或数据流；页内自绘 SVG，不加载 mermaid 库。可选 `edges`（`from` / `to` / `label` / `fail`）：相邻节点画主线，非相邻边（含回边）画在主链外侧；出边 ≥2 的节点自动画成六边形判断节点；`nodes[].fail` / `edges[].fail` 标失败。ASCII 箭头图不要放 code 块（lint 警告），改用本块 | `flow`：`caption`、`nodes` |
 | 有向图 | 分叉与合并：git 分支、调用树、架构依赖 | `graph`：`caption`、`nodes`、`edges` |
 | 对比表 | 方案对比；单元格支持 `✓ ` / `✗ ` / `! ` 状态徽标（见下文） | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |
-| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`） |
+| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal、带 `variant` 的 `bar` 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`、`waterfall`、`bullet`），可选 `variant`（逗号分隔的变种，合法值见「图表选择指南」）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`）；`treemap` / `sunburst` / `donut`（`nested`）可用 `tree`（`{name, value?, children?}[]`）代替 `series` / `data` |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
-| 流程图 / 时序图等 | mermaid 语法图（flowchart、sequence、state、class、ER、gantt…） | `mermaid`：`caption` + `code`（mermaid 图源文本）；可选 `point`、`note`。页面打开时由官方 mermaid 渲染，sketch 风自动手绘 |
+| gantt、class、ER 等其余图 | mermaid 语法图（流程、时序、状态已有专用块，不走这里） | `mermaid`：`caption` + `code`（mermaid 图源文本）；可选 `point`、`note`。页面打开时由官方 mermaid 渲染，sketch 风自动手绘 |
 | 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code`；引用项目里已有的代码写 `src` + `lines` 代替 `filename` + `code`，CLI 读真实文件行，不手抄 |
 | 并排代码 | 多文件 / 前后对照 | `codes`：`caption`、`panes` |
 | 编号步骤 | 操作步骤、需要你决定 / 做的事 | `steps`：`items`（每项 `title` + `detail`） |
@@ -43,31 +43,42 @@
 
 先问读者要从数字里看出什么，再按下表选 `kind`。数字只有 1–3 个时不画图，写进正文或页头 `kpis`；读者要查精确值时用 `table`。数据来自材料，缺数据不补画。
 
-| 读者要看出什么 | kind | 数据怎么写 |
+| 读者要看出什么 | kind + variant | 数据怎么写 |
 |---|---|---|
-| 几项之间谁大谁小 | `bar`（缺省） | 每行 `data` 一项（`stage` 为项名），每个 `series` 一个指标 |
-| 一个量随时间怎么变（≥3 个时间点） | `line` | `stage` 写时间点（带年月或日期），每个 `series` 一条线 |
-| 随时间变化，且要看累计量或总量 | `area` | 同 `line` |
+| 几项之间谁大谁小 | `bar`（缺省；paper / sketch 无 variant 时风格自绘） | 每行 `data` 一项（`stage` 为项名），每个 `series` 一个指标 |
+| 类目名很长或要看排名 | `bar` + `horizontal` | 同 `bar`；可叠加 `stacked` / `percent` |
+| 各部分叠起来的总量；各部分占总量的比例 | `bar` + `stacked` / `percent` | 同 `bar`；`percent` 每个类目内归一到 100% |
+| 两组左右对照（如人口金字塔） | `bar` + `butterfly` | 恰好 2 个 `series`：第 1 个画左侧，第 2 个画右侧，值都写正数 |
+| 类目少又想醒目地比大小 | `bar` + `polar`（玉珏图） | 只取第 1 个 `series` |
+| 一个量随时间怎么变（≥3 个时间点） | `line`；平滑曲线 `smooth`，只在变化点跳变 `step`，累加 `stacked` | `stage` 写时间点（带年月或日期），每个 `series` 一条线 |
+| 随时间变化，且要看累计量或总量 | `area`；`stacked` 累加、`percent` 占比随时间变、`smooth` 平滑 | 同 `line` |
 | 几类构成随时间此消彼长 | `themeRiver` | `stage` 写时间点，每个 `series` 一类 |
-| 一个整体分成几份，各占多少（≤6 份） | `pie`；要在中间留白放总数用 `donut` | 每行一份，只取第一个 `series` 的值 |
-| 份数多于 6 份的占比 | `treemap` | 只取 `data` 第一行，每个 `series` 一块（当前不支持多层级） |
-| 两个数值之间有没有关系 | `scatter` | 每行一个点：第一个 `series` 是横轴值，第二个是纵轴值 |
+| 一个整体分成几份，各占多少（≤6 份） | `pie`；`half` 半环、`rose-radius` / `rose-area` 玫瑰（强调差距）；中间留白放总数用 `donut` | 每行一份，只取第一个 `series` 的值；Markdown 写 `项, 值` 两列 |
+| 整体分三四个大类，每类再细分 | `donut` + `nested`（多层环） | `tree`（`{name, value?, children?}[]`），不写 `series` / `data`；Markdown 写缩进树 |
+| 份数多于 6 份，或占比带层级 | `treemap`；层级多时 `sunburst` | 单层：只取 `data` 第一行，每个 `series` 一块；多层：`tree`（叶子写 `value`，父节点由子项累加） |
+| 增减怎么累积成总数（收支、存量变化） | `waterfall` | 每行一项，`stage` 写项名，唯一的 `series` 写增减值（负数为减少）；`stage` 写 `total` / `总计` / `合计` 的行画合计柱（值留空），累计值必须始终 ≥ 0 |
+| 实际值离目标差多少（多个指标并排） | `bullet`；纵向用 `vertical` | 5 个 `series` 依次为实际、目标、差、良、优（Markdown 共 6 列：项, 实际, 目标, 差, 良, 优；差 ≤ 良 ≤ 优） |
+| 两个数值之间有没有关系 | `scatter` | 每行一个点：`stage` 写 x（数字），唯一的 `series` 写 y；旧写法（两个 `series` 分别是 x、y）仍可用 |
+| 关系里再带一个量的大小 | `scatter` + `bubble` | `stage` 为 x，`series` 依次为 y、大小 |
+| 散点按组着色 | `scatter` + `group` | `stage` 为 x，`series` 依次为 y、（大小，bubble 时）、组名 |
 | 两个维度交叉处的强弱（如星期 × 小时） | `heatmap` | 行（`stage`）是横轴，`series` 是纵轴，格子值取 `data[i][series.key]` |
-| 2–3 个对象在 3–8 个维度上的得分 | `radar` | 每行一个对象，每个 `series` 一个维度 |
-| 一步步往下走、每步剩多少（转化、筛选） | `funnel` | 只取 `data` 第一行，每个 `series` 一步，按顺序写 |
-| 一个指标离目标还差多少 | `gauge` | 只取 `data` 第一行第一个 `series`；单个数字更适合 `kpis` |
-| 多组数值的分布、中位数和离群值（如各版本耗时） | `boxplot` | 每个 `series` 一组，页面按该组全部行的值算五数概括 |
-| 价格的开、收、低、高 | `candlestick` | `series` 按开、收、低、高顺序写四个 |
-| 量从哪里流到哪里、每段流失多少 | `sankey` | `nodes`（`{name}[]`）+ `links`（`{source, target, value}[]`），不写 `series` / `data` |
-| 带权重的关系网络（谁和谁关系多） | `graph` | 同 `sankey`；有明确方向和步骤的流程改用 `graph` 块或 `flow` 块 |
+| 按日期看每天强弱（如提交、告警次数） | `heatmap` + `calendar` | `stage` 写 `YYYY-MM-DD`，唯一的 `series` 写值 |
+| 2–3 个对象在 3–8 个维度上的得分 | `radar`；`circle` 圆形网格、`filled` 填充 | 每行一个对象，每个 `series` 一个维度 |
+| 一步步往下走、每步剩多少（转化、筛选） | `funnel`；`pyramid` 倒置成金字塔 | 只取 `data` 第一行，每个 `series` 一步，按顺序写；Markdown 写 `步骤, 值` |
+| 两组转化率逐步对比 | `funnel` + `compare` | 2 个 `series`（本期、上期），每行一步（Markdown：`步骤, 值, 对比值`），至少 2 行 |
+| 一个指标离目标还差多少 | `gauge`；`progress` 进度环 | 只取 `data` 第一行第一个 `series`；单个数字更适合 `kpis` |
+| 多组数值的分布、中位数和离群值（如各版本耗时） | `boxplot`；类名长时 `horizontal` | 每个 `series` 一组，页面按该组全部行的值算五数概括 |
+| 价格的开、收、低、高 | `candlestick`；`volume` 下方加成交量，`ma` 加均线 | `series` 按开、收、低、高（、量）顺序写；均线周期写块属性 `ma`（如 `"5,20"`，缺省 5,20），只用 `ma` 需要前 4 列，`volume` 需要 5 列 |
+| 量从哪里流到哪里、每段流失多少 | `sankey`；`vertical` 纵向 | `nodes`（`{name}[]`）+ `links`（`{source, target, value}[]`），不写 `series` / `data` |
+| 带权重的关系网络（谁和谁关系多） | `graph`；`circular` 环形布局 | 同 `sankey`；有明确方向和步骤的流程改用 `graph` 块或 `flow` 块 |
 
-`sunburst` 当前和 `treemap` 一样只画一层，没有多层级数据入口，不要为了层级选它。paper / sketch 风格的 `bar` 由风格自绘，其余 kind 和 terminal 风格走 ECharts。
+`variant` 是逗号分隔的字符串（如 `"horizontal,stacked"`），不在上表该 kind 名下的值会被拒绝，错误里列出该 kind 的可选值；`grouped`（bar）、`straight`（line）写不写效果相同。同组互斥：`rose-radius` 与 `rose-area`，`butterfly` 与 `polar`，`grouped` 与 `stacked` / `percent`。paper / sketch 风格的 `bar` 无 `variant` 时由风格自绘，带 `variant` 或其余 kind 走 ECharts；变种选项的构建代码只随 ECharts 按需包内联，没有图表的页面体积不变。
 
 ## Mermaid 图的选择
 
 渲染后的 Mermaid 图可复制为 PNG。点「放大查看」打开单张图，可用按钮、滚轮或双指缩放，拖动平移。键盘聚焦图形画布后，用方向键平移，按 `+` 或 `-` 缩放，按 `Esc` 关闭。
 
-时序 / 流程 / 甘特类内容首选 `mermaid`：时间经过与排查经过优先用 `timeline` 块（阅读页排版组件，见下文），`mermaid` 留给 `sequenceDiagram`、`gantt`、`flowchart` 这类只有图能独立回答问题的场合；状态流转或机制用 `flowchart`，阶段耗时用 `gantt`。图中的事件、关系、时间和数值必须来自材料；缺证据时不补画。纯顺序数据流需要高亮失败点时用 `flow` 的 `nodes[].fail` 与 `edges[].fail` / `label`。Mermaid 是表达机制 / 时序的手段，只有图能独立回答读者的问题才加；图与文字讲同一件事时，保留能解释因果的一份。机制 / 故障问题优先一张真实系统、表、查询为节点的有向图（`graph` / `mermaid flowchart`），箭头写动作 / 条件 / 失败，标已知与待证。
+时间经过与排查经过优先用 `timeline` 块（阅读页排版组件，见下文）；状态流转用 `state` 块，角色间消息用 `sequence` 块，带分支的机制用 `flow` 块；`mermaid` 只留给 `gantt`（阶段耗时）、class、ER 等其余图。图中的事件、关系、时间和数值必须来自材料；缺证据时不补画。纯顺序数据流需要高亮失败点时用 `flow` 的 `nodes[].fail` 与 `edges[].fail` / `label`。Mermaid 是表达机制 / 时序的手段，只有图能独立回答读者的问题才加；图与文字讲同一件事时，保留能解释因果的一份。机制 / 故障问题优先一张真实系统、表、查询为节点的有向图（`graph` / `flow` 块），箭头写动作 / 条件 / 失败，标已知与待证。
 
 反例：材料只记录副本未更新，就画出未经核实的消息队列与消费者；正文已把因果讲清，再放一张重复的时序图。正例：材料记录 10:00 主库写入成功、10:02 副本仍未更新，画出主库 → 仓外同步程序 → 副本表的有向图（节点写真实表名与查询），同步程序 → 副本的箭头标「待证：未观测到写入」。下面是可直接使用的块示例；数据为示例，使用时替换为材料中核实过的事实。
 
@@ -82,7 +93,7 @@
 
 ## timeline 块
 
-时间经过、排查 / 复盘事件序列用 `timeline` 块（页面排版组件：纵向轴线 + 时间点圆点 + 事件条目，三风格各按自己的视觉语言着色；`tone` 取 `ok` / `warn` / `bad` 给事件语义色，缺省为主题强调色）。阅读页时间线优先用本块，mermaid 的 `timeline` 语法不再用于阅读页；`mermaid` 留给 sequenceDiagram / gantt / flowchart。事件的 `time` 与 `text` 必须来自材料，缺证据时不编造。
+时间经过、排查 / 复盘事件序列用 `timeline` 块（页面排版组件：纵向轴线 + 时间点圆点 + 事件条目，三风格各按自己的视觉语言着色；`tone` 取 `ok` / `warn` / `bad` 给事件语义色，缺省为主题强调色）。阅读页时间线优先用本块，mermaid 的 `timeline` 语法不再用于阅读页；`mermaid` 留给 gantt 等其余图（时序用 `sequence` 块，状态用 `state` 块，流程用 `flow` 块）。事件的 `time` 与 `text` 必须来自材料，缺证据时不编造。
 
 ```json
 {

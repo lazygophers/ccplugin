@@ -7,6 +7,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { inflateSync } from "node:zlib"
 import { fileURLToPath } from "node:url"
+import { parseMarkdown, MarkdownError } from "./markdown.mjs"
 
 // 任意 JSON 值：内容、配置均按不可信输入处理，逐处窄化后再用
 type J = unknown
@@ -57,7 +58,7 @@ export const template = (style: string): string => join(SKILL_DIR, "assets", "re
 export const STYLES = ["paper", "sketch", "terminal"]
 // 明暗：auto 跟随读者系统 prefers-color-scheme；页面 CSS 总带深浅两套配色
 export const THEMES = ["dark", "light", "auto"]
-export const TYPES = ["research", "plan", "compare", "review", "explain", "report", "spec"]
+export const TYPES = ["research", "plan", "compare", "review", "explain", "report", "spec", "code"]
 // content.json 顶层 audience 字段：内容按目标读者组织表述，渲染器不感知（spec「show-me 受众体系」）
 export const AUDIENCES = ["architect", "backend", "bigdata", "frontend", "fullstack", "general", "investor", "kid-5", "manager", "ops", "product", "qa", "researcher", "student"]
 export const MAX_BYTES = 1.5 * 1024 * 1024
@@ -79,18 +80,40 @@ export const LIB_FILES: Record<string, string> = {
   mermaid: "node_modules/mermaid/dist/mermaid.min.js",
 }
 // chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 terminal 全 kind 走 ECharts
-export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph"]
+export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph", "waterfall", "bullet"]
+// 各 kind 的 variant（逗号分隔可叠加）；不在表内的 kind 没有变种。选项构建见 renderer/src/chart-option.ts
+export const CHART_VARIANTS: Record<string, string[]> = {
+  bar: ["grouped", "stacked", "percent", "horizontal", "butterfly", "polar"],
+  line: ["straight", "smooth", "step", "stacked"],
+  area: ["stacked", "percent", "smooth"],
+  pie: ["half", "rose-radius", "rose-area"],
+  donut: ["nested"],
+  scatter: ["bubble", "group"],
+  heatmap: ["calendar"],
+  radar: ["circle", "filled"],
+  funnel: ["compare", "pyramid"],
+  gauge: ["progress"],
+  boxplot: ["horizontal"],
+  candlestick: ["volume", "ma"],
+  sankey: ["vertical"],
+  graph: ["circular"],
+  bullet: ["horizontal", "vertical"],
+}
+// 同组变种互斥
+const VARIANT_EXCLUSIVE = [["rose-radius", "rose-area"], ["butterfly", "polar"], ["grouped", "stacked"], ["grouped", "percent"]]
+// 数据在 tree（{name, value?, children?}[]）而非 series / data 的 kind
+const TREE_KINDS = ["treemap", "sunburst", "donut"]
 export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer"))
-// 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块与 flow 块（flow 渲染为 mermaid flowchart）带 mermaid
+// 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块带 mermaid（flow / graph 自绘 SVG，不带库）
 export function libsFor(blocks: Block[], style: string): string[] {
   const libs = new Set<string>()
   for (const b of blocks) {
     if (b.type === "diff") libs.add("diff")
-    if (b.type === "chart" && (style === "terminal" || (b.kind != null && b.kind !== "bar"))) {
+    if (b.type === "chart" && (style === "terminal" || (b.kind != null && b.kind !== "bar") || b.variant)) {
       libs.add("echarts")
       if (style === "sketch") libs.add("svg2roughjs")
     }
-    if (b.type === "mermaid" || b.type === "flow") libs.add("mermaid")
+    if (b.type === "mermaid") libs.add("mermaid")
   }
   return [...libs]
 }
@@ -217,6 +240,18 @@ function readJson(file: string): J {
   catch (e) { throw new UserError(file + ": JSON 解析失败：" + errText(e)) }
 }
 
+// .md 输入：解析成内容结构；解析警告走 stderr，错误带 Markdown 行号
+function readMarkdown(file: string): Content {
+  try {
+    const { content, warnings } = parseMarkdown(readFileSync(file, "utf8"), file)
+    for (const w of warnings) process.stderr.write("show-me: 警告: " + w + "\n")
+    return content
+  } catch (e) {
+    if (e instanceof MarkdownError) throw new UserError(e.errors.join("\n"))
+    throw e
+  }
+}
+
 // 已移除的配置键：老配置里仍写着时忽略并提示，不按未知键报错
 function readConfigFile(file: string): J {
   const v = readJson(file)
@@ -290,12 +325,39 @@ const FIG_BLOCKS = [...POINT_BLOCKS, "timeline", "steps", "stack", "wireframe", 
 // 套话检查：与 SKILL.md「文字友好」一条同一份词表；只扫正文文字，不扫代码与图源
 export const LINT_PHRASES = ["首先", "其次", "总之", "综上所述", "综上", "值得注意的是", "需要指出的是", "不难看出", "众所周知"]
 const LINT_SKIP = ["code", "codes", "diff", "mermaid"]
+// 多行 ASCII 箭头流程图：行内 -->/==> 连接，或「|（竖线）下一行 v / ▼」的竖向箭头
+const ASCII_FLOW = /(?:-->|==>|^\s*[|│]\s*\n\s*[vV▼↓]\s*$)/m
 export const LINT_LEVELS = ["off", "warn", "strict"]
 export const TOPIC_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 
-// 返回警告列表（不阻断渲染）；错误抛 UserError
+// 常见别名键：缺必填字段时按此表原地改名（目标键缺失才改），并给警告
+const BLOCK_ALIASES: Record<string, string[]> = { columns: ["headers", "header", "cols"], caption: ["label", "title"] }
+const ALIAS_CAPTION_BLOCKS = ["table", "kv", "chart", "flow", "graph", "mermaid", "code"]
+// 近似键判断只排除这些已知键，其余与缺失必填键编辑距离 ≤2 的键视为拼错
+const KNOWN_KEYS = new Set([...Object.values(BLOCKS).flat(), "type", "point", "note", "mono", "kind", "variant", "ma", "tree", "view", "file", "direction", "num", "appendix", "src", "lines", "links", "depth", "tone", "title", "unit"])
+const BLOCK_EXAMPLES: Record<string, string> = {
+  table: '{"type":"table","caption":"图题","columns":["列 A","列 B"],"rows":[["a","b"]]}',
+  kv: '{"type":"kv","caption":"设置项","columns":["键","值"],"rows":[["k","v"]]}',
+  chart: '{"type":"chart","caption":"图题","unit":"个","series":[{"key":"v","label":"值"}],"data":[{"name":"A","v":1}]}',
+  flow: '{"type":"flow","caption":"流程","nodes":[{"id":"a","label":"甲","detail":"说明"}]}',
+  graph: '{"type":"graph","caption":"依赖","nodes":[{"id":"a","label":"甲"}],"edges":[]}',
+  steps: '{"type":"steps","items":[{"title":"标题","detail":"说明"}]}',
+  stack: '{"type":"stack","caption":"分层","layers":[{"title":"接口层","detail":"router"}]}',
+  wireframe: '{"type":"wireframe","caption":"设置页","regions":[{"title":"顶栏","detail":"标题"}]}',
+  code: '{"type":"code","caption":"说明","lang":"go","filename":"a.go","code":"func main() {}"}',
+  mermaid: '{"type":"mermaid","caption":"排期","code":"gantt\n title 排期"}',
+}
+function editDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+  return d[a.length]![b.length]!
+}
+
+// 返回警告列表（不阻断渲染）；错误抛 UserError。别名键（BLOCK_ALIASES、子项 text→detail）会原地改名，改名警告随返回值给出
 export function validateContent(c: Content, file: string): string[] {
   const e: string[] = []
+  const renamed: string[] = []
   const at = (k: string): string => file + ": " + k
   if (!isObj(c)) throw new UserError(at("<根>") + ": 期望 object")
   for (const k of Object.keys(c)) if (!TOP.includes(k)) e.push(at(k) + ": 未知键（可用：" + TOP.join(", ") + "）")
@@ -318,14 +380,28 @@ export function validateContent(c: Content, file: string): string[] {
   else c.blocks.forEach((b: Block, i: number) => {
     const p = "blocks[" + i + "]"
     if (!isObj(b) || !(b.type in BLOCKS)) return e.push(at(p + ".type") + ": 期望 " + Object.keys(BLOCKS).join(" | ") + "，实际 " + JSON.stringify(b?.type))
+    const missing = (k: string): boolean => b[k] === undefined || b[k] === null
+    for (const k of BLOCKS[b.type]!) {
+      if (!missing(k)) continue
+      const alias = (BLOCK_ALIASES[k] ?? []).filter(a => k !== "caption" || ALIAS_CAPTION_BLOCKS.includes(b.type)).find(a => b[a] !== undefined && b[a] !== null)
+      if (alias) { b[k] = b[alias]!; delete b[alias]; renamed.push(at(p) + ": 已把 " + alias + " 改名为 " + k) }
+    }
+    const subKey = DETAIL_ITEMS[b.type]
+    if (subKey && Array.isArray(b[subKey])) b[subKey].forEach((x: J) => {
+      if (isObj(x) && x.detail === undefined && typeof x.text === "string") { x.detail = x.text; delete x.text; renamed.push(at(p + "." + subKey + "[]") + ": 已把 text 改名为 detail") }
+    })
     // 桑基 / 关系图的数据在 nodes + links，series / data 不要求
-    const relChart = b.type === "chart" && (b.kind === "sankey" || b.kind === "graph")
+    const relChart = b.type === "chart" && (b.kind === "sankey" || b.kind === "graph" || (TREE_KINDS.includes(b.kind as string) && b.tree != null))
     // code 块写 src 时由 CLI 读文件填 code，filename 缺省取 src
     const srcCode = b.type === "code" && b.src != null
     for (const k of BLOCKS[b.type]) {
       if (relChart && (k === "series" || k === "data")) continue
       if (srcCode && (k === "code" || k === "filename")) continue
-      if (b[k] === undefined || b[k] === null) e.push(at(p + "." + k) + ": " + b.type + " 块缺少必填字段")
+      if (b[k] === undefined || b[k] === null) {
+        const near = Object.keys(b).find(x => !KNOWN_KEYS.has(x) && editDistance(x, k) <= 2)
+        const ex = BLOCK_EXAMPLES[b.type]
+        e.push(at(p + "." + k) + ": " + b.type + " 块缺少必填字段" + (near ? "；你写了 " + near + "，应为 " + k : "") + (ex ? "\n  最小示例：" + ex : ""))
+      }
     }
     if (srcCode) {
       if (typeof b.src !== "string" || !b.src || /^[a-z][a-z0-9+.-]*:/i.test(b.src)) e.push(at(p + ".src") + ": 期望本地文件路径（相对内容 JSON 所在目录），实际 " + JSON.stringify(b.src))
@@ -351,6 +427,7 @@ export function validateContent(c: Content, file: string): string[] {
         if (!isObj(l) || typeof l.source !== "string" || typeof l.target !== "string") e.push(at(p + ".links[" + j + "]") + ": 期望 {source, target, value?}，实际 " + JSON.stringify(l))
       })
     }
+    if (b.type === "chart") validateChart(b, at(p), e)
     if (b.type === "heading" && b.appendix !== undefined && typeof b.appendix !== "boolean") e.push(at(p + ".appendix") + ": 期望 boolean，实际 " + JSON.stringify(b.appendix))
     if (b.type === "callout") {
       if (!["warn", "info", "ok"].includes(b.tone as string)) e.push(at(p + ".tone") + ": 期望 warn | info | ok，实际 " + JSON.stringify(b.tone))
@@ -358,11 +435,11 @@ export function validateContent(c: Content, file: string): string[] {
     }
     const sub = DETAIL_ITEMS[b.type]
     if (sub && Array.isArray(b[sub])) b[sub].forEach((x: J, j: number) => {
-      if (!isObj(x) || typeof x.detail !== "string") e.push(at(p + "." + sub + "[" + j + "].detail") + ": " + b.type + " 子项缺 detail（不是 text）")
+      if (!isObj(x) || typeof x.detail !== "string") e.push(at(p + "." + sub + "[" + j + "].detail") + ": " + b.type + " 子项缺 detail")
     })
   })
   if (e.length) throw new UserError(e.join("\n"))
-  return pointWarnings(c, at)
+  return [...renamed, ...pointWarnings(c, at)]
 }
 
 // 文字检查：套话（禁用词表）+ 多图少字（brief 时每个正文节至少一块图或表）；返回提示列表，由调用方按 --lint 档位处理
@@ -376,6 +453,9 @@ export function lintWarnings(c: Content, at: (k: string) => string, { brief = tr
   scan(c.summary, "summary")
   if (c.conclusion !== undefined) scan(c.conclusion, "conclusion")
   c.blocks.forEach((b: Block, i: number) => { if (!LINT_SKIP.includes(b.type)) scan(b, "blocks[" + i + "]") })
+  c.blocks.forEach((b: Block, i: number) => {
+    if (b.type === "code" && (b.lang === undefined || b.lang === "text" || b.lang === "") && typeof b.code === "string" && ASCII_FLOW.test(b.code)) w.push(at("blocks[" + i + "]") + ": code 块内是 ASCII 流程图，流程图请用 flow 块")
+  })
   if (brief) {
     let head = -1, appendix = false, fig = false, hasBody = false
     const close = (): void => { if (head >= 0 && !appendix && hasBody && !fig) w.push(at("blocks[" + head + "]") + ": 多图少字：本节没有图或表，给本节补一块图 / 表，或渲染时加 --no-brief") }
@@ -404,6 +484,84 @@ function pointWarnings(c: Content, at: (k: string) => string): string[] {
     if (fig && !pts.length) w.push(at("blocks[" + fig[1] + "].point") + ": " + fig[0].type + " 块缺 point（本节没有 point；写读者看完该得出的结论），已照常渲染")
   }
   return w
+}
+
+// chart：variant 按 kind 校验；waterfall / bullet / candlestick / scatter / calendar / funnel compare / 树形数据的形状校验，错误定位到行
+const isNum = (v: J): boolean => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)))
+const WATERFALL_TOTAL = /^(total|总计|合计)$/i
+function validateChart(b: Block, p: string, e: string[]): void {
+  const k = (b.kind as string | undefined) ?? "bar"
+  const vs: string[] = []
+  if (b.variant !== undefined) {
+    if (typeof b.variant !== "string" || !b.variant.trim()) e.push(p + ".variant: 期望逗号分隔的非空字符串，实际 " + JSON.stringify(b.variant))
+    else {
+      const allowed = CHART_VARIANTS[k] ?? []
+      for (const v of b.variant.split(",").map((s: string) => s.trim())) {
+        if (!allowed.includes(v)) e.push(p + ".variant: " + (allowed.length ? "kind=" + k + " 的 variant 期望 " + allowed.join(" | ") + "，实际 " + JSON.stringify(v) : "kind=" + k + " 没有 variant，实际 " + JSON.stringify(v)))
+        else vs.push(v)
+      }
+      for (const grp of VARIANT_EXCLUSIVE) { const hit = grp.filter(g => vs.includes(g)); if (hit.length > 1) e.push(p + ".variant: " + hit.join("、") + " 不能同时用") }
+    }
+  }
+  const has = (v: string): boolean => vs.includes(v)
+  if (b.ma !== undefined && (k !== "candlestick" || !has("ma"))) e.push(p + ".ma: 只能配合 kind=candlestick 且 variant 含 ma 使用")
+  if (b.ma !== undefined && !/^[1-9]\d*(,[1-9]\d*)*$/.test(String(b.ma))) e.push(p + ".ma: 期望逗号分隔的正整数周期（如 5,20），实际 " + JSON.stringify(b.ma))
+  if (b.tree !== undefined) {
+    if (!TREE_KINDS.includes(k)) e.push(p + ".tree: 只有 kind 为 " + TREE_KINDS.join(" | ") + " 时使用，实际 kind=" + k)
+    else if (!Array.isArray(b.tree) || !b.tree.length) e.push(p + ".tree: 期望非空 {name, value?, children?}[]")
+    else {
+      const walk = (ns: J[], path: string): void => ns.forEach((n, i) => {
+        const q = path + "[" + i + "]"
+        if (!isObj(n) || typeof n.name !== "string" || !n.name) return void e.push(q + ": 期望 {name, value?, children?}，实际 " + JSON.stringify(n))
+        if (Array.isArray(n.children) && n.children.length) walk(n.children, q + ".children")
+        else if (!isNum(n.value as J)) e.push(q + ".value: 叶子节点需要数值（或给 children），实际 " + JSON.stringify(n.value))
+      })
+      walk(b.tree as J[], p + ".tree")
+    }
+  }
+  if (k === "donut" && has("nested") && b.tree === undefined) e.push(p + ".tree: donut nested 需要 tree（缩进树：名称: 值，子项多缩进两格）")
+  const series = Array.isArray(b.series) ? (b.series as { key: string; label: string }[]) : null
+  const data = Array.isArray(b.data) ? (b.data as Record<string, J>[]) : null
+  if (!series || !data) return
+  const rowAt = (j: number): string => p + ".data[" + j + "]"
+  const needSeries = (n: number, why: string): boolean => { if (series.length >= n) return true; e.push(p + ".series: " + why + "，实际 " + series.length + " 列（不含类目列）"); return false }
+  const numeric = (idx: number[]): void => data.forEach((d, j) => { for (const i of idx) if (!isNum(d[series[i]!.key] as J)) e.push(rowAt(j) + "." + series[i]!.key + "（" + series[i]!.label + "）: 期望数字，实际 " + JSON.stringify(d[series[i]!.key])) })
+  if (k === "waterfall") {
+    if (!needSeries(1, "waterfall 需要 1 列增减值（项, 增减）")) return
+    let run = 0
+    data.forEach((d, j) => {
+      if (WATERFALL_TOTAL.test(String(d.stage).trim())) return
+      const v = d[series[0]!.key] as J
+      if (!isNum(v)) return void e.push(rowAt(j) + "." + series[0]!.key + ": 期望数字（增减值；合计行写 total 或 总计），实际 " + JSON.stringify(v))
+      run += Number(v)
+      if (run < 0) e.push(rowAt(j) + ": 累计值变为 " + run + "，瀑布图要求累计值始终 ≥ 0")
+    })
+  }
+  if (k === "bullet") {
+    if (series.length !== 5) return void e.push(p + ".series: bullet 需要 5 列（实际, 目标, 差, 良, 优；加类目列共 6 列），实际 " + series.length + " 列")
+    numeric([0, 1, 2, 3, 4])
+    data.forEach((d, j) => { const [c, g, h] = [2, 3, 4].map(i => Number(d[series[i]!.key])); if (c! > g! || g! > h!) e.push(rowAt(j) + ": 差、良、优 期望递增（差 ≤ 良 ≤ 优），实际 " + [c, g, h].join(", ")) })
+  }
+  if (k === "candlestick" && (has("ma") || has("volume"))) {
+    if (!needSeries(has("volume") ? 5 : 4, "candlestick " + (has("volume") ? "volume 需要 5 列（开, 收, 低, 高, 量）" : "ma 需要 4 列（开, 收, 低, 高）"))) return
+    numeric(has("volume") ? [0, 1, 2, 3, 4] : [0, 1, 2, 3])
+  }
+  if (k === "bar" && has("butterfly") && series.length !== 2) e.push(p + ".series: butterfly 需要恰好 2 列系列（左右各一），实际 " + series.length + " 列")
+  if (k === "scatter" && (has("bubble") || has("group"))) {
+    const need = has("bubble") && has("group") ? 3 : 2
+    if (!needSeries(need, "scatter " + [has("bubble") ? "bubble（x, y, 大小）" : "", has("group") ? "group（组名为最后一列）" : ""].filter(Boolean).join(" + ") + " 需要 " + (need + 1) + " 列（含 x 列）")) return
+    data.forEach((d, j) => { if (!isNum(d.stage as J)) e.push(rowAt(j) + ".stage: x 期望数字，实际 " + JSON.stringify(d.stage)) })
+    numeric(has("bubble") ? [0, 1] : [0])
+  }
+  if (k === "heatmap" && has("calendar")) {
+    if (!needSeries(1, "heatmap calendar 需要 2 列（日期, 值）")) return
+    data.forEach((d, j) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.stage))) e.push(rowAt(j) + ".stage: 日期期望 YYYY-MM-DD，实际 " + JSON.stringify(d.stage)) })
+    numeric([0])
+  }
+  if (k === "funnel" && has("compare")) {
+    if (series.length !== 2 || data.length < 2) return void e.push(p + ": funnel compare 需要 3 列（步骤, 值, 对比值）且至少 2 行，实际 " + series.length + " 列系列、" + data.length + " 行")
+    numeric([0, 1])
+  }
 }
 
 // graph：节点 id 唯一，边两端引用已有节点，不成环（分层排布要求有向无环）
@@ -701,7 +859,7 @@ export async function render(contentFile: string, { out, replace, style: cliStyl
   const rp = replace === undefined ? undefined : resolve(cwd, replace)
   if (rp !== undefined && !existsSync(rp)) throw new UserError("--replace: 文件不存在：" + rp)
   const cf = resolve(cwd, contentFile)
-  const content = readJson(cf) as Content
+  const content = cf.endsWith(".md") ? readMarkdown(cf) : readJson(cf) as Content
   for (const w of validateContent(content, cf)) process.stderr.write("show-me: 警告: " + w + "\n")
   const lw = lint === "off" ? [] : lintWarnings(content, k => cf + ": " + k, { brief })
   if (lint === "strict" && lw.length) throw new UserError(lw.join("\n") + "\n--lint strict：有以上问题不出页")

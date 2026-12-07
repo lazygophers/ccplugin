@@ -3,7 +3,8 @@ import rough from "roughjs"
 import type { Drawable, Options } from "roughjs/bin/core"
 import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circled, fitGraph, nodeBox, useWidth } from "@/figures"
 import { EChartsView } from "@/echarts"
-import { FlowMermaid, MermaidView } from "@/mermaid"
+import { FlowSvg } from "@/flow"
+import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { depthOf, END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
@@ -171,7 +172,7 @@ export function SketchPage({ page }: { page: Page }) {
       case "flow": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
-          <FlowMermaid block={b} />
+          <FlowSvg block={b} />
           <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "graph": return (
@@ -233,7 +234,7 @@ export function SketchPage({ page }: { page: Page }) {
         <figure className="flex flex-col items-center gap-4">
           <div className="self-start"><Point text={b.point} i={i} /></div>
           {/* kind 缺省 / bar 用 xkcd 自绘柱状图；其余 kind 走 ECharts（sketch 下组件内用 svg2roughjs 转手绘，未装库时降级数据表） */}
-          {b.kind != null && b.kind !== "bar"
+          {(b.kind != null && b.kind !== "bar") || b.variant
             ? <div className="w-full"><EChartsView block={b} /></div>
             : <XkcdBars block={b} />}
           <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>

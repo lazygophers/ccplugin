@@ -1,15 +1,15 @@
 # 内容 JSON schema
 
-内容 JSON 只写内容，不写样式。CLI 校验顶层键与每个块的 `type`、必填字段；未知顶层键、未知块类型、缺必填字段都会报错（退出码 2）。
+内容 JSON 只写内容，不写样式。也可以写 Markdown（`.md`，`render` 按扩展名区分），语法见 [markdown.md](markdown.md)。CLI 校验顶层键与每个块的 `type`、必填字段；未知顶层键、未知块类型、缺必填字段都会报错（退出码 2）。
 
 ## 顶层字段
 
 | 键 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `topic` | string | 是 | 主题短名，决定输出文件 `<topic>-v<N>.html` 与 `outDir` 的 `{topic}`。只允许字母（含中文）、数字、`. _ -`，首字符为字母或数字，≤80 字符，不含 `..` |
-| `type` | `research` \| `plan` \| `compare` \| `review` \| `explain` \| `report` \| `spec` | 是 | 产物类型，参与风格决定（`byType`），显示在页头 |
+| `type` | `research` \| `plan` \| `compare` \| `review` \| `explain` \| `report` \| `spec` \| `code` | 是 | 产物类型，参与风格决定（`byType`），显示在页头 |
 | `style` | `paper` \| `sketch` \| `terminal` | 否 | 仅在用户点名风格时写；优先于配置 |
-| `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；仅在用户当轮明确指定读者时写，缺省等价 `general`，不从说话方式猜测；写作规则见 [audiences.md](audiences.md)；不进 config；渲染参数 `--audience` 优先于本字段 |
+| `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；用户当轮明确指定读者时按其说法写；未指定时按请求对象推断（问代码、分支、PR、架构、实现 → `backend`，涉及前后端两层 → `fullstack`，其余 `general`）并写入本字段；写作规则见 [audiences.md](audiences.md)；不进 config；渲染参数 `--audience` 优先于本字段 |
 | `title` | string | 是 | 标题 |
 | `subtitle` | string | 否 | 副标题 |
 | `meta` | object | 否 | `author`（页头作者文字：string 或 string 数组，数组用「、」连接，不带链接；缺省取配置全部作者 `name`，各带 `url` 链接与 `avatar` 头像；写了 `meta.author` 时不显示头像；作者名全页只在页头作者处出现一次）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`） |
@@ -35,7 +35,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 | `heading` | `text` | `num`、`level`、`appendix`、`wide` | 开一个新面板。`text` 不写 Markdown 井号前缀；支持下述行内 Markdown。`num` 覆盖自动节号（如 `"3.1"`，点数决定层级：目录缩进、标题字号逐级减小）；`level: 1` 为分部标题（不带正文，字号最大）；`appendix: true` 为附录节（只放正文引用的原始材料：规则原文、脚本、命令输出原文），默认折叠、点标题展开；`wide` 已无效果（正文单栏），保留以兼容旧内容；带标题的 `heading` 各占一条左侧目录 |
 | `paragraph` | `text` | | 正文段落，行长约 44 字；句数按事实需要定，含数据 / 代码位置 / 来源等可核查细节 |
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
-| `flow` | `caption`、`nodes` | `point`、`edges` | 纯顺序步骤。`nodes: {id, label, detail, fail?}[]`，节点可选 `fail: true`（失败节点高亮）；可选 `edges: {from, to, label?, fail?}[]`，`from` / `to` 引用节点 `id`，`label` 为边标注、`fail: true` 为警示色边（把根因标注在边上）。由 mermaid 图库按图源排布（横排为主，长链自动换行 / 竖排，布局归图库，模板不自绘） |
+| `flow` | `caption`、`nodes` | `point`、`edges` | 纯顺序步骤。`nodes: {id, label, detail, fail?}[]`，节点可选 `fail: true`（失败节点高亮）；可选 `edges: {from, to, label?, fail?}[]`，`from` / `to` 引用节点 `id`，`label` 为边标注、`fail: true` 为警示色边（把根因标注在边上）。页内自绘 SVG（不加载 mermaid 库），横排为主，长链自动换行 |
 | `graph` | `caption`、`nodes`、`edges` | `point`、`direction` | 有向图，用于有分叉或合并的结构（git 分叉、调用树、架构依赖）。`nodes: {id, label, detail?}[]`；`edges: {from, to, label?}[]`，`from` / `to` 引用节点 `id`，不得成环；`direction`：`LR`（缺省，左→右）或 `TB`（上→下），`LR` 横排放不下（缩放后说明字号低于 12px）时自动改为 `TB`。自动分层：层号为最长前驱链长度，节点优先沿用前驱所在的行（车道），分叉出的节点另起一行 |
 | `table` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | `columns: string[]`，`rows: string[][]`；单元格字符串以 `✓ ` / `✗ ` / `! ` 开头时渲染为 ok / bad / warn 状态徽标（前缀不显示，JSON 仍是纯字符串）；`mono` 指定等宽显示的列下标；`note` 为表后解读（≤80 字，写跨行比较得出的结论），三种风格都显示在表后 |
 | `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形（含 `✓ ` / `✗ ` / `! ` 徽标单元格），用于配置项 / 术语表；缺省第 0 列等宽 |
@@ -44,7 +44,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 | `diff` | `caption`、`patch` 或 `before`+`after` | `point`、`note`、`view` | 前后差异，行级增删高亮。`patch` 为 unified diff 文本（如 `git diff` 输出）或 `before` / `after` 两段文本，二选一、都写报错；`view`：`unified`（缺省，单栏）或 `split`（相邻删 / 增行并排两栏）；`note` 为差异解读；patch 头声明的行数与实际不符时整块退回逐行原文显示 |
 | `mermaid` | `caption`、`code` | `point`、`note` | mermaid 语法图（flowchart、sequenceDiagram、stateDiagram、classDiagram、erDiagram、gantt…）。`code` 为 mermaid 图源文本，页面打开时由官方 mermaid 全量包渲染（theme base + 实际色值随三风格深浅；sketch 风 `look: "handDrawn"`）；mermaid 未安装（缺 `renderer/node_modules/mermaid/dist/mermaid.min.js`）时降级显示图源、页面照常生成 |
 | `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |
-| `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`，不是 `list` 的 `text`；缺 `detail` 报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（靠前）与「需要你做的事」（靠后） |
+| `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`；误写 `text` 时自动改名为 `detail` 并警告，两者都缺则报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（靠前）与「需要你做的事」（靠后） |
 | `timeline` | `events` | `title` | 时间线排版组件（纵向轴线 + 时间点圆点 + 事件条目，不走画图库），用于时间经过 / 排查 / 复盘事件序列；`events: {time, text, tone?}[]`，`tone` 取 `ok` / `warn` / `bad` 给事件语义色、缺省主题强调色。阅读页时间线优先用本块，mermaid 的 `timeline` 语法不再用于阅读页；示例见 [blocks.md](blocks.md) timeline 块节 |
 | `stack` | `caption`、`layers` | `point`、`note` | 叠放图，`layers[0]` 为最上层（优先级最高），`layers: {label, detail}[]`；`note` 标在箭头旁 |
 | `wireframe` | `caption`、`regions` | `point` | 整页线框 ①–⑧，`regions` 依次对应页头、结论区、指标卡、正文面板、需要你做的事、出处、页脚、水印 |

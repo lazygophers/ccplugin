@@ -1,0 +1,404 @@
+# show-me Markdown 输入语法
+
+`show-me render page.md` 按扩展名读取本文语法（解析器 scripts/markdown.mts，测试 scripts/test-markdown.mts 逐条覆盖本文示例）；`.json` 照旧。模型写 Markdown，不写 JSON；标准 Markdown 照常写，图表用下面的扩展写法。
+渲染器把 Markdown 解析成现有内容结构（scripts/show-me.mts::BLOCKS），排版和画图代码不变。
+
+## 1. 页头：frontmatter
+
+```markdown
+---
+title: 渠道在途请求自动冷却实现说明
+type: code            # research | plan | compare | review | explain | report | spec | code
+audience: backend     # 缺省按请求推断，见 SKILL.md
+style: terminal       # 可选
+commit: 0b2e841d9     # 可选，页头显示；代码引用按它校验（进 meta.commit）
+topic: task-0512      # 可选，缺省取文件名（不含扩展名），须符合文件名规则
+point: 开启后，单实例发现渠道在途数达到阈值，就让该渠道暂时退出选路。
+summary: 在途请求指已交给渠道、尚未结束的请求。默认关闭，阈值默认 300。
+points:
+  - 控制台「通用设置」调整开关和阈值。
+  - 自动冷却与手动强制冷却共用写入入口。
+---
+```
+
+`point` 是一句话结论，`summary` 是摘要段（二者必填），`points` 最多 3 条，排查类可加 `rootCause`。`author` / `date` / `status` / `commit` 进 `meta`；`conclusion`、`changes`（列表）同 JSON 顶层字段。frontmatter 只支持「键: 值」「- 列表项」「# 注释」和引号，不支持嵌套；未知键报错。`title` 缺省取正文第一个 `# 标题`；正文里其余 `# 标题` 是分部标题（level 1）。
+
+## 2. 标准 Markdown（原样写）
+
+| 写法 | 变成 |
+|---|---|
+| `## 标题`、`### 小节` | heading（`##` 开新面板，`###` 为下一级） |
+| 普通段落 | paragraph |
+| `- ` / `1. ` 列表 | list |
+| 管道表格 | table；单元格以 `✓ ` `✗ ` `! ` 开头显示状态徽标 |
+| `\`\`\`go` 代码块 | code |
+| `![说明](相对路径.png)` | image（必须本地文件） |
+| `> [!note] 标题` / `[!warn]` / `[!danger]` / `[!ok]` | callout |
+| 行内 `代码`、**粗体**、[链接](url) | 原样 |
+| `[^1]` 脚注 | 进文末「出处」列表；定义写 `[^1]: 出处文字 | 来源`（来源是 URL、`file::symbol` 或命令），或 `[^1]: [文字](url)`；正文里的 `[^1]` 标记会去掉 |
+
+表格的 caption 必填，写在表格上一行的 `<!-- caption="…" point="…" -->`，可选 `note`、`mono="0,1"`（等宽列下标）。普通代码块须带 `caption` 或 `filename` 属性（render 要求每个 code 块有标题）。`## 标题 {appendix}` 标成附录节。出现 `#` 分部标题或 `###` 小节时，解析器给所有标题写显式 `num`（1、1.1 …），避免渲染器自动节号错位。
+
+示例：
+
+````markdown
+## 结论先行
+正文段落，带脚注[^1]。
+
+### 小节
+
+- 第一条
+- 第二条
+
+1. 步骤一
+2. 步骤二
+
+<!-- caption="三种方案对比" point="方案 B 最省" -->
+| 方案 | 成本 | 风险 |
+|---|---|---|
+| A | 高 | ✗ 不可回滚 |
+| B | 低 | ✓ 可回滚 |
+
+```go caption="扫描入口" filename=scan.go
+func Scan() {}
+```
+
+![架构图](arch.png)
+
+> [!warn] 注意
+> 默认关闭。
+
+## 原始日志 {appendix}
+
+[^1]: 项目来源 · PR #407 | https://example.com/pull/407
+````
+
+## 3. 扩展块：围栏代码块 + 块名
+
+通用属性写在块名后：`caption="…"`（图题）、`point="…"`（读者该得出的结论，表和图建议都写）。
+表格的 caption / point 写在表格上一行：`<!-- caption="…" point="…" -->`。
+
+### flow：顺序流程，可带判断分支
+
+````markdown
+```flow caption="自动冷却流程" point="只有扫描采到的峰值会触发冷却"
+(请求开始) -> 计数加 1
+计数加 1 -> 定期扫描
+定期扫描 -> {达到阈值且未标记?}
+{达到阈值且未标记?} -> 写入冷却: 是
+{达到阈值且未标记?} -> (等下一轮): 否
+写入冷却 -> [失败] 记录告警
+```
+````
+
+`(…)` 起止，`{…?}` 判断，`[失败]` 前缀标已证实的失败点，`: 文字` 是连线标签。同名节点合并；一行可连写 `A -> B -> C`（标签属最后一段）；单独一行 `名称 | 说明` 给节点补说明（flow 节点必须有 detail，缺省空串）。起止与判断写进节点 `shape` 字段（terminal / decision）。
+
+### graph：分叉与合并（调用树、依赖、git 分支）
+
+````markdown
+```graph caption="模块依赖" direction=LR
+relay -> inflight
+relay -> model
+inflight -> model: 读冷却池
+```
+````
+
+不得成环。`direction`：LR（默认）或 TB。
+
+### sequence：角色之间的消息往来
+
+````markdown
+```sequence caption="一次请求"
+客户端 -> 网关: POST /v1/chat/completions
+网关 -> 上游: 转发
+上游 --> 网关: 流式返回
+```
+````
+
+`->` 请求，`-->` 返回；每行必须有「: 消息」。输出为 mermaid sequenceDiagram 代码块。
+
+### state：状态流转
+
+````markdown
+```state caption="路由状态"
+Closed -> OpenCooldown: 达到阈值
+OpenCooldown -> Closed: 到期 / 人工恢复
+```
+````
+
+输出为 mermaid stateDiagram-v2 代码块；起止状态写 `[*]`。
+
+### chart：数值图
+
+````markdown
+```chart kind=bar caption="各渠道在途数" unit="个" point="渠道 A 超阈值"
+渠道, 在途数
+A, 320
+B, 120
+```
+````
+
+数据写 CSV，首行表头，首列为类目，其余列为系列。`kind` 缺省 `bar`，选法与变种清单见 references/blocks.md「图表选择指南」。`variant` 写逗号分隔的变种（如 `variant=horizontal,stacked`）；`ma=5,20` 给 K 线均线周期；其余属性原样进块。纯数值图的数据列写了非数字时报错，变种与数据形状由 `render` 的校验再查一遍（报错带块序号和数据行号）。
+
+`项, 值` 两列的 pie / donut / funnel / treemap / gauge 转成每项一个系列、`data` 一行；`sankey` / `graph` 每行 `A -> B: 值`（值可省）；无逗号且每行 `名称: 数值` 的数据（韦恩图等）原样保留名称、数值和缩进深度（`depth`）。
+
+条形图与堆叠、对称条形、玉珏：
+
+````markdown
+```chart kind=bar variant=horizontal,stacked caption="各区季度销售" unit="万元" point="华东始终领先"
+季度, 华东, 华北
+Q1, 120, 80
+Q2, 150, 95
+```
+
+```chart kind=bar variant=butterfly caption="年龄分布" unit="万人" point="女性在 60 岁以上更多"
+年龄段, 男, 女
+0-17, 12, 11
+18-35, 30, 29
+60+, 10, 14
+```
+
+```chart kind=bar variant=polar caption="渠道销量" unit="件" point="甲渠道最高"
+渠道, 销量
+甲, 30
+乙, 22
+丙, 15
+```
+````
+
+折线、曲线、面积：
+
+````markdown
+```chart kind=line variant=smooth caption="周活跃" unit="人" point="持续上升"
+周, 活跃
+W1, 120
+W2, 150
+W3, 170
+```
+
+```chart kind=area variant=percent caption="流量构成" unit="%" point="移动端占比上升"
+月份, 移动端, 桌面端
+1月, 40, 60
+2月, 55, 45
+```
+````
+
+饼图变种、多层环（缩进树：`名称: 值`，子项多缩进两格；有子项的节点不写值）：
+
+````markdown
+```chart kind=pie variant=rose-area caption="告警来源" unit="条" point="接口层最多"
+来源, 条数
+接口, 30
+存储, 12
+缓存, 8
+```
+
+```chart kind=donut variant=nested caption="成本构成" unit="万元" point="人力占大头"
+人力:
+  研发: 40
+  运维: 15
+云资源:
+  计算: 20
+  存储: 8
+```
+````
+
+瀑布图（`total` / `总计` / `合计` 行画合计柱，值留空；累计值始终 ≥ 0）与子弹图（6 列：项, 实际, 目标, 差, 良, 优）：
+
+````markdown
+```chart kind=waterfall caption="本月存量变化" unit="万元" point="扩容抵不住流失"
+项, 增减
+期初, 100
+新增, 40
+流失, -25
+合计,
+```
+
+```chart kind=bullet caption="季度指标" unit="万元" point="收入接近目标，利润落后"
+指标, 实际, 目标, 差, 良, 优
+收入, 270, 250, 150, 225, 300
+利润, 22, 26, 15, 22, 30
+```
+````
+
+散点、气泡、分组（首列是 x；气泡第 3 列为大小，分组最后一列为组名）与日历热力图（`日期, 值`）：
+
+````markdown
+```chart kind=scatter variant=bubble,group caption="用户画像" unit="单" point="乙组客单价更高"
+x, y, 大小, 组
+1, 3, 10, 甲
+2, 1, 40, 甲
+3, 4, 25, 乙
+```
+
+```chart kind=heatmap variant=calendar caption="每日告警数" unit="条" point="月初集中"
+日期, 次数
+2026-01-01, 3
+2026-01-02, 7
+2026-01-03, 2
+```
+````
+
+雷达、漏斗对比、进度环、横向箱线：
+
+````markdown
+```chart kind=radar variant=circle,filled caption="能力评分" unit="分" point="技巧最强"
+对象, 速度, 力量, 耐力
+甲, 80, 60, 70
+```
+
+```chart kind=funnel variant=compare caption="转化对比" unit="人" point="本期下单环节更好"
+步骤, 本期, 上期
+访问, 100, 90
+注册, 60, 50
+下单, 30, 28
+```
+
+```chart kind=gauge variant=progress caption="完成率" unit="%" point="已过七成"
+指标, 值
+完成率, 72
+```
+
+```chart kind=boxplot variant=horizontal caption="接口耗时" unit="ms" point="乙版本更稳"
+序号, 甲版本, 乙版本
+1, 12, 10
+2, 15, 11
+3, 14, 13
+4, 30, 12
+```
+````
+
+K 线（成交量、均线；`日期, 开, 收, 低, 高[, 量]`）、竖向桑基、环形关系图、多层矩阵树：
+
+````markdown
+```chart kind=candlestick variant=volume,ma ma=3,5 caption="股价" unit="元" point="均线上穿后走强"
+日期, 开, 收, 低, 高, 量
+D1, 10, 11, 9, 12, 100
+D2, 11, 12, 10, 13, 120
+D3, 12, 11, 10, 13, 90
+D4, 11, 13, 10, 14, 150
+```
+
+```chart kind=sankey variant=vertical caption="流向" unit="个" point="多数走到 D"
+A -> B: 30
+A -> C: 10
+B -> D: 25
+```
+
+```chart kind=graph variant=circular caption="依赖" unit="" point="C 被两处依赖"
+A -> C: 3
+B -> C: 2
+```
+
+```chart kind=treemap caption="代码量" unit="行" point="后端接口最多"
+后端:
+  接口: 30
+  存储: 12
+前端:
+  页面: 18
+  组件: 9
+```
+````
+
+### timeline：时间顺序事件
+
+````markdown
+```timeline
+2026-12-01 | 提交 PR #407
+2026-12-03 | 补告警
+```
+````
+
+### steps：操作步骤、待拍板事项
+
+````markdown
+```steps
+打开通用设置 | 勾选「在途冷却」
+填阈值 | 建议从 300 开始
+```
+````
+
+每行 `标题 | 说明`，两段都要有（steps / stack / wireframe 同；子项字段是 detail）。
+
+### kv：键值、配置、术语
+
+````markdown
+```kv caption="设置项"
+inflight_cooldown_enabled | false | 总开关
+inflight_cooldown_threshold | 300 | 单实例阈值
+```
+````
+
+kv 每行 2 或 3 段时表头缺省为「键 \| 值」「键 \| 值 \| 说明」，其他列数写 `columns="列1,列2,…"`。时间线每行可加第三段 `ok` / `warn` / `bad`。
+
+### diff：前后差异
+
+````markdown
+```diff caption="改动" file=controller/relay.go
+-  callDuration := doRelay(c)
++  callDuration := trackedAttempt(c, info, ch.Id, doRelay)
+```
+````
+
+无 `@@` 行时按行首 `-` / `+` / 空格拆成 before / after；有 `@@` 行则整段当 unified diff。`view=split` 可选。
+
+### stack：分层结构
+
+````markdown
+```stack caption="分层"
+接口层 | router、controller
+服务层 | service/inflight
+存储层 | options、cooling_channels
+```
+````
+
+### wireframe：界面草图
+
+````markdown
+```wireframe caption="设置页"
+顶栏 | 标题、保存按钮
+表单 | 开关、阈值输入框
+```
+````
+
+### codes：多个代码标签页
+
+````markdown
+```codes caption="两种写法"
+--- go | 后端
+func Scan() {}
+--- jsx | 前端
+<Form.InputNumber />
+```
+````
+
+### 引用项目代码
+
+````markdown
+```code src=../src/metrics.go lines=32-65
+```
+````
+
+`src` 按相对内容文件所在目录解析（不是项目根；上例的 `../src/metrics.go` 指内容文件上一级目录下的 `src/metrics.go`）。CLI 读出这几行填进去；`caption` 缺省取 `src:lines`，`lang` 缺省取扩展名，正文必须为空。正文与表格里的 `path:行号` 行内代码按 frontmatter 的 commit 校验，文件或行号不存在时警告。
+
+围栏首词不是块名时按代码语言处理（` ```go `）；首词像块名却不在表内（如 gantt、pie、venn），或带 caption / point 属性而首词不是常见语言名，报「未知块名」。
+
+### mermaid：其余图（甘特图等）
+
+````markdown
+```mermaid caption="排期"
+gantt
+  ...
+```
+````
+
+只在上面的块都表达不了时用；会内联约 5.7MB 图形库。
+
+## 4. 安全 HTML 片段
+
+票 05 实现前暂不支持嵌入渲染：以 `<标签` 开头的行按段落文字原样保留并给警告。含 `<script>`、`<style>`、内联事件属性、远程资源的 HTML 直接报错（页面须离线）。
+
+## 5. 不变的部分
+
+- 风格、受众、水印、体积上限、版本号与 --replace 规则不变。
+- 原 JSON 输入保留兼容，`render` 按扩展名区分 .md / .json。

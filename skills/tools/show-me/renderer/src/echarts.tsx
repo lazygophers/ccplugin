@@ -1,31 +1,20 @@
 import { useEffect, useRef, useState } from "react"
-import { STYLE, type ChartBlock } from "@/types"
+import { STYLE, type ChartBlock, type TreeNode } from "@/types"
 
-/* ECharts 图表块：运行时读 window.echarts（CLI 按需内联官方 dist，未装时降级数据表）。
-   配色必须传实际色值：zrender 不认 var(--x)，经 canvas 归一化后传 rgb；深浅切换时重渲。 */
+/* ECharts 图表块：运行时读 window.echarts + window.showmeOption（CLI 按需内联 lib-echarts 包，未装时降级数据表）。
+   选项构建在 chart-option.ts（只进按需包，不进页面模板）；配色传实际色值，深浅切换时重渲。 */
 
 declare global {
   interface Window {
     echarts?: { init: (el: HTMLElement, t: unknown, o: { renderer: string }) => EChartsInst }
+    showmeOption?: (b: ChartBlock) => object
     svg2roughjs?: { OutputType: { SVG: number }; Svg2Roughjs: new (t: HTMLElement, o?: number, c?: object) => RoughInst }
   }
 }
 type EChartsInst = { setOption: (o: object) => void; dispose: () => void; getDom: () => HTMLElement }
 type RoughInst = { svg: SVGSVGElement; backgroundColor: string | null; roughConfig: object; sketch: () => Promise<unknown> }
 
-const cv = typeof document === "object" ? document.createElement("canvas") : null
-// CSS 变量 → 实际 rgb 色值：ECharts / mermaid 不认 oklch 等现代色格式，经 1×1 像素采样强制归一化
-export function cssColor(name: string, fallback: string) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
-  if (!cv) return fallback
-  cv.width = cv.height = 1
-  const ctx = cv.getContext("2d", { willReadFrequently: true })!
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = v
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return `rgb(${d[0]},${d[1]},${d[2]})`
-}
+export { cssColor } from "./css-color"
 
 // 深浅切换（data-theme 属性或系统 prefers-color-scheme）时 +1，触发重渲
 export function useThemeTick() {
@@ -41,74 +30,13 @@ export function useThemeTick() {
   return tick
 }
 
-// 五数概括（boxplot）：min、Q1、中位、Q3、max，分位数线性插值
-function box(vals: number[]): number[] {
-  const s = [...vals].sort((a, b) => a - b)
-  const q = (p: number) => { const i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo) }
-  return [+s[0].toFixed(4), +q(0.25).toFixed(4), +q(0.5).toFixed(4), +q(0.75).toFixed(4), +s[s.length - 1].toFixed(4)]
-}
-
-// kind → ECharts option；配色读当前主题实际色值。
-// 桑基 / 关系图的数据在 nodes + links，series / data 缺省：全部取数都收进函数，用到才取。
-export function buildOption(b: ChartBlock): object {
-  const cs = [1, 2, 3, 4, 5].map(k => cssColor(`--chart-${k}`, "#888"))
-  const fg = cssColor("--foreground", "#333"), muted = cssColor("--muted-foreground", "#888"), line = cssColor("--border", "#ccc")
-  const cats = () => b.data.map(d => String(d.stage))
-  const vals = () => b.series.map(s => b.data.map(d => Number(d[s.key])))
-  const axes = () => ({
-    color: cs, textStyle: { color: fg },
-    legend: b.series.length > 1 ? { textStyle: { color: muted } } : undefined,
-    tooltip: {},
-    grid: { left: 8, right: 16, top: 24, bottom: 8, containLabel: true },
-    xAxis: { type: "category", data: cats(), axisLabel: { color: muted }, axisLine: { lineStyle: { color: line } } },
-    yAxis: { type: "value", name: b.unit || undefined, nameTextStyle: { color: muted }, axisLabel: { color: muted }, splitLine: { lineStyle: { color: line } } },
-  })
-  const firstRow = () => b.data[0] ?? {}
-  const bySeries = () => b.series.map(s => ({ name: s.label, value: Number(firstRow()[s.key]) || 0 }))
-  switch (b.kind) {
-    case "line":
-    case "area":
-      return { ...axes(), series: b.series.map((s, j) => ({ name: s.label, type: "line", data: vals()[j], symbolSize: 6, areaStyle: b.kind === "area" ? { opacity: 0.25 } : undefined })) }
-    case "pie":
-    case "donut":
-      return { color: cs, textStyle: { color: fg }, tooltip: {}, series: [{ type: "pie", radius: b.kind === "donut" ? ["38%", "68%"] : "68%", label: { color: muted }, data: b.data.map(d => ({ name: String(d.stage), value: Number(d[b.series[0].key]) || 0 })) }] }
-    case "radar":
-      return { color: cs, textStyle: { color: fg }, tooltip: {}, radar: { indicator: b.series.map(s => ({ name: s.label })), axisName: { color: muted }, splitLine: { lineStyle: { color: line } } }, series: [{ type: "radar", data: b.data.map(d => ({ name: String(d.stage), value: b.series.map(s => Number(d[s.key])) })) }] }
-    case "scatter":
-      return { ...axes(), legend: undefined, yAxis: { ...axes().yAxis, type: "value" }, series: [{ type: "scatter", symbolSize: 10, data: b.data.map(d => [Number(d[b.series[0].key]), Number(d[b.series[1]?.key ?? b.series[0].key])]) }] }
-    case "heatmap":
-      return { color: cs, textStyle: { color: fg }, tooltip: {}, grid: axes().grid,
-        xAxis: { ...axes().xAxis, data: cats() }, yAxis: { type: "category", data: b.series.map(s => s.label), axisLabel: { color: muted } },
-        visualMap: { min: Math.min(...b.data.flatMap(d => b.series.map(s => Number(d[s.key])))), max: Math.max(...b.data.flatMap(d => b.series.map(s => Number(d[s.key])))), calculable: true, orient: "horizontal", left: "center", textStyle: { color: muted }, inRange: { color: [cssColor("--muted", "#eee"), cs[0], cs[4]] } },
-        series: [{ type: "heatmap", data: b.data.flatMap((d, i) => b.series.map((s, j) => [i, j, Number(d[s.key])])) }] }
-    case "funnel":
-      return { color: cs, textStyle: { color: fg }, tooltip: {}, series: [{ type: "funnel", label: { color: fg }, data: bySeries() }] }
-    case "gauge":
-      return { textStyle: { color: fg }, series: [{ type: "gauge", axisLine: { lineStyle: { color: [[1, line]] } }, axisLabel: { color: muted }, detail: { color: fg }, data: [{ value: Number(firstRow()[b.series[0].key]) || 0, name: b.series[0].label }] }] }
-    case "treemap":
-    case "sunburst":
-      return { color: cs, textStyle: { color: fg }, series: [{ type: b.kind, label: { color: fg }, data: bySeries() }] }
-    case "boxplot":
-      return { ...axes(), legend: undefined, series: [{ type: "boxplot", data: vals().map(box), itemStyle: { color: cs[0], borderColor: fg } }] }
-    case "candlestick":
-      // series 键按 [开, 收, 低, 高] 顺序取用（不足时重复第 0 个）
-      return { ...axes(), legend: undefined, series: [{ type: "candlestick", itemStyle: { color: cs[0], color0: cs[1], borderColor: fg, borderColor0: fg }, data: b.data.map(d => [0, 1, 2, 3].map(i => Number(d[b.series[i]?.key ?? b.series[0].key]))) }] }
-    case "themeRiver":
-      return { color: cs, textStyle: { color: fg }, tooltip: {}, series: [{ type: "themeRiver", label: { show: false }, emphasis: { focus: "series" }, data: b.data.flatMap((d, i) => b.series.map(s => [String(d.stage), Number(d[s.key]), s.label])) }] }
-    case "sankey":
-      return { color: cs, textStyle: { color: fg }, series: [{ type: "sankey", layout: "none", emphasis: { focus: "adjacency" }, nodeGap: 12, lineStyle: { color: "gradient", opacity: 0.4 }, data: (b.nodes ?? []).map(n => ({ name: n.name })), links: (b.links ?? []).map(l => ({ source: l.source, target: l.target, value: l.value ?? 1 })) }] }
-    case "graph":
-      return { color: cs, textStyle: { color: fg }, series: [{ type: "graph", layout: "force", roam: false, force: { repulsion: 260, edgeLength: 90 }, label: { show: true, color: fg }, lineStyle: { color: line, curveness: 0.15 }, data: (b.nodes ?? []).map(n => ({ name: n.name })), links: (b.links ?? []).map(l => ({ source: l.source, target: l.target, value: l.value })) }] }
-    default:
-      return { ...axes(), series: b.series.map((s, j) => ({ name: s.label, type: "bar", data: vals()[j] })) }
-  }
-}
-
 // 降级数据表：echarts / svg2roughjs 未安装时显示；桑基 / 关系图用 links，其余用 data × series
 function FallbackTable({ b }: { b: ChartBlock }) {
-  const rel = b.kind === "sankey" || b.kind === "graph" || !b.series?.length || !b.data?.length
-  const cols = rel ? ["起点", "终点", "量"] : ["分类", ...b.series.map(s => s.label)]
-  const rows = rel
+  const tree = !!b.tree?.length
+  const rel = !tree && (b.kind === "sankey" || b.kind === "graph" || !b.series?.length || !b.data?.length)
+  const cols = tree ? ["节点", "值"] : rel ? ["起点", "终点", "量"] : ["分类", ...b.series.map(s => s.label)]
+  const flat = (ns: TreeNode[], p = ""): string[][] => ns.flatMap(n => [[p + n.name, n.value == null ? "" : String(n.value)], ...flat(n.children ?? [], p + n.name + " / ")])
+  const rows = tree ? flat(b.tree!) : rel
     ? (b.links ?? []).map(l => [l.source, "→ " + l.target, l.value == null ? "" : String(l.value) + " " + b.unit])
     : b.data.map(d => [String(d.stage), ...b.series.map(s => `${d[s.key]} ${b.unit}`)])
   return (
@@ -133,7 +61,7 @@ export function EChartsView({ block }: { block: ChartBlock }) {
     el.innerHTML = ""
     setSketched(false)
     const chart = window.echarts.init(el, null, { renderer: "svg" })
-    chart.setOption(buildOption(block))
+    chart.setOption(window.showmeOption?.(block) ?? {})
     if (STYLE === "sketch" && window.svg2roughjs) {
       const src = el.querySelector("svg")
       const target = document.createElement("div")

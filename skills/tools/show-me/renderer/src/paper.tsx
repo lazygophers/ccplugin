@@ -1,6 +1,7 @@
 import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
-import { FlowMermaid, MermaidView } from "@/mermaid"
+import { FlowSvg } from "@/flow"
+import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { depthOf, END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
@@ -101,7 +102,7 @@ export function PaperPage({ page }: { page: Page }) {
         return (
           <Row full main={
             <figure className="flex flex-col gap-3">
-              <div className="border-y border-foreground/20 py-4"><FlowMermaid block={b} /></div>
+              <div className="border-y border-foreground/20 py-4"><FlowSvg block={b} /></div>
               <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={m}>
                 <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point && <><InlineText text={b.point} />：</>}{b.nodes.map(x => x.label).join(" → ")}。</span>
               </Caption>
@@ -178,7 +179,7 @@ export function PaperPage({ page }: { page: Page }) {
       case "chart": {
         const m = ++mark
         // kind 缺省 / bar 走 Tufte 自绘区间图；其余 kind 走 ECharts（未装库时组件内降级数据表）
-        if (b.kind != null && b.kind !== "bar") return (
+        if ((b.kind != null && b.kind !== "bar") || b.variant) return (
           <Row mark={b.point ? m : undefined} note={b.point && <InlineText text={b.point} />} main={
             <figure className="flex flex-col gap-2">
               <div className="border-y border-foreground/20 py-4"><EChartsView block={b} /></div>

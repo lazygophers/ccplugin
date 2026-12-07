@@ -5,7 +5,8 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
-import { FlowMermaid, MermaidView } from "@/mermaid"
+import { FlowSvg } from "@/flow"
+import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Toolbar, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
@@ -88,7 +89,7 @@ function DevPage({ page }: { page: Page }) {
       case "paragraph": return <p data-lead={lead || undefined} className={lead ? "border-l-2 border-primary pl-3 font-semibold" : "text-muted-foreground"}><InlineText text={b.text} /></p>
       case "flow": return (
         <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="architecture">
-          <div className="p-4"><FlowMermaid block={b} /></div>
+          <div className="p-4"><FlowSvg block={b} /></div>
         </Window>)
       case "callout": {
         const icon = b.tone === "ok" ? "✓" : b.tone === "warn" ? "!" : "i"

@@ -310,11 +310,11 @@ const LONG = { type: "flow", caption: "长链", nodes: [
 ].map(([label, detail], i) => ({ id: "s" + i, label, detail })) }
 const CHROME: string = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 // 页内探针：每 250ms 把 mermaid 图 svg 内文字的最小显示字号（font-size × svg 实际宽 / viewBox 宽）写进 body 属性
-const PROBE = '<script>setInterval(()=>{const o=[];document.querySelectorAll(\'[data-mermaid="on"] svg\').forEach(s=>{const vb=s.viewBox.baseVal,k=s.getBoundingClientRect().width/vb.width;let m=1e9;s.querySelectorAll("text,span").forEach(t=>{if(t.textContent.trim())m=Math.min(m,parseFloat(getComputedStyle(t).fontSize)*k)});if(m<1e9)o.push({label:[...s.querySelectorAll("foreignObject span, foreignObject div, text")].map(t=>t.textContent).join(" ").replace(/\s+/g," ").trim().slice(0,60),min:m})});document.body.setAttribute("data-probe",JSON.stringify(o))},250)</script>'
+const PROBE = '<script>setInterval(()=>{const o=[];document.querySelectorAll(\'[data-flow] svg\').forEach(s=>{const vb=s.viewBox.baseVal,k=s.getBoundingClientRect().width/vb.width;let m=1e9;s.querySelectorAll("text,span").forEach(t=>{if(t.textContent.trim())m=Math.min(m,parseFloat(getComputedStyle(t).fontSize)*k)});if(m<1e9)o.push({label:[...s.querySelectorAll("text")].map(t=>t.textContent).join(" ").replace(/\s+/g," ").trim().slice(0,60),min:m})});document.body.setAttribute("data-probe",JSON.stringify(o))},250)</script>'
 
-test("长链 flow（mermaid 渲染）在 1920 宽下节点文字显示字号 ≥12px（三种风格，真实 renderer/node_modules，headless DOM 断言）", { skip: (!existsSync(CHROME) || !existsSync(NM_DIR)) && "缺 Chrome 或真实 renderer/node_modules" }, async () => {
+test("长链 flow（自绘 SVG）在 1920 宽下节点文字显示字号 ≥12px（三种风格，真实 renderer/node_modules，headless DOM 断言）", { skip: !existsSync(CHROME) && "缺 Chrome" }, async () => {
   const sb = sandbox()
-  const env = { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR } // flow 块已改走 mermaid，字号断言要真渲染：指向真实 node_modules（只读，不动基线 mtime）
+  const env = sb.env // flow 自绘，不依赖 mermaid 库
   const f = writeContent(sb, { blocks: [LONG] })
   await Promise.all(sm.STYLES.map(async style => {
     const r = run({ ...sb, env }, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, style + ".html")])
@@ -702,10 +702,10 @@ test("无配置：页面无显性水印，隐水印四项（meta、零宽、背�
 // ---------- 可读性：步骤正文、结论前缀、作者行对比度、表图 point/note、水印层序、页头字号 ----------
 // 页内探针：渲染稳定后把 fn() 的 JSON 结果写进 body 的 data-res
 // 内联库（mermaid 等）源码里也含 </body>，探针必须插在最后一处 </body> 前，delay / budget 供重库页面调大
-const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900", delay = 1500, budget = 4000): Promise<any> => {
+const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900", delay = 1500, budget = 4000, pre = ""): Promise<any> => {
   const p = html.replace(/\.html$/, "-probe.html")
   const src = readFileSync(html, "utf8"), i = src.lastIndexOf("</body>")
-  writeFileSync(p, src.slice(0, i) + "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + fn + ")()))," + delay + ")</script>" + src.slice(i))
+  writeFileSync(p, src.slice(0, i) + (pre ? "<script>" + pre + "</script>" : "") + "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + fn + ")()))," + delay + ")</script>" + src.slice(i))
   return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=" + budget, "--dump-dom", "file://" + p],
     { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => {
       if (e) return no(e)
@@ -744,7 +744,7 @@ const READ_FN = String(() => {
 test("可读性：①步骤缺 detail 报错、渲染兜底 text；②结论不重复前缀；⑤作者行对比度 ≥4.5；⑥表图 point/note 三风格可见；⑦水印在正文下层；⑧页头结论小于节标题", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
   const sb = sandbox({ system: { watermark: { visible: { enabled: true } } } })
   for (const [patch, re] of [
-    [{ blocks: [{ type: "steps", items: [{ title: "一", text: "写成了 text" }] }] }, /blocks\[0\]\.items\[0\]\.detail: steps 子项缺 detail（不是 text）/],
+    [{ blocks: [{ type: "steps", items: [{ title: "一", body: "写成了 body" }] }] }, /blocks\[0\]\.items\[0\]\.detail: steps 子项缺 detail/],
     [{ blocks: [{ type: "stack", caption: "s", layers: [{ label: "a" }] }] }, /blocks\[0\]\.layers\[0\]\.detail: stack 子项缺 detail/],
   ] as [JPatch, RegExp][]) { const r = run(sb, ["render", writeContent(sb, patch), "--no-open"]); assert.equal(r.status, 2, JSON.stringify(patch)); assert.match(r.stderr, re) }
   // 缺 point 只警告：CONTENT 的 flow / table / chart 同在一节、都没写 point，每节最多 1 个 point，只在第一块表 / 图上警告
@@ -1217,9 +1217,10 @@ const NEWBLOCK_FN = String(() => {
   return {
     callout: document.querySelector('[data-callout="warn"]')?.textContent ?? null,
     rc: document.querySelector("[data-rootcause]")?.textContent ?? null,
-    failNode: document.querySelectorAll('[data-mermaid="on"] .smFail').length,
-    edgeLabel: document.querySelector('[data-mermaid="on"] .edgeLabel')?.textContent?.trim() ?? null,
-    edgeLabels: [...document.querySelectorAll('[data-mermaid="on"] .edgeLabel')].map(x => (x.textContent ?? "").trim()).filter(Boolean),
+    failNode: document.querySelectorAll('[data-flow] [data-flow-node][data-fail]').length,
+    decision: [...document.querySelectorAll('[data-flow] [data-flow-node][data-decision]')].map(x => (x.textContent ?? "").trim()),
+    edgeLabel: document.querySelector('[data-flow] [data-edge-label]')?.textContent?.trim() ?? null,
+    edgeLabels: [...document.querySelectorAll('[data-flow] [data-edge-label]')].map(x => (x.textContent ?? "").trim()).filter(Boolean),
     toolbar: !!document.querySelector("[data-toolbar]"),
     lh: p ? getComputedStyle(p).lineHeight : null, fs: p ? getComputedStyle(p).fontSize : null,
   }
@@ -1246,11 +1247,57 @@ test("callout / summary.rootCause / flow 失败节点与边标注 / 工具栏与
     assert.ok(String(x.rc).includes(RC), style + "：rootCause 渲染")
     assert.equal(x.edgeLabel, "未落库", style + "：flow 边标注")
     assert.deepEqual(x.edgeLabels.sort(), ["未落库", "跳过中转"], style + "：相邻与非相邻边标注都渲染")
-    assert.ok(x.failNode >= 1, style + "：失败节点高亮（smFail）")
+    assert.ok(x.failNode >= 1, style + "：失败节点标记（data-fail）")
+    assert.equal(x.decision.length, 1, style + "：判断节点（出边 >= 2）") 
+    assert.match(x.decision[0], /甲/, style + "：判断节点是甲")
     assert.ok(x.toolbar, style + "：工具栏存在")
     const ratio = parseFloat(x.lh) / parseFloat(x.fs)
     assert.ok(ratio >= 1.6 && ratio <= 1.7, style + "：正文行距 " + ratio.toFixed(2))
   })
+})
+
+// ---------- flow / graph 自绘：不内联 mermaid 库，DOM 有判断 / 失败 / 标注 ----------
+const FG_CONTENT = { blocks: [
+  { type: "heading", text: "链路" },
+  { type: "flow", caption: "链路", point: "乙处分叉", nodes: [{ id: "a", label: "请求进入", detail: "校验" }, { id: "b", label: "是否合法", detail: "判断" }, { id: "c", label: "落库失败", detail: "冻结", fail: true }, { id: "d", label: "通知", detail: "推送" }],
+    edges: [{ from: "a", to: "b", label: "通过校验" }, { from: "b", to: "c", label: "否", fail: true }, { from: "b", to: "d", label: "是" }, { from: "d", to: "a", label: "重试回路" }] },
+  { type: "graph", caption: "依赖", point: "甲调乙", nodes: [{ id: "x", label: "甲" }, { id: "y", label: "乙" }], edges: [{ from: "x", to: "y", label: "调用" }] },
+] }
+const FG_FN = String(() => ({
+  nodes: document.querySelectorAll("[data-flow] [data-flow-node]").length,
+  decision: [...document.querySelectorAll("[data-flow] [data-flow-node][data-decision]")].map(x => (x.textContent ?? "").trim()),
+  failNodes: [...document.querySelectorAll("[data-flow] [data-flow-node][data-fail]")].map(x => (x.textContent ?? "").trim()),
+  failEdges: document.querySelectorAll("[data-flow] [data-flow-edge][data-fail]").length,
+  labels: [...document.querySelectorAll("[data-flow] [data-edge-label]")].map(x => (x.textContent ?? "").trim()).sort(),
+  svgs: document.querySelectorAll("[data-flow] svg").length,
+}))
+
+test("flow + graph 页面：不含 mermaid 库、体积 < 1.5MB，DOM 有 svg 节点 / 判断节点 / 失败标记 / 连线标签（三风格，headless）", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox()
+  const f = writeContent(sb, FG_CONTENT)
+  await renderStyles(sb, f, "fg", async (style, html) => {
+    assert.ok(!html.includes("MermaidStubMarker"), style + "：未内联 mermaid 库")
+    assert.ok(Buffer.byteLength(html) < 1_500_000, style + "：体积 " + Buffer.byteLength(html))
+    const x = await probe(sb, join(sb.root, "fg-" + style + ".html"), FG_FN)
+    assert.ok(x, style + "：未取到探针结果")
+    assert.equal(x.svgs, 1, style + "：flow svg 渲染")
+    assert.equal(x.nodes, 4, style + "：flow 节点数")
+    assert.ok(x.decision.length === 1 && x.decision[0].includes("是否合法"), style + "：判断节点 " + JSON.stringify(x.decision))
+    assert.ok(x.failNodes.length === 1 && x.failNodes[0].includes("落库失败"), style + "：失败节点 " + JSON.stringify(x.failNodes))
+    assert.equal(x.failEdges, 1, style + "：失败边")
+    assert.deepEqual(x.labels, ["否", "是", "通过校验", "重试回路"].sort(), style + "：连线标签")
+  })
+})
+
+test("lint：code 块（text / 缺省 lang）内的 ASCII 流程图警告「流程图请用 flow 块」", () => {
+  const sb = sandbox()
+  const asc = "[A] --> [B]\n  |\n  v\n[C]"
+  const f = writeContent(sb, { blocks: [{ type: "code", caption: "流程", lang: "text", filename: "a.txt", code: asc }, { type: "code", caption: "真代码", lang: "bash", filename: "a.sh", code: "a --> b" }, { type: "code", caption: "普通文本", lang: "text", filename: "b.txt", code: "hello\nworld" }] })
+  const r = run(sb, ["render", f, "--no-open", "--no-brief"])
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual([...r.stderr.matchAll(/警告: .*blocks\[(\d+)\]: code 块内是 ASCII 流程图，流程图请用 flow 块/g)].map(m => m[1]), ["0"])
+  const strict = run(sb, ["render", f, "--no-open", "--no-brief", "--lint", "strict"])
+  assert.equal(strict.status, 2); assert.match(strict.stderr, /流程图请用 flow 块/)
 })
 
 test("工具栏：A+ 放大根字号并持久化、复制源数据写剪贴板、@media print 隐藏工具栏（headless Chrome DOM 断言）", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
@@ -1291,12 +1338,12 @@ test("工具栏：A+ 放大根字号并持久化、复制源数据写剪贴板�
 // 页内探针：①标题/要点行不以 # / ## 开头 ②flow 边标注包围盒与节点文字不相交且不出画布 ③svg 容器无横向溢出 ④timeline 无纯黑填充
 const POLISH_FN = String(() => {
   const inter = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
-  // flow 已改走 mermaid：边标注取 .edgeLabel，节点文字取 .nodeLabel / svg text（真实 mermaid DOM 断言）
-  const label = document.querySelector('[data-mermaid="on"] .edgeLabel')
+  // flow 自绘：边标注取 [data-edge-label]，节点文字取 [data-flow-node] text
+  const label = document.querySelector('[data-flow] [data-edge-label]')
   const svg = label ? (label.closest("svg") as SVGSVGElement) : null
   const box = svg ? svg.parentElement!.getBoundingClientRect() : null
-  const nodeTexts = svg ? [...svg.querySelectorAll(".nodeLabel, text")].filter(n => (n.textContent ?? "").trim()) : []
-  const labels = svg ? [...svg.querySelectorAll(".edgeLabel")].map(t => {
+  const nodeTexts = svg ? [...svg.querySelectorAll("[data-flow-node] text")].filter(n => (n.textContent ?? "").trim()) : []
+  const labels = svg ? [...svg.querySelectorAll("[data-edge-label]")].map(t => {
     const r = t.getBoundingClientRect()
     return {
       label: (t.textContent ?? "").trim().slice(0, 24),
@@ -1512,4 +1559,143 @@ test("code 块 src + lines：CLI 读文件填 code，filename 缺省取 src；�
   assert.equal(both.status, 2); assert.match(both.stderr, /code 与 src 只给其一/)
   const badL = run(sb, ["render", blk({ src: "a.ts", lines: "a-b" }), "--no-open", "--out", out])
   assert.equal(badL.status, 2); assert.match(badL.stderr, /lines: 期望/)
+})
+
+// ---- 票 04：.md 输入；票 08：别名自动改名与近似键提示 ----
+const MD_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "借阅逾期提醒.md")
+test(".md 输入：render 与 .json 同规则（--out、版本号），块数与解析结果一致", () => {
+  const sb = sandbox({})
+  const out = join(sb.root, "md.html")
+  const r = run(sb, ["render", MD_FIXTURE, "--no-open", "--out", out])
+  assert.equal(r.status, 0, r.stderr)
+  const d = pageData(readFileSync(out, "utf8"))
+  assert.equal(d.blocks.length, 11)
+  assert.equal(d.meta.version, 1)
+  const again = run(sb, ["render", MD_FIXTURE, "--no-open", "--replace", out])
+  assert.equal(again.status, 0, again.stderr)
+  assert.equal(pageData(readFileSync(out, "utf8")).meta.version, 1)
+})
+test(".md 未知块名：退出码 2，stderr 带行号", () => {
+  const sb = sandbox({})
+  const f = join(sb.root, "e.md")
+  writeFileSync(f, "---\ntitle: T\ntype: explain\npoint: p\nsummary: s\n---\n## 节\n\n```venn caption=\"x\"\nA | B\n```\n")
+  const r = run(sb, ["render", f, "--no-open", "--out", join(sb.root, "e.html")])
+  assert.equal(r.status, 2)
+  assert.match(r.stderr, /e\.md:9:/)
+})
+test("别名键 headers / 子项 text 自动改名并警告；拼错的 colums 报「应为 columns」", () => {
+  const sb = sandbox({})
+  const out = join(sb.root, "a.html")
+  const f = join(sb.root, "alias.json")
+  const put = (blocks: unknown[]) => writeFileSync(f, JSON.stringify({ ...CONTENT, blocks }))
+  put([{ type: "table", caption: "表", headers: ["键", "值"], rows: [["k", "v"]] }, { type: "steps", items: [{ title: "一", text: "做事" }] }])
+  const ok = run(sb, ["render", f, "--no-open", "--out", out])
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.match(ok.stderr, /已把 headers 改名为 columns/)
+  assert.match(ok.stderr, /已把 text 改名为 detail/)
+  assert.deepEqual(pageData(readFileSync(out, "utf8")).blocks[0].columns, ["键", "值"])
+  put([{ type: "table", caption: "表", colums: ["键", "值"], rows: [["k", "v"]] }])
+  const bad = run(sb, ["render", f, "--no-open", "--out", out])
+  assert.equal(bad.status, 2)
+  assert.match(bad.stderr, /你写了 colums，应为 columns/)
+  assert.match(bad.stderr, /最小示例/)
+  put([{ type: "table", label: "表", columns: ["键"], rows: [["k"]] }])
+  const cap = run(sb, ["render", f, "--no-open", "--out", out])
+  assert.equal(cap.status, 0, cap.stderr)
+  assert.match(cap.stderr, /已把 label 改名为 caption/)
+})
+// ---------- chart 变种：kind × variant 样例（票 11） ----------
+const CHART_SAMPLES: (Record<string, unknown> & { type: string })[] = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "chart-samples.json"), "utf8"))
+const ECHARTS_DIST = join(NM_DIR, "dist", "lib-echarts.js")
+const sampleKey = (b: Record<string, unknown>): string => b.kind + ":" + ((b.variant as string | undefined) ?? "")
+
+test("chart 样例覆盖：每个 kind 至少一份，CHART_VARIANTS 每个 variant 至少一份，样例本身通过 validateContent", () => {
+  const kinds = new Set(CHART_SAMPLES.map(b => b.kind as string))
+  for (const k of sm.CHART_KINDS) assert.ok(kinds.has(k) || k === "bar", "缺 kind 样例：" + k)
+  const toks = new Set(CHART_SAMPLES.flatMap(b => ((b.variant as string | undefined) ?? "").split(",").filter(Boolean).map(v => b.kind + ":" + v)))
+  for (const [k, vs] of Object.entries(sm.CHART_VARIANTS)) for (const v of vs) assert.ok(toks.has(k + ":" + v), "缺 variant 样例：" + k + " " + v)
+  assert.equal(new Set(CHART_SAMPLES.map(b => b.caption)).size, CHART_SAMPLES.length, "caption 唯一")
+  assert.doesNotThrow(() => sm.validateContent({ ...CONTENT, blocks: [{ type: "heading", text: "样例" }, ...CHART_SAMPLES] }, "samples.json"))
+  for (const k of Object.keys(sm.CHART_VARIANTS)) assert.ok(sm.CHART_KINDS.includes(k), "CHART_VARIANTS 的 kind 在 CHART_KINDS 里：" + k)
+})
+
+test("chart 变种校验：未知 variant 列出该 kind 可选值；新数据形状缺字段时报到行；树形数据报到节点", () => {
+  const ser = (...l: string[]) => l.map((label, i) => ({ key: "s" + i, label }))
+  const chart = (patch: Record<string, unknown>) => ({ ...CONTENT, blocks: [{ type: "chart", caption: "c", unit: "u", point: "p", kind: "bar", series: ser("甲"), data: [{ stage: "a", s0: 1 }, { stage: "b", s0: 2 }], ...patch }] })
+  const bad = (patch: Record<string, unknown>, re: RegExp) => assert.throws(() => sm.validateContent(chart(patch), "t.json"), re, JSON.stringify(patch).slice(0, 120))
+  bad({ variant: "bogus" }, /blocks\[0\]\.variant: kind=bar 的 variant 期望 grouped \| stacked \| percent \| horizontal \| butterfly \| polar，实际 "bogus"/)
+  bad({ kind: "line", variant: "horizontal" }, /kind=line 的 variant 期望 straight \| smooth \| step \| stacked/)
+  bad({ kind: "pie", variant: "half,nested" }, /kind=pie 的 variant 期望 half \| rose-radius \| rose-area，实际 "nested"/)
+  bad({ kind: "waterfall", variant: "x" }, /kind=waterfall 没有 variant/)
+  bad({ variant: "rose-radius" }, /期望 grouped/)
+  bad({ kind: "pie", variant: "rose-radius,rose-area" }, /rose-radius、rose-area 不能同时用/)
+  bad({ variant: "" }, /variant: 期望逗号分隔的非空字符串/)
+  bad({ kind: "waterfall", data: [{ stage: "期初", s0: 100 }, { stage: "新增", s0: "多" }] }, /blocks\[0\]\.data\[1\]\.s0: 期望数字/)
+  bad({ kind: "waterfall", data: [{ stage: "期初", s0: 10 }, { stage: "流失", s0: -30 }] }, /blocks\[0\]\.data\[1\]: 累计值变为 -20/)
+  bad({ kind: "bullet", series: ser("实际", "目标", "差") }, /bullet 需要 5 列.*实际 3 列/)
+  bad({ kind: "bullet", series: ser("实", "标", "差", "良", "优"), data: [{ stage: "a", s0: 1, s1: 2, s2: 9, s3: 5, s4: 7 }] }, /blocks\[0\]\.data\[0\]: 差、良、优 期望递增/)
+  bad({ kind: "candlestick", variant: "volume", series: ser("开", "收", "低", "高") }, /volume 需要 5 列/)
+  bad({ kind: "candlestick", variant: "ma", ma: "5,x", series: ser("开", "收", "低", "高") }, /ma: 期望逗号分隔的正整数周期/)
+  bad({ kind: "candlestick", ma: "5" }, /ma: 只能配合 kind=candlestick 且 variant 含 ma/)
+  bad({ variant: "butterfly" }, /butterfly 需要恰好 2 列系列/)
+  bad({ kind: "scatter", variant: "bubble", series: ser("y", "大小"), data: [{ stage: "x", s0: 1, s1: 2 }] }, /data\[0\]\.stage: x 期望数字/)
+  bad({ kind: "scatter", variant: "bubble,group", series: ser("y", "大小") }, /需要 4 列/)
+  bad({ kind: "heatmap", variant: "calendar", data: [{ stage: "6/1", s0: 1 }] }, /data\[0\]\.stage: 日期期望 YYYY-MM-DD/)
+  bad({ kind: "funnel", variant: "compare" }, /funnel compare 需要 3 列/)
+  bad({ kind: "donut", variant: "nested" }, /donut nested 需要 tree/)
+  bad({ kind: "treemap", tree: [{ name: "甲", children: [{ name: "乙", value: 1 }, { name: "丙" }] }] }, /blocks\[0\]\.tree\[0\]\.children\[1\]\.value: 叶子节点需要数值/)
+  bad({ kind: "line", tree: [{ name: "甲", value: 1 }] }, /tree: 只有 kind 为 treemap \| sunburst \| donut 时使用/)
+  // 合法形状不报错：树形数据可省 series / data；donut nested、变种叠加
+  const ok = (patch: Record<string, unknown>) => assert.doesNotThrow(() => sm.validateContent(chart(patch), "t.json"), JSON.stringify(patch).slice(0, 120))
+  ok({ kind: "treemap", series: undefined, data: undefined, tree: [{ name: "甲", children: [{ name: "乙", value: 1 }] }, { name: "丙", value: 2 }] })
+  ok({ kind: "donut", variant: "nested", series: undefined, data: undefined, tree: [{ name: "甲", children: [{ name: "乙", value: 1 }] }] })
+  ok({ variant: "horizontal,stacked" })
+  ok({ kind: "waterfall", data: [{ stage: "期初", s0: 10 }, { stage: "总计", s0: "" }] })
+})
+
+test("chart 样例：三风格各渲染 EXIT=0，variant 令 bar 改走 ECharts（内联 echarts 库），无图表页不内联", () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, ...CHART_SAMPLES] })
+  for (const style of sm.STYLES) {
+    const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, "samples-" + style + ".html")])
+    assert.equal(r.status, 0, style + "：" + r.stderr.slice(-600))
+    assert.deepEqual(pageData(readFileSync(JSON.parse(r.stdout).path, "utf8")).blocks.length, CHART_SAMPLES.length + 1)
+  }
+  const bar = (variant?: string) => writeContent(sb, { blocks: [{ type: "chart", caption: "柱", unit: "u", kind: "bar", ...(variant ? { variant } : {}), series: [{ key: "a", label: "A" }], data: [{ stage: "x", a: 1 }] }] })
+  for (const [variant, want] of [[undefined, false], ["stacked", true]] as [string | undefined, boolean][]) {
+    const r = run(sb, ["render", bar(variant), "--no-open", "--style", "paper", "--out", join(sb.root, "barv.html")])
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(readFileSync(join(sb.root, "barv.html"), "utf8").includes("EchartsStubMarker"), want, "paper bar variant=" + variant)
+  }
+})
+
+// 页内探针：错误收集要在应用脚本前装好（探针脚本插在 </body> 前，module 脚本延后执行）
+const CHART_PRE = 'window.__errs=[];addEventListener("error",e=>__errs.push(String(e.message)));addEventListener("unhandledrejection",e=>__errs.push(String(e.reason)));const ce=console.error;console.error=(...a)=>{__errs.push(a.join(" ").slice(0,200));ce(...a)}'
+const CHART_FN = String(() => ({
+  errs: (window as unknown as { __errs: string[] }).__errs,
+  charts: [...document.querySelectorAll("[data-echarts]")].map(el => ({ n: el.querySelectorAll("svg path, svg rect, svg circle, svg polygon, svg text").length })),
+  fallback: document.querySelectorAll("[data-chart-fallback]").length,
+}))
+test("chart 样例：真实 echarts 包下三风格每个 kind × variant 都出图（svg 图形节点 ≥3）、无 JS 报错、无降级数据表", { skip: (!existsSync(CHROME) || !existsSync(ECHARTS_DIST)) && "缺 Chrome 或 renderer/dist/lib-echarts.js" }, async () => {
+  for (const style of sm.STYLES) {
+    const sb = sandbox()
+    const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, ...CHART_SAMPLES] })
+    const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", join(sb.root, "real-" + style + ".html")], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+    assert.equal(r.status, 0, style + "：" + r.stderr.slice(-600))
+    // paper / sketch 无 variant 的 bar 由风格自绘，不挂 ECharts 容器
+    const shown = CHART_SAMPLES.filter(b => style === "terminal" || b.kind !== "bar" || b.variant)
+    let x: { errs: string[]; charts: { n: number }[]; fallback: number } | null = null
+    // Chrome 偶发 CVDisplayLink 崩溃属环境问题：命令崩溃串行重跑，断言失败不重跑
+    for (let t = 0; t < 3 && !x; t++) x = await probe(sb, JSON.parse(r.stdout).path, CHART_FN, "1280,900", 20000, 120000, CHART_PRE).catch(() => null)
+    assert.ok(x, style + "：未取到探针结果")
+    assert.deepEqual(x.errs, [], style + "：页面 JS 报错 " + JSON.stringify(x.errs).slice(0, 400))
+    assert.equal(x.fallback, 0, style + "：不应降级为数据表")
+    assert.equal(x.charts.length, shown.length, style + "：图表容器数")
+    x.charts.forEach((c, i) => assert.ok(c.n >= 3, style + "：" + sampleKey(shown[i]!) + "（" + shown[i]!.caption + "）图形节点 " + c.n))
+  }
+})
+
+test("test-markdown.mjs：解析器单测全部通过", () => {
+  const r = spawnSync(process.execPath, ["--test", join(dirname(fileURLToPath(import.meta.url)), "test-markdown.mjs")], { encoding: "utf8" })
+  assert.equal(r.status, 0, r.stdout.slice(-1500))
 })

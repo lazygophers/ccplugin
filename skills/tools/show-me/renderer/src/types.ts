@@ -13,8 +13,11 @@ export type GraphBlock = {
 // data 每行：stage 为分类名，其余键与 series[].key 对应；total 给出时科研风附合计公式 T_total = Σ
 // paper / sketch 的 bar 走模板内风格自绘图（Tufte / xkcd），其余 kind 与程序员风全 kind 走 ECharts（运行时 window.echarts，未装时降级数据表）
 // kind 为 sankey / graph 时数据在 nodes + links，不进 series / data
+// 树形（treemap / sunburst / 多层 donut）：tree 为 {name, value?, children?}[]，叶子给 value，有子项的节点值由子项累加
+export type TreeNode = { name: string; value?: number; children?: TreeNode[] }
+// variant：逗号分隔的变种名（如 "horizontal,stacked"），合法值按 kind 见 scripts/show-me.mts::CHART_VARIANTS；ma：candlestick 均线周期（如 "5,20"）
 export type ChartBlock = {
-  type: "chart"; point?: string; caption: string; unit: string; note?: string; total?: string; kind?: string
+  type: "chart"; point?: string; caption: string; unit: string; note?: string; total?: string; kind?: string; variant?: string; ma?: string; tree?: TreeNode[]
   series: { key: string; label: string }[]
   data: Record<string, string | number>[]
   nodes?: { name: string }[]

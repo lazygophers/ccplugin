@@ -1,0 +1,170 @@
+{
+  "topic": "library-overdue-reminder",
+  "type": "explain",
+  "title": "图书借阅逾期提醒实现说明",
+  "summary": {
+    "point": "开启后，系统每天扫描一次借阅记录，对即将到期和已经逾期的读者各发一次提醒。",
+    "text": "提醒按借阅记录计算，同一条记录同一天最多发一次。此功能默认关闭，默认提前 3 天提醒。",
+    "points": [
+      "管理员在设置页调整开关和提前天数，下一次扫描读取最新设置。",
+      "自动提醒和人工催还共用同一个发送入口。",
+      "发送失败会记录告警，当天不会自动重发。"
+    ]
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "业务入口：借书与还书"
+    },
+    {
+      "type": "paragraph",
+      "text": "代码事实。借阅记录由借书接口创建，还书接口关闭记录。扫描任务只读取未关闭的记录。"
+    },
+    {
+      "caption": "从借阅操作到提醒结果",
+      "point": "提醒只依赖记录的到期日，与读者是否登录无关。",
+      "type": "table",
+      "columns": [
+        "业务环节",
+        "代码入口",
+        "实际影响"
+      ],
+      "rows": [
+        [
+          "读者借书",
+          "`loan/create.go::CreateLoan` 写入借阅记录和到期日。",
+          "记录进入扫描范围。"
+        ],
+        [
+          "读者还书",
+          "`loan/close.go::CloseLoan` 标记记录已关闭。",
+          "记录退出扫描范围，不再提醒。"
+        ],
+        [
+          "管理员查看",
+          "设置页「逾期提醒」显示开关与提前天数。",
+          "功能默认关闭。"
+        ]
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "示例，按代码推演。一本书到期日为 6 月 10 日，提前天数为 3。6 月 7 日的扫描会发出到期提醒，6 月 11 日的扫描发出逾期提醒。"
+    },
+    {
+      "type": "heading",
+      "text": "每日扫描"
+    },
+    {
+      "type": "paragraph",
+      "text": "代码事实。扫描任务每天凌晨运行一次，先读设置再读记录。"
+    },
+    {
+      "caption": "每日扫描流程",
+      "point": "每条记录先判断状态，再判断当天是否已发送。",
+      "type": "mermaid",
+      "code": "flowchart TD\n    A[读取设置] --> B{开关开启?}\n    B -- 否 --> C[结束]\n    B -- 是 --> D[读取未关闭记录]\n    D --> E{当天已发送?}\n    E -- 是 --> F[跳过]\n    E -- 否 --> G[发送提醒]"
+    },
+    {
+      "caption": "发送入口",
+      "point": "自动提醒与人工催还走同一入口。",
+      "type": "flow",
+      "nodes": [
+        {
+          "id": "n1",
+          "label": "开始",
+          "detail": "",
+          "shape": "terminal"
+        },
+        {
+          "id": "n2",
+          "label": "计算状态",
+          "detail": ""
+        },
+        {
+          "id": "n3",
+          "label": "需要提醒?",
+          "detail": "",
+          "shape": "decision"
+        },
+        {
+          "id": "n4",
+          "label": "发送",
+          "detail": ""
+        },
+        {
+          "id": "n5",
+          "label": "结束",
+          "detail": "",
+          "shape": "terminal"
+        },
+        {
+          "id": "n6",
+          "label": "记录告警",
+          "detail": "当天不再重发",
+          "fail": true
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2"
+        },
+        {
+          "from": "n2",
+          "to": "n3"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "是"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "否"
+        },
+        {
+          "from": "n4",
+          "to": "n6"
+        }
+      ]
+    },
+    {
+      "caption": "发送入口",
+      "type": "code",
+      "lang": "go",
+      "filename": "notify/send.go",
+      "code": "func Send(rec Record) error {\n    return mailer.Deliver(rec.Reader, render(rec))\n}"
+    },
+    {
+      "type": "callout",
+      "tone": "warn",
+      "title": "失败不重发",
+      "body": "发送失败只记告警。同一天内不会自动补发，需要管理员人工催还。"
+    },
+    {
+      "type": "list",
+      "items": [
+        {
+          "text": "设置页保存后立即生效。"
+        },
+        {
+          "text": "扫描时间不可配置。"
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "text": "代码事实 · 借阅记录创建与关闭",
+      "source": "https://example.com/library/loan.go"
+    },
+    {
+      "text": "代码事实 · 每日扫描任务",
+      "source": "https://example.com/library/scan.go"
+    }
+  ],
+  "audience": "general",
+  "style": "terminal"
+}

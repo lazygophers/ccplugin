@@ -1,0 +1,2833 @@
+[
+ {
+  "type": "chart",
+  "kind": "bar",
+  "caption": "1 · bar",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bar",
+  "variant": "grouped",
+  "caption": "2 · bar grouped",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bar",
+  "variant": "stacked",
+  "caption": "3 · bar stacked",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bar",
+  "variant": "percent",
+  "caption": "4 · bar percent",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bar",
+  "variant": "horizontal",
+  "caption": "5 · bar horizontal",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bar",
+  "variant": "horizontal,stacked",
+  "caption": "6 · bar horizontal,stacked",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bar",
+  "variant": "butterfly",
+  "caption": "7 · bar butterfly",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "男"
+   },
+   {
+    "key": "s1",
+    "label": "女"
+   }
+  ],
+  "data": [
+   {
+    "stage": "0-17",
+    "s0": 12,
+    "s1": 11
+   },
+   {
+    "stage": "18-35",
+    "s0": 30,
+    "s1": 29
+   },
+   {
+    "stage": "36-60",
+    "s0": 28,
+    "s1": 31
+   },
+   {
+    "stage": "60+",
+    "s0": 10,
+    "s1": 14
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bar",
+  "variant": "polar",
+  "caption": "8 · bar polar",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "销量"
+   }
+  ],
+  "data": [
+   {
+    "stage": "甲",
+    "s0": 30
+   },
+   {
+    "stage": "乙",
+    "s0": 22
+   },
+   {
+    "stage": "丙",
+    "s0": 15
+   },
+   {
+    "stage": "丁",
+    "s0": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "line",
+  "caption": "9 · line",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "line",
+  "variant": "straight",
+  "caption": "10 · line straight",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "line",
+  "variant": "smooth",
+  "caption": "11 · line smooth",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "line",
+  "variant": "step",
+  "caption": "12 · line step",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "line",
+  "variant": "stacked",
+  "caption": "13 · line stacked",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "line",
+  "variant": "smooth,stacked",
+  "caption": "14 · line smooth,stacked",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "area",
+  "caption": "15 · area",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "area",
+  "variant": "stacked",
+  "caption": "16 · area stacked",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "area",
+  "variant": "percent",
+  "caption": "17 · area percent",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "area",
+  "variant": "smooth",
+  "caption": "18 · area smooth",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "pie",
+  "caption": "19 · pie",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "pie",
+  "variant": "half",
+  "caption": "20 · pie half",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "pie",
+  "variant": "rose-radius",
+  "caption": "21 · pie rose-radius",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "pie",
+  "variant": "rose-area",
+  "caption": "22 · pie rose-area",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "donut",
+  "caption": "23 · donut",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "donut",
+  "variant": "nested",
+  "caption": "24 · donut nested tree",
+  "unit": "万元",
+  "point": "样例",
+  "tree": [
+   {
+    "name": "后端",
+    "children": [
+     {
+      "name": "接口",
+      "value": 30
+     },
+     {
+      "name": "存储",
+      "value": 12
+     }
+    ]
+   },
+   {
+    "name": "前端",
+    "children": [
+     {
+      "name": "页面",
+      "value": 18
+     },
+     {
+      "name": "组件",
+      "value": 9
+     }
+    ]
+   },
+   {
+    "name": "运维",
+    "value": 7
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "scatter",
+  "caption": "25 · scatter",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "x"
+   },
+   {
+    "key": "s1",
+    "label": "y"
+   }
+  ],
+  "data": [
+   {
+    "stage": "a",
+    "s0": 1,
+    "s1": 3
+   },
+   {
+    "stage": "b",
+    "s0": 2,
+    "s1": 1
+   },
+   {
+    "stage": "c",
+    "s0": 3,
+    "s1": 4
+   },
+   {
+    "stage": "d",
+    "s0": 4,
+    "s1": 2
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "scatter",
+  "variant": "bubble",
+  "caption": "26 · scatter bubble",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "y"
+   },
+   {
+    "key": "s1",
+    "label": "大小"
+   }
+  ],
+  "data": [
+   {
+    "stage": "1",
+    "s0": 3,
+    "s1": 10
+   },
+   {
+    "stage": "2",
+    "s0": 1,
+    "s1": 40
+   },
+   {
+    "stage": "3",
+    "s0": 4,
+    "s1": 25
+   },
+   {
+    "stage": "4",
+    "s0": 2,
+    "s1": 5
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "scatter",
+  "variant": "group",
+  "caption": "27 · scatter group",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "y"
+   },
+   {
+    "key": "s1",
+    "label": "组"
+   }
+  ],
+  "data": [
+   {
+    "stage": "1",
+    "s0": 3,
+    "s1": "甲"
+   },
+   {
+    "stage": "2",
+    "s0": 1,
+    "s1": "甲"
+   },
+   {
+    "stage": "3",
+    "s0": 4,
+    "s1": "乙"
+   },
+   {
+    "stage": "4",
+    "s0": 2,
+    "s1": "乙"
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "scatter",
+  "variant": "bubble,group",
+  "caption": "28 · scatter bubble,group",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "y"
+   },
+   {
+    "key": "s1",
+    "label": "大小"
+   },
+   {
+    "key": "s2",
+    "label": "组"
+   }
+  ],
+  "data": [
+   {
+    "stage": "1",
+    "s0": 3,
+    "s1": 10,
+    "s2": "甲"
+   },
+   {
+    "stage": "2",
+    "s0": 1,
+    "s1": 40,
+    "s2": "甲"
+   },
+   {
+    "stage": "3",
+    "s0": 4,
+    "s1": 25,
+    "s2": "乙"
+   },
+   {
+    "stage": "4",
+    "s0": 2,
+    "s1": 5,
+    "s2": "乙"
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "heatmap",
+  "caption": "29 · heatmap",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "周一"
+   },
+   {
+    "key": "s1",
+    "label": "周二"
+   }
+  ],
+  "data": [
+   {
+    "stage": "上午",
+    "s0": 1,
+    "s1": 4
+   },
+   {
+    "stage": "下午",
+    "s0": 5,
+    "s1": 2
+   },
+   {
+    "stage": "晚上",
+    "s0": 3,
+    "s1": 6
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "heatmap",
+  "variant": "calendar",
+  "caption": "30 · heatmap calendar",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "次数"
+   }
+  ],
+  "data": [
+   {
+    "stage": "2026-01-01",
+    "s0": 0
+   },
+   {
+    "stage": "2026-01-02",
+    "s0": 7
+   },
+   {
+    "stage": "2026-01-03",
+    "s0": 3
+   },
+   {
+    "stage": "2026-01-04",
+    "s0": 10
+   },
+   {
+    "stage": "2026-01-05",
+    "s0": 6
+   },
+   {
+    "stage": "2026-01-06",
+    "s0": 2
+   },
+   {
+    "stage": "2026-01-07",
+    "s0": 9
+   },
+   {
+    "stage": "2026-01-08",
+    "s0": 5
+   },
+   {
+    "stage": "2026-01-09",
+    "s0": 1
+   },
+   {
+    "stage": "2026-01-10",
+    "s0": 8
+   },
+   {
+    "stage": "2026-01-11",
+    "s0": 4
+   },
+   {
+    "stage": "2026-01-12",
+    "s0": 0
+   },
+   {
+    "stage": "2026-01-13",
+    "s0": 7
+   },
+   {
+    "stage": "2026-01-14",
+    "s0": 3
+   },
+   {
+    "stage": "2026-01-15",
+    "s0": 10
+   },
+   {
+    "stage": "2026-01-16",
+    "s0": 6
+   },
+   {
+    "stage": "2026-01-17",
+    "s0": 2
+   },
+   {
+    "stage": "2026-01-18",
+    "s0": 9
+   },
+   {
+    "stage": "2026-01-19",
+    "s0": 5
+   },
+   {
+    "stage": "2026-01-20",
+    "s0": 1
+   },
+   {
+    "stage": "2026-01-21",
+    "s0": 8
+   },
+   {
+    "stage": "2026-01-22",
+    "s0": 4
+   },
+   {
+    "stage": "2026-01-23",
+    "s0": 0
+   },
+   {
+    "stage": "2026-01-24",
+    "s0": 7
+   },
+   {
+    "stage": "2026-01-25",
+    "s0": 3
+   },
+   {
+    "stage": "2026-01-26",
+    "s0": 10
+   },
+   {
+    "stage": "2026-01-27",
+    "s0": 6
+   },
+   {
+    "stage": "2026-01-28",
+    "s0": 2
+   },
+   {
+    "stage": "2026-01-29",
+    "s0": 9
+   },
+   {
+    "stage": "2026-01-30",
+    "s0": 5
+   },
+   {
+    "stage": "2026-01-31",
+    "s0": 1
+   },
+   {
+    "stage": "2026-02-01",
+    "s0": 8
+   },
+   {
+    "stage": "2026-02-02",
+    "s0": 4
+   },
+   {
+    "stage": "2026-02-03",
+    "s0": 0
+   },
+   {
+    "stage": "2026-02-04",
+    "s0": 7
+   },
+   {
+    "stage": "2026-02-05",
+    "s0": 3
+   },
+   {
+    "stage": "2026-02-06",
+    "s0": 10
+   },
+   {
+    "stage": "2026-02-07",
+    "s0": 6
+   },
+   {
+    "stage": "2026-02-08",
+    "s0": 2
+   },
+   {
+    "stage": "2026-02-09",
+    "s0": 9
+   },
+   {
+    "stage": "2026-02-10",
+    "s0": 5
+   },
+   {
+    "stage": "2026-02-11",
+    "s0": 1
+   },
+   {
+    "stage": "2026-02-12",
+    "s0": 8
+   },
+   {
+    "stage": "2026-02-13",
+    "s0": 4
+   },
+   {
+    "stage": "2026-02-14",
+    "s0": 0
+   },
+   {
+    "stage": "2026-02-15",
+    "s0": 7
+   },
+   {
+    "stage": "2026-02-16",
+    "s0": 3
+   },
+   {
+    "stage": "2026-02-17",
+    "s0": 10
+   },
+   {
+    "stage": "2026-02-18",
+    "s0": 6
+   },
+   {
+    "stage": "2026-02-19",
+    "s0": 2
+   },
+   {
+    "stage": "2026-02-20",
+    "s0": 9
+   },
+   {
+    "stage": "2026-02-21",
+    "s0": 5
+   },
+   {
+    "stage": "2026-02-22",
+    "s0": 1
+   },
+   {
+    "stage": "2026-02-23",
+    "s0": 8
+   },
+   {
+    "stage": "2026-02-24",
+    "s0": 4
+   },
+   {
+    "stage": "2026-02-25",
+    "s0": 0
+   },
+   {
+    "stage": "2026-02-26",
+    "s0": 7
+   },
+   {
+    "stage": "2026-02-27",
+    "s0": 3
+   },
+   {
+    "stage": "2026-02-28",
+    "s0": 10
+   },
+   {
+    "stage": "2026-03-01",
+    "s0": 6
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "radar",
+  "caption": "31 · radar",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "速度"
+   },
+   {
+    "key": "s1",
+    "label": "力量"
+   },
+   {
+    "key": "s2",
+    "label": "耐力"
+   },
+   {
+    "key": "s3",
+    "label": "技巧"
+   },
+   {
+    "key": "s4",
+    "label": "防守"
+   }
+  ],
+  "data": [
+   {
+    "stage": "甲",
+    "s0": 80,
+    "s1": 60,
+    "s2": 70,
+    "s3": 90,
+    "s4": 50
+   },
+   {
+    "stage": "乙",
+    "s0": 60,
+    "s1": 80,
+    "s2": 50,
+    "s3": 70,
+    "s4": 90
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "radar",
+  "variant": "circle",
+  "caption": "32 · radar circle",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "速度"
+   },
+   {
+    "key": "s1",
+    "label": "力量"
+   },
+   {
+    "key": "s2",
+    "label": "耐力"
+   },
+   {
+    "key": "s3",
+    "label": "技巧"
+   },
+   {
+    "key": "s4",
+    "label": "防守"
+   }
+  ],
+  "data": [
+   {
+    "stage": "甲",
+    "s0": 80,
+    "s1": 60,
+    "s2": 70,
+    "s3": 90,
+    "s4": 50
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "radar",
+  "variant": "filled",
+  "caption": "33 · radar filled",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "速度"
+   },
+   {
+    "key": "s1",
+    "label": "力量"
+   },
+   {
+    "key": "s2",
+    "label": "耐力"
+   },
+   {
+    "key": "s3",
+    "label": "技巧"
+   },
+   {
+    "key": "s4",
+    "label": "防守"
+   }
+  ],
+  "data": [
+   {
+    "stage": "甲",
+    "s0": 80,
+    "s1": 60,
+    "s2": 70,
+    "s3": 90,
+    "s4": 50
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "radar",
+  "variant": "circle,filled",
+  "caption": "34 · radar circle,filled",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "速度"
+   },
+   {
+    "key": "s1",
+    "label": "力量"
+   },
+   {
+    "key": "s2",
+    "label": "耐力"
+   },
+   {
+    "key": "s3",
+    "label": "技巧"
+   },
+   {
+    "key": "s4",
+    "label": "防守"
+   }
+  ],
+  "data": [
+   {
+    "stage": "甲",
+    "s0": 80,
+    "s1": 60,
+    "s2": 70,
+    "s3": 90,
+    "s4": 50
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "funnel",
+  "caption": "35 · funnel",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "funnel",
+  "variant": "compare",
+  "caption": "36 · funnel compare",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "本期"
+   },
+   {
+    "key": "s1",
+    "label": "上期"
+   }
+  ],
+  "data": [
+   {
+    "stage": "访问",
+    "s0": 100,
+    "s1": 90
+   },
+   {
+    "stage": "注册",
+    "s0": 60,
+    "s1": 50
+   },
+   {
+    "stage": "下单",
+    "s0": 30,
+    "s1": 28
+   },
+   {
+    "stage": "付费",
+    "s0": 12,
+    "s1": 9
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "funnel",
+  "variant": "pyramid",
+  "caption": "37 · funnel pyramid",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "gauge",
+  "caption": "38 · gauge",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "完成率"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 72
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "gauge",
+  "variant": "progress",
+  "caption": "39 · gauge progress",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "完成率"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 72
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "boxplot",
+  "caption": "40 · boxplot",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   }
+  ],
+  "data": [
+   {
+    "stage": "r0",
+    "s0": 3,
+    "s1": 2
+   },
+   {
+    "stage": "r1",
+    "s0": 7,
+    "s1": 5
+   },
+   {
+    "stage": "r2",
+    "s0": 11,
+    "s1": 8
+   },
+   {
+    "stage": "r3",
+    "s0": 12,
+    "s1": 11
+   },
+   {
+    "stage": "r4",
+    "s0": 16,
+    "s1": 14
+   },
+   {
+    "stage": "r5",
+    "s0": 20,
+    "s1": 12
+   },
+   {
+    "stage": "r6",
+    "s0": 21,
+    "s1": 15
+   },
+   {
+    "stage": "r7",
+    "s0": 25,
+    "s1": 18
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "boxplot",
+  "variant": "horizontal",
+  "caption": "41 · boxplot horizontal",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   }
+  ],
+  "data": [
+   {
+    "stage": "r0",
+    "s0": 3,
+    "s1": 2
+   },
+   {
+    "stage": "r1",
+    "s0": 7,
+    "s1": 5
+   },
+   {
+    "stage": "r2",
+    "s0": 11,
+    "s1": 8
+   },
+   {
+    "stage": "r3",
+    "s0": 12,
+    "s1": 11
+   },
+   {
+    "stage": "r4",
+    "s0": 16,
+    "s1": 14
+   },
+   {
+    "stage": "r5",
+    "s0": 20,
+    "s1": 12
+   },
+   {
+    "stage": "r6",
+    "s0": 21,
+    "s1": 15
+   },
+   {
+    "stage": "r7",
+    "s0": 25,
+    "s1": 18
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "candlestick",
+  "caption": "42 · candlestick",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "开"
+   },
+   {
+    "key": "s1",
+    "label": "收"
+   },
+   {
+    "key": "s2",
+    "label": "低"
+   },
+   {
+    "key": "s3",
+    "label": "高"
+   }
+  ],
+  "data": [
+   {
+    "stage": "D1",
+    "s0": 9,
+    "s1": 10,
+    "s2": 8,
+    "s3": 11.5
+   },
+   {
+    "stage": "D2",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5
+   },
+   {
+    "stage": "D3",
+    "s0": 11,
+    "s1": 12,
+    "s2": 10,
+    "s3": 13.5
+   },
+   {
+    "stage": "D4",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5
+   },
+   {
+    "stage": "D5",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5
+   },
+   {
+    "stage": "D6",
+    "s0": 13,
+    "s1": 14,
+    "s2": 12,
+    "s3": 15.5
+   },
+   {
+    "stage": "D7",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5
+   },
+   {
+    "stage": "D8",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5
+   },
+   {
+    "stage": "D9",
+    "s0": 15,
+    "s1": 16,
+    "s2": 14,
+    "s3": 17.5
+   },
+   {
+    "stage": "D10",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5
+   },
+   {
+    "stage": "D11",
+    "s0": 16,
+    "s1": 17,
+    "s2": 15,
+    "s3": 18.5
+   },
+   {
+    "stage": "D12",
+    "s0": 17,
+    "s1": 18,
+    "s2": 16,
+    "s3": 19.5
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "candlestick",
+  "variant": "volume",
+  "caption": "43 · candlestick volume",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "开"
+   },
+   {
+    "key": "s1",
+    "label": "收"
+   },
+   {
+    "key": "s2",
+    "label": "低"
+   },
+   {
+    "key": "s3",
+    "label": "高"
+   },
+   {
+    "key": "s4",
+    "label": "量"
+   }
+  ],
+  "data": [
+   {
+    "stage": "D1",
+    "s0": 9,
+    "s1": 10,
+    "s2": 8,
+    "s3": 11.5,
+    "s4": 100
+   },
+   {
+    "stage": "D2",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5,
+    "s4": 107
+   },
+   {
+    "stage": "D3",
+    "s0": 11,
+    "s1": 12,
+    "s2": 10,
+    "s3": 13.5,
+    "s4": 114
+   },
+   {
+    "stage": "D4",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5,
+    "s4": 121
+   },
+   {
+    "stage": "D5",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5,
+    "s4": 128
+   },
+   {
+    "stage": "D6",
+    "s0": 13,
+    "s1": 14,
+    "s2": 12,
+    "s3": 15.5,
+    "s4": 135
+   },
+   {
+    "stage": "D7",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5,
+    "s4": 142
+   },
+   {
+    "stage": "D8",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5,
+    "s4": 149
+   },
+   {
+    "stage": "D9",
+    "s0": 15,
+    "s1": 16,
+    "s2": 14,
+    "s3": 17.5,
+    "s4": 156
+   },
+   {
+    "stage": "D10",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5,
+    "s4": 163
+   },
+   {
+    "stage": "D11",
+    "s0": 16,
+    "s1": 17,
+    "s2": 15,
+    "s3": 18.5,
+    "s4": 170
+   },
+   {
+    "stage": "D12",
+    "s0": 17,
+    "s1": 18,
+    "s2": 16,
+    "s3": 19.5,
+    "s4": 177
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "candlestick",
+  "variant": "ma",
+  "caption": "44 · candlestick ma",
+  "unit": "万元",
+  "point": "样例",
+  "ma": "3,5",
+  "series": [
+   {
+    "key": "s0",
+    "label": "开"
+   },
+   {
+    "key": "s1",
+    "label": "收"
+   },
+   {
+    "key": "s2",
+    "label": "低"
+   },
+   {
+    "key": "s3",
+    "label": "高"
+   }
+  ],
+  "data": [
+   {
+    "stage": "D1",
+    "s0": 9,
+    "s1": 10,
+    "s2": 8,
+    "s3": 11.5
+   },
+   {
+    "stage": "D2",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5
+   },
+   {
+    "stage": "D3",
+    "s0": 11,
+    "s1": 12,
+    "s2": 10,
+    "s3": 13.5
+   },
+   {
+    "stage": "D4",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5
+   },
+   {
+    "stage": "D5",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5
+   },
+   {
+    "stage": "D6",
+    "s0": 13,
+    "s1": 14,
+    "s2": 12,
+    "s3": 15.5
+   },
+   {
+    "stage": "D7",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5
+   },
+   {
+    "stage": "D8",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5
+   },
+   {
+    "stage": "D9",
+    "s0": 15,
+    "s1": 16,
+    "s2": 14,
+    "s3": 17.5
+   },
+   {
+    "stage": "D10",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5
+   },
+   {
+    "stage": "D11",
+    "s0": 16,
+    "s1": 17,
+    "s2": 15,
+    "s3": 18.5
+   },
+   {
+    "stage": "D12",
+    "s0": 17,
+    "s1": 18,
+    "s2": 16,
+    "s3": 19.5
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "candlestick",
+  "variant": "volume,ma",
+  "caption": "45 · candlestick volume,ma",
+  "unit": "万元",
+  "point": "样例",
+  "ma": "3,5",
+  "series": [
+   {
+    "key": "s0",
+    "label": "开"
+   },
+   {
+    "key": "s1",
+    "label": "收"
+   },
+   {
+    "key": "s2",
+    "label": "低"
+   },
+   {
+    "key": "s3",
+    "label": "高"
+   },
+   {
+    "key": "s4",
+    "label": "量"
+   }
+  ],
+  "data": [
+   {
+    "stage": "D1",
+    "s0": 9,
+    "s1": 10,
+    "s2": 8,
+    "s3": 11.5,
+    "s4": 100
+   },
+   {
+    "stage": "D2",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5,
+    "s4": 107
+   },
+   {
+    "stage": "D3",
+    "s0": 11,
+    "s1": 12,
+    "s2": 10,
+    "s3": 13.5,
+    "s4": 114
+   },
+   {
+    "stage": "D4",
+    "s0": 10,
+    "s1": 11,
+    "s2": 9,
+    "s3": 12.5,
+    "s4": 121
+   },
+   {
+    "stage": "D5",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5,
+    "s4": 128
+   },
+   {
+    "stage": "D6",
+    "s0": 13,
+    "s1": 14,
+    "s2": 12,
+    "s3": 15.5,
+    "s4": 135
+   },
+   {
+    "stage": "D7",
+    "s0": 12,
+    "s1": 13,
+    "s2": 11,
+    "s3": 14.5,
+    "s4": 142
+   },
+   {
+    "stage": "D8",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5,
+    "s4": 149
+   },
+   {
+    "stage": "D9",
+    "s0": 15,
+    "s1": 16,
+    "s2": 14,
+    "s3": 17.5,
+    "s4": 156
+   },
+   {
+    "stage": "D10",
+    "s0": 14,
+    "s1": 15,
+    "s2": 13,
+    "s3": 16.5,
+    "s4": 163
+   },
+   {
+    "stage": "D11",
+    "s0": 16,
+    "s1": 17,
+    "s2": 15,
+    "s3": 18.5,
+    "s4": 170
+   },
+   {
+    "stage": "D12",
+    "s0": 17,
+    "s1": 18,
+    "s2": 16,
+    "s3": 19.5,
+    "s4": 177
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "themeRiver",
+  "caption": "46 · themeRiver",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "华东"
+   },
+   {
+    "key": "s1",
+    "label": "华北"
+   }
+  ],
+  "data": [
+   {
+    "stage": "Q1",
+    "s0": 120,
+    "s1": 80
+   },
+   {
+    "stage": "Q2",
+    "s0": 150,
+    "s1": 95
+   },
+   {
+    "stage": "Q3",
+    "s0": 170,
+    "s1": 110
+   },
+   {
+    "stage": "Q4",
+    "s0": 160,
+    "s1": 130
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "sankey",
+  "caption": "47 · sankey",
+  "unit": "万元",
+  "point": "样例",
+  "nodes": [
+   {
+    "name": "A"
+   },
+   {
+    "name": "B"
+   },
+   {
+    "name": "C"
+   },
+   {
+    "name": "D"
+   }
+  ],
+  "links": [
+   {
+    "source": "A",
+    "target": "B",
+    "value": 30
+   },
+   {
+    "source": "A",
+    "target": "C",
+    "value": 10
+   },
+   {
+    "source": "B",
+    "target": "D",
+    "value": 25
+   },
+   {
+    "source": "C",
+    "target": "D",
+    "value": 10
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "sankey",
+  "variant": "vertical",
+  "caption": "48 · sankey vertical",
+  "unit": "万元",
+  "point": "样例",
+  "nodes": [
+   {
+    "name": "A"
+   },
+   {
+    "name": "B"
+   },
+   {
+    "name": "C"
+   },
+   {
+    "name": "D"
+   }
+  ],
+  "links": [
+   {
+    "source": "A",
+    "target": "B",
+    "value": 30
+   },
+   {
+    "source": "A",
+    "target": "C",
+    "value": 10
+   },
+   {
+    "source": "B",
+    "target": "D",
+    "value": 25
+   },
+   {
+    "source": "C",
+    "target": "D",
+    "value": 10
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "graph",
+  "caption": "49 · graph",
+  "unit": "万元",
+  "point": "样例",
+  "nodes": [
+   {
+    "name": "A"
+   },
+   {
+    "name": "B"
+   },
+   {
+    "name": "C"
+   },
+   {
+    "name": "D"
+   }
+  ],
+  "links": [
+   {
+    "source": "A",
+    "target": "B",
+    "value": 30
+   },
+   {
+    "source": "A",
+    "target": "C",
+    "value": 10
+   },
+   {
+    "source": "B",
+    "target": "D",
+    "value": 25
+   },
+   {
+    "source": "C",
+    "target": "D",
+    "value": 10
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "graph",
+  "variant": "circular",
+  "caption": "50 · graph circular",
+  "unit": "万元",
+  "point": "样例",
+  "nodes": [
+   {
+    "name": "A"
+   },
+   {
+    "name": "B"
+   },
+   {
+    "name": "C"
+   },
+   {
+    "name": "D"
+   }
+  ],
+  "links": [
+   {
+    "source": "A",
+    "target": "B",
+    "value": 30
+   },
+   {
+    "source": "A",
+    "target": "C",
+    "value": 10
+   },
+   {
+    "source": "B",
+    "target": "D",
+    "value": 25
+   },
+   {
+    "source": "C",
+    "target": "D",
+    "value": 10
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "treemap",
+  "caption": "51 · treemap",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "treemap",
+  "caption": "52 · treemap tree",
+  "unit": "万元",
+  "point": "样例",
+  "tree": [
+   {
+    "name": "后端",
+    "children": [
+     {
+      "name": "接口",
+      "value": 30
+     },
+     {
+      "name": "存储",
+      "value": 12
+     }
+    ]
+   },
+   {
+    "name": "前端",
+    "children": [
+     {
+      "name": "页面",
+      "value": 18
+     },
+     {
+      "name": "组件",
+      "value": 9
+     }
+    ]
+   },
+   {
+    "name": "运维",
+    "value": 7
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "sunburst",
+  "caption": "53 · sunburst",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "甲"
+   },
+   {
+    "key": "s1",
+    "label": "乙"
+   },
+   {
+    "key": "s2",
+    "label": "丙"
+   },
+   {
+    "key": "s3",
+    "label": "丁"
+   }
+  ],
+  "data": [
+   {
+    "stage": "值",
+    "s0": 30,
+    "s1": 22,
+    "s2": 15,
+    "s3": 8
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "sunburst",
+  "caption": "54 · sunburst tree",
+  "unit": "万元",
+  "point": "样例",
+  "tree": [
+   {
+    "name": "后端",
+    "children": [
+     {
+      "name": "接口",
+      "value": 30
+     },
+     {
+      "name": "存储",
+      "value": 12
+     }
+    ]
+   },
+   {
+    "name": "前端",
+    "children": [
+     {
+      "name": "页面",
+      "value": 18
+     },
+     {
+      "name": "组件",
+      "value": 9
+     }
+    ]
+   },
+   {
+    "name": "运维",
+    "value": 7
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "waterfall",
+  "caption": "55 · waterfall",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "增减"
+   }
+  ],
+  "data": [
+   {
+    "stage": "期初",
+    "s0": 100
+   },
+   {
+    "stage": "新增",
+    "s0": 40
+   },
+   {
+    "stage": "流失",
+    "s0": -25
+   },
+   {
+    "stage": "扩容",
+    "s0": 15
+   },
+   {
+    "stage": "总计",
+    "s0": 0
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bullet",
+  "caption": "56 · bullet",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "实际"
+   },
+   {
+    "key": "s1",
+    "label": "目标"
+   },
+   {
+    "key": "s2",
+    "label": "差"
+   },
+   {
+    "key": "s3",
+    "label": "良"
+   },
+   {
+    "key": "s4",
+    "label": "优"
+   }
+  ],
+  "data": [
+   {
+    "stage": "收入",
+    "s0": 270,
+    "s1": 250,
+    "s2": 150,
+    "s3": 225,
+    "s4": 300
+   },
+   {
+    "stage": "利润",
+    "s0": 22,
+    "s1": 26,
+    "s2": 15,
+    "s3": 22,
+    "s4": 30
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "kind": "bullet",
+  "caption": "57 · bullet horizontal",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "实际"
+   },
+   {
+    "key": "s1",
+    "label": "目标"
+   },
+   {
+    "key": "s2",
+    "label": "差"
+   },
+   {
+    "key": "s3",
+    "label": "良"
+   },
+   {
+    "key": "s4",
+    "label": "优"
+   }
+  ],
+  "data": [
+   {
+    "stage": "收入",
+    "s0": 270,
+    "s1": 250,
+    "s2": 150,
+    "s3": 225,
+    "s4": 300
+   },
+   {
+    "stage": "利润",
+    "s0": 22,
+    "s1": 26,
+    "s2": 15,
+    "s3": 22,
+    "s4": 30
+   }
+  ],
+  "variant": "horizontal"
+ },
+ {
+  "type": "chart",
+  "kind": "bullet",
+  "variant": "vertical",
+  "caption": "58 · bullet vertical",
+  "unit": "万元",
+  "point": "样例",
+  "series": [
+   {
+    "key": "s0",
+    "label": "实际"
+   },
+   {
+    "key": "s1",
+    "label": "目标"
+   },
+   {
+    "key": "s2",
+    "label": "差"
+   },
+   {
+    "key": "s3",
+    "label": "良"
+   },
+   {
+    "key": "s4",
+    "label": "优"
+   }
+  ],
+  "data": [
+   {
+    "stage": "收入",
+    "s0": 270,
+    "s1": 250,
+    "s2": 150,
+    "s3": 225,
+    "s4": 300
+   },
+   {
+    "stage": "利润",
+    "s0": 22,
+    "s1": 26,
+    "s2": 15,
+    "s3": 22,
+    "s4": 30
+   }
+  ]
+ }
+]
