@@ -13,7 +13,7 @@
 | 正文面板 | 每个面板回答一个子问题 | `heading`：`text` 是纯文本，不写 Markdown 井号前缀 |
 | 段落 | 正文 | `paragraph`：`text` |
 | 列表 | 要点、风险与限制 | `list`：`items` |
-| 流程图 | 纯顺序步骤或数据流；页内自绘 SVG，不加载 mermaid 库。可选 `edges`（`from` / `to` / `label` / `fail`）：相邻节点画主线，非相邻边（含回边）画在主链外侧；出边 ≥2 的节点自动画成六边形判断节点；`nodes[].fail` / `edges[].fail` 标失败。ASCII 箭头图不要放 code 块（lint 警告），改用本块 | `flow`：`caption`、`nodes` |
+| 流程图 | 纯顺序步骤或数据流；页内自绘 SVG，不加载 mermaid 库；布局用 dagre 按需包（页面有 flow 块才内联）。可选 `edges`（`from` / `to` / `label` / `fail`）：只画 `edges` 里写出的边，边多个分量自动分开摆；`edges` 缺省时按 `nodes` 顺序连成一条链。节点形状看 `nodes[].shape`：`decision` 六边形判断、`terminal` 胶囊起止，标题以 `?` / `？` 结尾也按判断；`nodes[].fail` / `edges[].fail` 标失败。线型：实线为主线，标签为「否 / 失败」类的边虚线，回边点线，`fail` 边警示色。ASCII 箭头图不要放 code 块（lint 警告），改用本块 | `flow`：`caption`、`nodes` |
 | 有向图 | 分叉与合并：git 分支、调用树、架构依赖 | `graph`：`caption`、`nodes`、`edges` |
 | 对比表 | 方案对比；单元格支持 `✓ ` / `✗ ` / `! ` 状态徽标（见下文） | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |

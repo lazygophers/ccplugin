@@ -429,6 +429,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@dagrejs/dagre@npm:^3.1.4":
+  version: 3.1.4
+  resolution: "@dagrejs/dagre@npm:3.1.4"
+  dependencies:
+    "@dagrejs/graphlib": "npm:4.0.8"
+  checksum: 10c0/0f2d53d060b9c737c4a0bc0849b149a07b9414728afb9c3eb5b051fa19165c0cb30f15255893564508977590863f98893536d0d42225c78f64cf7263506816fc
+  languageName: node
+  linkType: hard
+
+"@dagrejs/graphlib@npm:4.0.8":
+  version: 4.0.8
+  resolution: "@dagrejs/graphlib@npm:4.0.8"
+  checksum: 10c0/ae3cefd8951380dd9bf382230759e83f51d425cf3edc4baac24dead5aeea1d21772a27f6ea0eafbb4cc2a9954021d34296fa915bbf8a11815e8907e967de1aa9
+  languageName: node
+  linkType: hard
+
 "@dotenvx/dotenvx@npm:^1.48.4":
   version: 1.75.1
   resolution: "@dotenvx/dotenvx@npm:1.75.1"
@@ -3923,6 +3939,7 @@ __metadata:
   resolution: "show-me-renderer@workspace:."
   dependencies:
     "@base-ui/react": "npm:^1.9.0"
+    "@dagrejs/dagre": "npm:^3.1.4"
     "@echarts-x/custom-bar-range": "npm:^1.2.1"
     "@echarts-x/custom-contour": "npm:^1.2.1"
     "@echarts-x/custom-line-range": "npm:^1.1.1"

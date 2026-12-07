@@ -1,7 +1,8 @@
 export type Style = "paper" | "sketch" | "terminal"
 // 构建期常量：每种风格单独打包一份模板（VITE_STYLE=paper|sketch|terminal），常量分支让另外两种风格被 tree-shake 掉
 export const STYLE = (import.meta.env.VITE_STYLE ?? "paper") as Style
-export type FlowNode = { id: string; label: string; detail: string; fail?: boolean }
+// shape：terminal = 起止（胶囊），decision = 判断（六边形）；缺省按普通步骤，标题以 ? / ？ 结尾也按判断
+export type FlowNode = { id: string; label: string; detail: string; fail?: boolean; shape?: "terminal" | "decision" }
 // flow 可选边标注：from / to 须引用 nodes 的 id；label 渲染在连接线上，fail 边用警示色
 export type FlowEdge = { from: string; to: string; label?: string; fail?: boolean }
 // 有向图：支持分叉与合并，自动分层；direction 缺省 LR（左→右），TB 为上→下

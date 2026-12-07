@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@dagrejs/dagre": "^3.1.4",
     "@echarts-x/custom-bar-range": "^1.2.1",
     "@echarts-x/custom-contour": "^1.2.1",
     "@echarts-x/custom-line-range": "^1.1.1",

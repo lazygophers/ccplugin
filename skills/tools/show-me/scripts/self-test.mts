@@ -22,6 +22,7 @@ const CLI = join(dirname(fileURLToPath(import.meta.url)), "show-me.mjs")
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "show-me-test-")))
 // 真实 renderer 基线（libDir 语义，LIB_FILES 相对路径的根）：跑完自测核对 node_modules 没被动过（自测全走 SHOW_ME_LIB_DIR 夹具）
 const NM_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "renderer")
+const DAGRE_DIST = join(NM_DIR, "dist", "lib-dagre.js")
 const NM_GUARD = join(NM_DIR, "node_modules")
 const NM_MTIME = existsSync(NM_GUARD) ? statSync(NM_GUARD).mtimeMs : null
 after(() => rmSync(TMP, { recursive: true, force: true }))
@@ -45,6 +46,8 @@ function sandbox({ system, project, libless }: { system?: JPatch; project?: JPat
     writeFileSync(join(libs, "node_modules", "diff", "dist", "diff.min.js"), DIFF_STUB)
     mkdirSync(join(libs, "dist"), { recursive: true })
     writeFileSync(join(libs, "dist", "lib-echarts.js"), ECHARTS_STUB)
+    // flow 布局库用真实 dagre 包（stub 无法验布局）；缺 dist 时 flow 降级为边列表，flow 布局用例自行 skip
+    if (existsSync(DAGRE_DIST)) copyFileSync(DAGRE_DIST, join(libs, "dist", "lib-dagre.js"))
     mkdirSync(join(libs, "node_modules", "svg2roughjs", "dist"), { recursive: true })
     writeFileSync(join(libs, "node_modules", "svg2roughjs", "dist", "svg2roughjs.umd.min.js"), S2R_STUB)
     mkdirSync(join(libs, "node_modules", "mermaid", "dist"), { recursive: true })
@@ -284,7 +287,9 @@ test("三种风格都能渲染；外部资源引用为 0；无 @font-face 与 da
     assert.equal(refs.length, 0, "外部资源引用：" + refs.join(" "))
     assert.ok(!html.includes("@font-face"), "产物不得含 @font-face")
     assert.ok(!/data:font\//i.test(html), "产物不得含 data:font")
-    assert.ok(statSync(out.path).size <= 500 * 1024, "体积 " + statSync(out.path).size + " 字节，超过 500 KiB")
+    // 内联的第三方库不计入体积上限（同 CLI 的 libBytes 口径）：flow 块页面带 dagre 包
+    const inl = existsSync(DAGRE_DIST) && html.includes(readFileSync(DAGRE_DIST, "utf8")) ? statSync(DAGRE_DIST).size : 0
+    assert.ok(statSync(out.path).size - inl <= 500 * 1024, "体积（不含内联库）" + (statSync(out.path).size - inl) + " 字节，超过 500 KiB")
     const page = pageData(html)
     assert.equal(page.showme.style, style)
     assert.match(page.meta.logo, /^data:image\/svg\+xml;base64,/)
@@ -1235,7 +1240,7 @@ test("callout / summary.rootCause / flow 失败节点与边标注 / 工具栏与
       { ...CALLOUT },
       { type: "callout", tone: "info", title: "中性提示", body: "说明文字。" },
       { type: "callout", tone: "ok", title: "肯定结论", body: "已确认。" },
-      { type: "flow", caption: "链路", nodes: [{ id: "a", label: "甲", detail: "a", fail: true }, { id: "b", label: "乙", detail: "b" }, { id: "c", label: "丙", detail: "c" }], edges: [{ from: "a", to: "b", label: "未落库", fail: true }, { from: "a", to: "c", label: "跳过中转" }] },
+      { type: "flow", caption: "链路", nodes: [{ id: "a", label: "甲", detail: "a", fail: true, shape: "decision" }, { id: "b", label: "乙", detail: "b" }, { id: "c", label: "丙", detail: "c" }], edges: [{ from: "a", to: "b", label: "未落库", fail: true }, { from: "a", to: "c", label: "跳过中转" }] },
     ],
   })
   await renderStyles(sb, f, "gap", async (style, html) => {
@@ -1249,7 +1254,7 @@ test("callout / summary.rootCause / flow 失败节点与边标注 / 工具栏与
     assert.equal(x.edgeLabel, "未落库", style + "：flow 边标注")
     assert.deepEqual(x.edgeLabels.sort(), ["未落库", "跳过中转"], style + "：相邻与非相邻边标注都渲染")
     assert.ok(x.failNode >= 1, style + "：失败节点标记（data-fail）")
-    assert.equal(x.decision.length, 1, style + "：判断节点（出边 >= 2）") 
+    assert.equal(x.decision.length, 1, style + "：判断节点（shape=decision）")
     assert.match(x.decision[0], /甲/, style + "：判断节点是甲")
     assert.ok(x.toolbar, style + "：工具栏存在")
     const ratio = parseFloat(x.lh) / parseFloat(x.fs)
@@ -1260,7 +1265,7 @@ test("callout / summary.rootCause / flow 失败节点与边标注 / 工具栏与
 // ---------- flow / graph 自绘：不内联 mermaid 库，DOM 有判断 / 失败 / 标注 ----------
 const FG_CONTENT = { blocks: [
   { type: "heading", text: "链路" },
-  { type: "flow", caption: "链路", point: "乙处分叉", nodes: [{ id: "a", label: "请求进入", detail: "校验" }, { id: "b", label: "是否合法", detail: "判断" }, { id: "c", label: "落库失败", detail: "冻结", fail: true }, { id: "d", label: "通知", detail: "推送" }],
+  { type: "flow", caption: "链路", point: "乙处分叉", nodes: [{ id: "a", label: "请求进入", detail: "校验" }, { id: "b", label: "是否合法", detail: "判断", shape: "decision" }, { id: "c", label: "落库失败", detail: "冻结", fail: true }, { id: "d", label: "通知", detail: "推送" }],
     edges: [{ from: "a", to: "b", label: "通过校验" }, { from: "b", to: "c", label: "否", fail: true }, { from: "b", to: "d", label: "是" }, { from: "d", to: "a", label: "重试回路" }] },
   { type: "graph", caption: "依赖", point: "甲调乙", nodes: [{ id: "x", label: "甲" }, { id: "y", label: "乙" }], edges: [{ from: "x", to: "y", label: "调用" }] },
 ] }
@@ -1288,6 +1293,91 @@ test("flow + graph 页面：不含 mermaid 库、体积 < 1.5MB，DOM 有 svg �
     assert.equal(x.failEdges, 1, style + "：失败边")
     assert.deepEqual(x.labels, ["否", "是", "通过校验", "重试回路"].sort(), style + "：连线标签")
   })
+})
+
+
+// ---------- flow 布局（dagre）：只画源里的边、不重叠、线型可区分；夹具虚构：两个连通分量、两个判断共享汇点、一个失败节点、一条回边 ----------
+const FLOW_MD = "---\ntitle: 夹具\ntopic: fx\ntype: explain\npoint: 虚构拓扑\nsummary: 虚构同拓扑夹具。\n---\n" + "## 流程\n\n" + "```flow caption=\"虚构拓扑\" point=\"两个分量\"\n(收到请求) -> 计数加一\n计数加一 -> (处理完成释放)\n每轮扫描 -> 写本地快照\n写本地快照 -> 汇总快照\n汇总快照 -> {超过阈值且未标记?}\n{超过阈值且未标记?} -> 执行降级: 是\n{超过阈值且未标记?} -> (等下一轮): 否\n执行降级 -> 已降级过?\n已降级过? -> (等下一轮): 是\n已降级过? -> 双写状态: 否\n双写状态 -> [失败] 清标记重试\n[失败] 清标记重试 -> 每轮扫描: 下轮重试\n```\n"
+const FLOW_SRC_EDGES = 12, FLOW_DECISIONS = 2
+const FLOW_LAYOUT_FN = String(() => {
+  const svg = document.querySelector("[data-flow] svg")!
+  const edges = [...svg.querySelectorAll("path[data-flow-edge]")] as SVGPathElement[]
+  const polys = edges.map(p => {
+    const pts = [...p.getAttribute("d")!.matchAll(/([MLQ])([-\d.e]+),([-\d.e]+)(?: ([-\d.e]+),([-\d.e]+))?/g)].map(m => (m[1] === "Q" ? [+m[4]!, +m[5]!] : [+m[2]!, +m[3]!]) as [number, number])
+    return pts
+  })
+  // 共线重叠：水平 / 竖直线段同坐标且区间相交 > 1px
+  let overlaps = 0
+  const segs = polys.map(pts => pts.slice(1).map((q, i) => [pts[i]!, q] as [[number, number], [number, number]]))
+  for (let a = 0; a < segs.length; a++) for (let b = a + 1; b < segs.length; b++) for (const [p1, p2] of segs[a]!) for (const [q1, q2] of segs[b]!) {
+    for (const k of [0, 1]) {
+      const o = 1 - k
+      if (Math.abs(p1[k] - p2[k]) < 0.5 && Math.abs(q1[k] - q2[k]) < 0.5 && Math.abs(p1[k] - q1[k]) < 0.5) {
+        const lo = Math.max(Math.min(p1[o], p2[o]), Math.min(q1[o], q2[o])), hi = Math.min(Math.max(p1[o], p2[o]), Math.max(q1[o], q2[o]))
+        if (hi - lo > 1) overlaps++
+      }
+    }
+  }
+  const hit = (r: DOMRect, x: number, y: number) => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height
+  const nodeBoxes = [...svg.querySelectorAll("[data-flow-node]")].map(n => (n as SVGGraphicsElement).getBBox())
+  let labelOnNode = 0, labelOnOtherEdge = 0
+  const rects = [...svg.querySelectorAll("rect[data-edge-label-rect]")] as SVGGraphicsElement[]
+  for (const r of rects) {
+    const b = r.getBBox()
+    for (const nb of nodeBoxes) if (b.x < nb.x + nb.width && nb.x < b.x + b.width && b.y < nb.y + nb.height && nb.y < b.y + b.height) labelOnNode++
+    for (const p of edges) {
+      if (p.getAttribute("data-i") === r.getAttribute("data-i")) continue
+      const L = p.getTotalLength()
+      for (let s = 0; s <= L; s += 2) { const q = p.getPointAtLength(s); if (hit(b, q.x, q.y)) { labelOnOtherEdge++; break } }
+    }
+  }
+  const info = edges.map(p => ({ neg: p.hasAttribute("data-neg"), back: p.hasAttribute("data-back"), dash: p.getAttribute("stroke-dasharray"), stroke: p.getAttribute("stroke") }))
+  return {
+    edges: edges.length, overlaps, labelOnNode, labelOnOtherEdge, info, labels: rects.length,
+    decisions: svg.querySelectorAll("[data-flow-node][data-decision]").length, nodes: svg.querySelectorAll("[data-flow-node]").length,
+  }
+})
+test("flow 布局：边数 = 源边数、线段无共线重叠、标签不压节点与他边、否边 / 回边线型可区分、判断节点只按源语法（真实 dagre 包，三风格，headless）", { skip: (!existsSync(CHROME) || !existsSync(DAGRE_DIST)) && "缺 Chrome 或 renderer/dist/lib-dagre.js" }, async () => {
+  const sb = sandbox()
+  const f = join(sb.root, "flowfx.md")
+  writeFileSync(f, FLOW_MD)
+  for (const style of sm.STYLES) {
+    const out = join(sb.root, "flowfx-" + style + ".html")
+    const r = run(sb, ["render", f, "--no-open", "--style", style, "--out", out])
+    assert.equal(r.status, 0, r.stderr)
+    const x = await probe(sb, out, FLOW_LAYOUT_FN, "1280,2400", 1500, 5000)
+    assert.ok(x, style + "：未取到探针结果")
+    assert.equal(x.edges, FLOW_SRC_EDGES, style + "：边数 = 源边数（无假边）")
+    assert.equal(x.nodes, 12, style + "：节点数")
+    assert.equal(x.overlaps, 0, style + "：线段共线重叠数")
+    assert.equal(x.labelOnNode, 0, style + "：标签压节点数")
+    assert.equal(x.labelOnOtherEdge, 0, style + "：标签压他边数")
+    assert.equal(x.decisions, FLOW_DECISIONS, style + "：判断节点数 = 源里写成判断的节点数")
+    const neg = x.info.filter((e: any) => e.neg && !e.back), yes = x.info.filter((e: any) => !e.neg && !e.back && !e.dash)
+    assert.ok(neg.length >= 2 && yes.length >= 1, style + "：有否边与实线边")
+    assert.ok(neg.every((e: any) => e.dash), style + "：否边带 dasharray")
+    assert.ok(neg[0].dash !== yes[0].dash || neg[0].stroke !== yes[0].stroke, style + "：否边与是边线型不同")
+    const back = x.info.filter((e: any) => e.back)
+    assert.ok(back.length === 1 && back[0].dash, style + "：回边有 dasharray")
+  }
+})
+test("无 flow 块的页面不内联 dagre；flow 块页面内联", () => {
+  const sb = sandbox()
+  const f = writeContent(sb)
+  const none = join(sb.root, "none.json")
+  writeFileSync(none, JSON.stringify({ ...CONTENT, blocks: [{ type: "heading", text: "节" }, { type: "paragraph", text: "正文" }] }))
+  const mark = "showmeDagre"
+  for (const style of sm.STYLES) {
+    const a = run(sb, ["render", none, "--no-open", "--style", style, "--out", join(sb.root, "nd-" + style + ".html")])
+    assert.equal(a.status, 0, a.stderr)
+    const htmlA = readFileSync(join(sb.root, "nd-" + style + ".html"), "utf8")
+    // 模板自身读 window.showmeDagre 一次；内联包会再带赋值，总计数 > 模板基线
+    const base = count(readFileSync(sm.template(style), "utf8"), mark)
+    assert.equal(count(htmlA, mark), base, style + "：无 flow 页面不含 dagre 包")
+    const b = run(sb, ["render", f, "--no-open", "--style", style, "--out", join(sb.root, "wd-" + style + ".html")])
+    assert.equal(b.status, 0, b.stderr)
+    if (existsSync(DAGRE_DIST)) assert.ok(count(readFileSync(join(sb.root, "wd-" + style + ".html"), "utf8"), mark) > base, style + "：flow 页面内联 dagre 包")
+  }
 })
 
 test("lint：code 块（text / 缺省 lang）内的 ASCII 流程图警告「流程图请用 flow 块」", () => {

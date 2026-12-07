@@ -90,6 +90,8 @@ export const LIB_FILES: Record<string, string> = {
   "ext-segdonut": "dist/lib-segdonut.js",
   "ext-venn": "dist/lib-venn.js",
   "ext-bundle": "dist/lib-bundle.js",
+  // flow 块布局库（dagre 按需包），页面有 flow 块才内联
+  dagre: "dist/lib-dagre.js",
 }
 // chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 terminal 全 kind 走 ECharts
 export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph", "waterfall", "bullet", "wordcloud", "liquid", "violin", "contour", "stage", "venn", "bundle"]
@@ -119,7 +121,7 @@ const VARIANT_EXCLUSIVE = [["rose-radius", "rose-area"], ["butterfly", "polar"],
 // 数据在 tree（{name, value?, children?}[]）而非 series / data 的 kind
 const TREE_KINDS = ["treemap", "sunburst", "donut"]
 export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer"))
-// 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块带 mermaid（flow / graph 自绘 SVG，不带库）
+// 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块带 mermaid（flow 带 dagre 布局包，graph 自绘 SVG 不带库）
 export function libsFor(blocks: Block[], style: string): string[] {
   const libs = new Set<string>()
   for (const b of blocks) {
@@ -131,6 +133,7 @@ export function libsFor(blocks: Block[], style: string): string[] {
       if (style === "sketch") libs.add("svg2roughjs")
     }
     if (b.type === "mermaid") libs.add("mermaid")
+    if (b.type === "flow") libs.add("dagre")
   }
   return [...libs]
 }

@@ -105,7 +105,7 @@ export function PaperPage({ page }: { page: Page }) {
             <figure className="flex flex-col gap-3">
               <div className="border-y border-foreground/20 py-4"><FlowSvg block={b} /></div>
               <Caption label={`图 ${n}`} title={<InlineText text={b.caption} />} mark={m}>
-                <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point && <><InlineText text={b.point} />：</>}{b.nodes.map(x => x.label).join(" → ")}。</span>
+                <span className="text-muted-foreground"><sup className="text-primary">{m}</sup> {b.point && <><InlineText text={b.point} />。</>}</span>
               </Caption>
             </figure>} />)
       }
