@@ -34,12 +34,15 @@ export type MermaidBlock = { type: "mermaid"; point?: string; caption: string; n
 export type TimelineBlock = { type: "timeline"; title?: string; events: { time: string; text: string; tone?: "ok" | "warn" | "bad" }[] }
 // 表格与键值配置表同形；kv 默认第 0 列等宽显示，mono 指定等宽列
 // note：表后解读（读者该从表里看出什么），与 chart.note 同名同义
-export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[] }
+// evidence：与 rows 等长，每行的证据状态（空字符串表示无），渲染成首格前的徽标
+export type TableBlock = { type: "table" | "kv"; point?: string; caption: string; note?: string; columns: string[]; rows: string[][]; mono?: number[]; evidence?: string[] }
 export type CodePane = { title: string; lang: string; code: string }
 export type Block =
   // level 1 为分部标题（不带正文）；num 覆盖自动节号，如 "3.1"；appendix 为附录节，默认折叠；wide 已无效果（正文改为单栏），保留以兼容旧内容
   | { type: "heading"; text: string; num?: string; level?: 1 | 2; appendix?: boolean; wide?: boolean }
-  | { type: "paragraph"; text: string }
+  | { type: "paragraph"; text: string; evidence?: "代码事实" | "官方契约" | "未证实" }
+  // 已清理的 HTML 片段（CLI 白名单清理，渲染器原样插入）
+  | { type: "html"; html: string }
   | { type: "list"; ordered?: boolean; items: { title?: string; text: string }[] }
   | { type: "flow"; point?: string; caption: string; nodes: FlowNode[]; edges?: FlowEdge[] }
   // 提示块：warn 警示 / info 中性 / ok 肯定，三风格各按自己的视觉语言着色
@@ -68,7 +71,7 @@ export type Page = {
     author: string; date: string
     byline?: { name: string; url?: string; avatar?: string }[] | { name: string; url?: string; avatar?: string }   // 配置作者（可多位）；内容写了 meta.author 时 CLI 不写，页头作者显示 meta.author 文字
     logo?: string                            // 已内联的 data: URI
-    generated?: string; version?: number; kind?: string; status?: string
+    generated?: string; version?: number; kind?: string; status?: string; commit?: string
   }
   // rootCause 可选：结论不前置的对策字段，渲染为页头 point 之后的醒目「根因」行
   summary: { point: string; text: string; points: string[]; rootCause?: string }

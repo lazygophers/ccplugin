@@ -11,6 +11,7 @@ import { deflateSync, crc32 } from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { createHash } from "node:crypto"
 import * as sm from "./show-me.mjs"
+import { sanitizeHtml } from "./sanitize-html.mjs"
 import { type Author } from "./show-me.mjs"
 
 // 自测工具链的共享形态：sandbox 句柄与「任意 JSON 值」补丁
@@ -1521,7 +1522,7 @@ test("文字检查：套话与多图少字默认警告；--lint strict 不出页
   const warn = run(sb, ["render", f, "--no-open", "--out", out])
   assert.equal(warn.status, 0, warn.stderr)
   assert.match(warn.stderr, /blocks\[1\]\.text: 套话「值得注意的是」/)
-  assert.match(warn.stderr, /blocks\[0\]: 多图少字：本节没有图或表/)
+  assert.match(warn.stderr, /blocks: 多图少字：全页没有图或表/)
   const strict = run(sb, ["render", f, "--no-open", "--out", join(sb.root, "strict.html"), "--lint", "strict"])
   assert.equal(strict.status, 2); assert.match(strict.stderr, /--lint strict：有以上问题不出页/)
   assert.ok(!existsSync(join(sb.root, "strict.html")))
@@ -1790,6 +1791,170 @@ test("韦恩图圆面积比与数据比误差 < 10%；捆绑图连线 path 数 =
     })
     assert.equal(x.charts[venns.length]!.paths, (bundle.links as unknown[]).length, style + "：捆绑图连线 path 数 = 边数")
   }
+})
+
+// ---------- 票 05 / 06 / 07 / 10 ----------
+const HTML_FN = String(() => {
+  const h = document.querySelector("[data-html]")
+  const body = (document.querySelector("[data-content]") as HTMLElement).cloneNode(true) as HTMLElement
+  body.querySelectorAll("script, style").forEach(e => e.remove())
+  const lead = [...document.querySelectorAll("p[data-lead]")].find(p => p.querySelector("[data-evidence]"))
+  return {
+    n: document.querySelectorAll("[data-html]").length,
+    script: h ? h.querySelectorAll("script").length : -1,
+    onAttr: h ? [...h.querySelectorAll("*")].filter(e => [...e.attributes].some(a => a.name.startsWith("on"))).length : -1,
+    remote: h ? [...h.querySelectorAll("[src], [href]")].filter(e => /^(https?:)?\/\//i.test((e.getAttribute("src") ?? e.getAttribute("href") ?? "")) && e.hasAttribute("src")).length : -1,
+    jsHref: h ? [...h.querySelectorAll("a")].filter(a => /^\s*javascript:/i.test(a.getAttribute("href") ?? "")).length : -1,
+    details: h ? h.querySelectorAll("details").length : -1,
+    summary: h?.querySelector("summary")?.textContent,
+    evNodes: document.querySelectorAll("[data-evidence]").length,
+    evInText: body.textContent!.includes("代码事实") || body.textContent!.includes("{"),
+    leadText: lead?.textContent,
+    evKinds: [...document.querySelectorAll("[data-evidence]")].map(e => e.getAttribute("data-evidence")),
+  }
+})
+test("05 / 10：html 块内 script、on* 属性、远程 img、javascript: 链接计数均为 0，details 存在；段首 {代码事实} 与表格行证据成徽标、正文文本不含该文字（三风格，读 DOM）", { skip: !existsSync(CHROME) && "缺 Chrome" }, async () => {
+  const md = [
+    "---", "title: T", "type: explain", "point: p", "summary: s", "---", "## 一节",
+    "{代码事实} 这句有证据。", "",
+    "<!-- caption=\"表\" point=\"p\" -->", "| 项 | 值 |", "|---|---|", "| {官方契约} a | 1 |", "| b | 2 |", "",
+    "<script>alert(1)</script>", "",
+    "<details><summary>折叠标题</summary>", "",
+    "<p onclick=\"alert(2)\">内容 <kbd>Ctrl</kbd> <a href=\"javascript:alert(3)\">坏链</a> <a href=\"https://example.com\">好链</a></p>",
+    "<img src=\"https://evil.example/x.png\" alt=\"远程\">", "</details>", "",
+  ].join("\n")
+  for (const style of sm.STYLES) {
+    const sb = sandbox()
+    const f = join(sb.root, "h.md")
+    writeFileSync(f, md)
+    const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", join(sb.root, "h-" + style + ".html")], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+    assert.equal(r.status, 0, style + "：" + r.stderr.slice(-500))
+    let x: any = null
+    for (let t = 0; t < 3 && !x; t++) x = await probe(sb, JSON.parse(r.stdout).path, HTML_FN, "1280,900", 1500, 6000).catch(() => null)
+    assert.ok(x, style + "：未取到探针结果")
+    assert.deepEqual([x.n, x.script, x.onAttr, x.remote, x.jsHref], [1, 0, 0, 0, 0], style + "：html 块危险节点计数 " + JSON.stringify(x))
+    assert.equal(x.details, 1, style + "：details"); assert.equal(x.summary, "折叠标题")
+    assert.deepEqual(x.evKinds, ["代码事实", "官方契约"], style + "：徽标节点")
+    assert.equal(x.evInText, false, style + "：正文文本不含证据文字或花括号")
+    assert.ok(x.leadText.includes("这句有证据。"), style + "：" + x.leadText)
+  }
+})
+
+test("05：JSON 直写的 html 块同样在 CLI 侧清理；非字符串 html 报错；清理结果再清理不变", () => {
+  const sb = sandbox()
+  const dirty = '<p onclick="x()">a<script>evil()</script><b>粗</b><iframe src="https://x"></iframe></p><a href="JaVa&#115;cript:alert(1)">l</a><img src="https://x/y.png"><img src="data:image/png;base64,AAAA" alt="ok">'
+  const f = writeContent(sb, { blocks: [{ type: "heading", text: "节" }, { type: "html", html: dirty }, { type: "table", caption: "t", columns: ["a"], rows: [["b"]] }] })
+  const r = run(sb, ["render", f, "--no-open", "--out", join(sb.root, "hh.html")])
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /blocks\[1\]: HTML 片段已去掉/)
+  const html = pageData(readFileSync(join(sb.root, "hh.html"), "utf8")).blocks[1].html as string
+  assert.ok(!/<script|<iframe|onclick|javascript|https:\/\/x/i.test(html), html)
+  assert.ok(html.includes("<b>粗</b>") && html.includes('src="data:image/png;base64,AAAA"'), html)
+  assert.equal(sanitizeHtml(html).html, html); assert.deepEqual(sanitizeHtml(html).removed, [])
+  const bad = run(sb, ["render", writeContent(sb, { blocks: [{ type: "heading", text: "节" }, { type: "html", html: 5 }] }), "--no-open"])
+  assert.equal(bad.status, 2); assert.match(bad.stderr, /blocks\[1\]\.html: 期望 string/)
+})
+
+test("06：--patch 只替换指定节，另一节与旧页逐字相同；找不到节 EXIT=2 且 HTML 与内容文件 mtime 不变；缺 --replace 报错；.json 按 heading 分节", async () => {
+  const sb = sandbox()
+  const md = (a: string, b: string): string => "---\ntitle: T\ntype: explain\npoint: p\nsummary: s\n---\n## 甲\n" + a + "\n\n## 乙\n" + b + "\n"
+  const f = join(sb.root, "p.md"), out = join(sb.root, "p.html")
+  writeFileSync(f, md("甲节原文。", "乙节原文。"))
+  assert.equal(run(sb, ["render", f, "--no-open", "--out", out]).status, 0)
+  const textsOf = (): string[] => pageData(readFileSync(out, "utf8")).blocks.filter((b: any) => b.type === "paragraph").map((b: any) => String(b.text).replace(/[\u200b-\u200d\u2060]/g, "")) // 去掉隐水印零宽字符
+  assert.deepEqual(textsOf(), ["甲节原文。", "乙节原文。"])
+  writeFileSync(f, md("甲节被改。", "乙节被改。"))
+  const m0 = statSync(out).mtimeMs, c0 = statSync(f).mtimeMs
+  await new Promise(ok => setTimeout(ok, 30))
+  const miss = run(sb, ["render", f, "--no-open", "--replace", out, "--patch", "丙"])
+  assert.equal(miss.status, 2); assert.match(miss.stderr, /--patch: .*找不到节 "丙"/)
+  assert.equal(statSync(out).mtimeMs, m0); assert.equal(statSync(f).mtimeMs, c0)
+  assert.deepEqual(textsOf(), ["甲节原文。", "乙节原文。"])
+  const noRep = run(sb, ["render", f, "--no-open", "--patch", "乙"])
+  assert.equal(noRep.status, 2); assert.match(noRep.stderr, /--patch 必须与 --replace/)
+  const ok = run(sb, ["render", f, "--no-open", "--replace", out, "--patch", "乙"])
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.deepEqual(textsOf(), ["甲节原文。", "乙节被改。"])
+  // .json：按 heading 块分节
+  const j = join(sb.root, "p.json")
+  writeFileSync(j, JSON.stringify({ ...CONTENT, topic: "p", blocks: [{ type: "heading", text: "甲" }, { type: "paragraph", text: "甲 JSON。" }, { type: "heading", text: "乙" }, { type: "paragraph", text: "乙 JSON。" }, { type: "table", caption: "t", columns: ["a"], rows: [["b"]] }] }))
+  const oj = run(sb, ["render", j, "--no-open", "--replace", out, "--patch", "甲"])
+  assert.equal(oj.status, 0, oj.stderr)
+  assert.deepEqual(textsOf(), ["甲 JSON。", "乙节被改。"])
+})
+
+function gitRepo(dir: string): string {
+  const g = (...a: string[]) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim() }
+  g("init", "-q")
+  mkdirSync(join(dir, "src"), { recursive: true })
+  writeFileSync(join(dir, "src", "a.ts"), Array.from({ length: 10 }, (_, i) => "line" + (i + 1)).join("\n") + "\n")
+  g("add", "-A"); g("commit", "-q", "-m", "init")
+  return g("rev-parse", "HEAD")
+}
+const BT = "\x60"
+test("07：path:行号 引用校验——1 正确 + 1 文件不存在 + 1 行号越界，警告恰好 2 条（带 md 行号）；commit 页头，工作区脏时 +dirty；有 commit 时读该提交的文件", () => {
+  const sb = sandbox()
+  const head = gitRepo(sb.root)
+  const f = join(sb.base, "r.md"), out = join(sb.base, "r.html")
+  const ref = (s: string): string => BT + s + BT
+  const body = (fm: string): string => "---\ntitle: T\ntype: explain\npoint: p\nsummary: s\n" + fm + "---\n## 一节\n正确 " + ref("src/a.ts:3") + "，缺文件 " + ref("src/nope.ts:1") + "，越界 " + ref("src/a.ts:99") + "，端口 " + ref("example.com:443") + " 不算引用。\n"
+  const refLines = (s: string): string[] => s.split("\n").filter(l => l.includes("引用 "))
+  writeFileSync(f, body("commit: " + head.slice(0, 7) + "\n"))
+  const r = run(sb, ["render", f, "--no-open", "--out", out])
+  assert.equal(r.status, 0, r.stderr)
+  const refs = refLines(r.stderr)
+  assert.equal(refs.length, 2, r.stderr)
+  assert.ok(refs[0]!.includes("r.md:9: 引用 " + ref("src/nope.ts:1") + "：文件不存在"), refs[0]); assert.ok(refs[1]!.includes("r.md:9: 引用 " + ref("src/a.ts:99") + "：行号越界（文件共 10 行）"), refs[1])
+  assert.equal(pageData(readFileSync(out, "utf8")).meta.commit, head.slice(0, 7), "工作区干净：commit 无 +dirty")
+  writeFileSync(join(sb.root, "new.txt"), "x")
+  run(sb, ["render", f, "--no-open", "--out", out])
+  assert.equal(pageData(readFileSync(out, "utf8")).meta.commit, head.slice(0, 7) + "+dirty")
+  // 有 commit：工作区里改短文件不影响按提交核对；无 commit：读工作区
+  writeFileSync(join(sb.root, "src", "a.ts"), "only\n")
+  assert.equal(refLines(run(sb, ["render", f, "--no-open", "--out", out]).stderr).length, 2)
+  writeFileSync(f, body(""))
+  assert.equal(refLines(run(sb, ["render", f, "--no-open", "--out", out]).stderr).length, 3)
+  writeFileSync(f, body("commit: deadbeef\n"))
+  assert.match(run(sb, ["render", f, "--no-open", "--out", out]).stderr, /meta\.commit "deadbeef" .*不存在/)
+})
+
+test("07：code 块 src 先按内容文件目录找，找不到再按仓库根目录找；两处都没有报错", () => {
+  const sb = sandbox()
+  gitRepo(sb.root)
+  const dir = join(sb.root, ".scratch", "x", "reports")
+  mkdirSync(dir, { recursive: true })
+  const f = join(dir, "c.md"), out = join(sb.base, "c.html")
+  const md = (src: string, lines: string): string => "---\ntitle: T\ntype: code\npoint: p\nsummary: s\n---\n## 一节\n文字。\n\n" + BT.repeat(3) + "code src=" + src + " lines=" + lines + "\n" + BT.repeat(3) + "\n"
+  const code = (): string => pageData(readFileSync(out, "utf8")).blocks.find((b: any) => b.type === "code").code
+  writeFileSync(f, md("src/a.ts", "2-3"))
+  const r = run(sb, ["render", f, "--no-open", "--out", out])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(code(), "line2\nline3")
+  writeFileSync(join(dir, "src.ts"), "local1\n")
+  writeFileSync(f, md("src.ts", "1"))
+  assert.equal(run(sb, ["render", f, "--no-open", "--out", out]).status, 0)
+  assert.equal(code(), "local1")
+  writeFileSync(f, md("src/zzz.ts", "1"))
+  const bad = run(sb, ["render", f, "--no-open", "--out", out])
+  assert.equal(bad.status, 2); assert.match(bad.stderr, /文件不存在：.*（也不在项目根/)
+})
+
+test("10：多图少字改为全页至少 1 张图或表；type=code 不检查；evidence 校验", () => {
+  const sb = sandbox()
+  const txt = [{ type: "heading", text: "甲" }, { type: "paragraph", text: "甲文字。" }, { type: "heading", text: "乙" }, { type: "paragraph", text: "乙文字。" }]
+  const out = join(sb.root, "l.html")
+  const tooText = (s: string): number => s.split("\n").filter(l => l.includes("多图少字")).length
+  const none = run(sb, ["render", writeContent(sb, { blocks: txt }), "--no-open", "--out", out])
+  assert.equal(tooText(none.stderr), 1, none.stderr)
+  assert.match(none.stderr, /blocks: 多图少字：全页没有图或表/)
+  const code = run(sb, ["render", writeContent(sb, { type: "code", blocks: txt }), "--no-open", "--out", out])
+  assert.equal(tooText(code.stderr), 0, code.stderr)
+  const one = run(sb, ["render", writeContent(sb, { blocks: [...txt, { type: "table", caption: "t", columns: ["a"], rows: [["b"]], point: "p" }] }), "--no-open", "--out", out])
+  assert.equal(tooText(one.stderr), 0, one.stderr)
+  const badEv = run(sb, ["render", writeContent(sb, { blocks: [{ type: "heading", text: "甲" }, { type: "paragraph", text: "x", evidence: "猜的" }, { type: "table", caption: "t", columns: ["a"], rows: [["b"]], evidence: ["", ""] }] }), "--no-open", "--out", out])
+  assert.equal(badEv.status, 2)
+  assert.match(badEv.stderr, /blocks\[1\]\.evidence: 期望 代码事实 \| 官方契约 \| 未证实/)
+  assert.match(badEv.stderr, /blocks\[2\]\.evidence: 期望与 rows 等长/)
 })
 
 test("test-markdown.mjs：解析器单测全部通过", () => {

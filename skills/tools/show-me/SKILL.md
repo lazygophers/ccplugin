@@ -76,7 +76,7 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 
    ````
 
-   `code src` 的路径相对内容文件所在目录（`.scratch/<topic>/reports/` 到项目根是 `../../../`），须在项目根内；正文必须为空。
+   `code src` 先按内容文件所在目录找，找不到再按项目（git）根目录找，所以内容放在 `.scratch/<topic>/reports/` 时直接写仓库根相对路径，不用写 `../../../`；须在项目根内，正文必须为空。正文里的 `path:行号` 行内代码会按 frontmatter 的 `commit`（缺省读工作区）校验，文件不存在或行号越界时 stderr 警告；事实判断可在段首写 `{代码事实}` / `{官方契约}` / `{未证实}` 标证据状态（徽标，不进正文）；排版需要折叠、键帽等时可在行首写安全 HTML 片段（见 markdown.md 第 4 节）。
 5. **渲染前核对**：type=`code` 时逐项对照 codebase.md 的 6 项必含清单。核心问题是否答全，关键证据和例外是否可见，图形是否合适，有无可删的套话。材料已有但正文遗漏的补回；无法补证的缺口标明缺失及影响。
 6. **渲染**：
 
@@ -109,7 +109,7 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 | 键值、配置、术语 | `kv` 块 | |
 | 操作步骤、待拍板事项 | `steps` 块 | |
 | 代码 / 配置前后差异 | `diff` 块 | |
-| 引用项目代码 | `code src= lines=` 块 | CLI 读文件并校验行号 |
+| 引用项目代码 | `code src= lines=` 块 | CLI 读文件并校验行号；`path:行号` 行内码同样被校验 |
 
 块的属性与完整示例见 [references/markdown.md](references/markdown.md)，图表种类见 [references/blocks.md](references/blocks.md)。
 
@@ -119,7 +119,7 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 
 ## 命令
 
-`render <file.md|file.json> [--out <file> | --replace <file>] [--no-open] [--style …] [--audience …] [--no-brief] [--lint off|warn|strict]`：`--out` 指定输出文件；`--replace` 原地覆盖并沿用版本号，与 `--out` 只给其一；`--no-brief` 关闭多图少字检查；`--lint` 默认 `warn`（套话与少图只警告），`strict` 有问题不出页（退出码 2）。另有 `decode` 与 `config` 子命令，完整命令表见 [README.md](README.md)。
+`render <file.md|file.json> [--out <file> | --replace <file>] [--no-open] [--style …] [--audience …] [--no-brief] [--lint off|warn|strict]`：`--out` 指定输出文件；`--replace` 原地覆盖并沿用版本号，与 `--out` 只给其一；`--no-brief` 关闭多图少字检查（全页没有图或表才警告，`type: code` 不检查）；`--replace` 可再加 `--patch "节标题"`，只把内容文件里同名一节换进旧页，其余不动；`--lint` 默认 `warn`（套话与少图只警告），`strict` 有问题不出页（退出码 2）。另有 `decode` 与 `config` 子命令，完整命令表见 [README.md](README.md)。
 
 ## 常见错误与处理
 
@@ -135,8 +135,10 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 | `logo: 路径必须在项目根内` / `outDir: 不得指向项目根之外` | 项目级配置越界 | 改成项目根内的相对路径 |
 | `页面须离线` | 图片 src 是远程 URL | 先下载到本地，再写相对路径 |
 | stderr `警告: … 套话「…」` | 正文用了「首先 / 值得注意的是」等禁用词 | 删掉或换成具体事实后用 `--replace` 重渲染 |
-| stderr `警告: … 多图少字：本节没有图或表` | 该节只有文字 | 补一块图 / 表；确需纯文字时加 `--no-brief` |
-| `src: 路径必须在项目根 … 内` / `lines: 超出范围` | code 块引用的文件在项目外，或行号超出 | 改成项目内路径（相对内容文件）、按报错给的总行数改 `lines` |
+| stderr `警告: … 多图少字：全页没有图或表` | 全页只有文字 | 补一块图 / 表；确需纯文字时加 `--no-brief` |
+| stderr `警告: … 引用 \`path:行号\`：文件不存在 / 行号越界` | 正文里的代码位置对不上 commit 或工作区 | 改正路径与行号，或把 frontmatter 的 `commit` 改成引用所在提交 |
+| stderr `警告: … HTML 片段已去掉：…` | HTML 里有白名单外的标签、事件属性、远程资源 | 改用白名单标签；远程图片先下载成本地 `![]()` 图 |
+| `src: 路径必须在项目根 … 内` / `lines: 超出范围` | code 块引用的文件在项目外，或行号超出 | 改成项目内路径（相对内容文件）、按报错给的总行数改 `lines`（路径先按内容文件所在目录、再按项目根查找） |
 | `产物 N 字节，超过上限` | 内联图片过大 | 压缩或移除图片 |
 | 浏览器没有打开 | 默认不自动打开（配置 `open: true` 可打开） | 直接给用户文件链接 |
 

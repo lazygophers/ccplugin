@@ -124,6 +124,16 @@ export function InlineText({ text }: { text?: string }) {
     : segmentContent(s)}</Fragment>)}</>
 }
 
+// 证据状态徽标：文字由 CSS 的 attr() 画出，不进正文文本节点（复制与读屏取正文时不夹带）
+export function Evidence({ v }: { v?: string }) {
+  return v ? <span data-evidence={v} role="note" aria-label={"证据状态：" + v} /> : null
+}
+
+// 安全 HTML 片段：CLI 已按白名单清理（见 scripts/sanitize-html.mts），这里原样插入
+export function HtmlFragment({ html }: { html: string }) {
+  return <div data-html className="show-me-html" dangerouslySetInnerHTML={{ __html: html }} />
+}
+
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
 export const secId = (si: number) => "sec-" + si
 export const END_ID = "sec-end"

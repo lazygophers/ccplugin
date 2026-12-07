@@ -1,6 +1,7 @@
 // Markdown 输入解析器（票 04 解析器模块，隔离开发；接入 render 命令留到下一批）
 // parseMarkdown(text, file) 把约定的 Markdown 转成 validateContent 接受的内容结构；错误带行号与正确写法示例。
 import type { Block, Content } from "./show-me.mjs"
+import { htmlDepth, sanitizeHtml } from "./sanitize-html.mjs"
 export type { Block, Content }
 
 export class MarkdownError extends Error {
@@ -440,6 +441,9 @@ const TABLE_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/
 const IMAGE = /^!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)\s*$/
 const FOOTNOTE = /^\[\^([^\]]+)\]:\s*(.*)$/
 const COMMENT = /^\s*<!--(.*?)-->\s*$/
+// 证据状态：段落首（或表格行首格）写 {代码事实} / {官方契约} / {未证实}，渲染成徽标，不进正文
+const EVID = /^\{(代码事实|官方契约|未证实)\}\s*/
+const paragraphOf = (text: string): Block => { const m = EVID.exec(text); return m ? { type: "paragraph", text: text.slice(m[0].length), evidence: m[1]! } : { type: "paragraph", text } }
 const isHr = (l: string): boolean => /^\s*([-*_])(\s*\1){2,}\s*$/.test(l)
 const tableCells = (s: string): string[] => {
   const t = s.trim().replace(/^\|/, "").replace(/\|$/, "")
@@ -525,7 +529,7 @@ export function parseMarkdown(text: string, file: string): { content: Content; w
         blocks.push({ type: "callout", tone, title: m[2]!.trim() || (kind === "danger" ? "风险" : TONE_TITLES[tone]!), body: joinLines(q.slice(1)) })
       } else {
         c.warn(ln, "普通引用块按段落处理；要提示框写「> [!note] 标题」")
-        blocks.push({ type: "paragraph", text: joinLines(q) })
+        blocks.push(paragraphOf(joinLines(q)))
       }
       continue
     }
@@ -550,7 +554,9 @@ export function parseMarkdown(text: string, file: string): { content: Content; w
       }
       const a = takePending()
       if (!a.caption) c.err(ln, "表格缺 caption：在表格上一行写属性注释", EX.table)
+      const ev = rows.map(r => { const m = r[0] === undefined ? null : EVID.exec(r[0]); if (m) r[0] = r[0]!.slice(m[0].length); return m ? m[1]! : "" })
       const b: Block = { ...head(a, a.caption ?? ""), type: "table", columns, rows }
+      if (ev.some(Boolean)) b.evidence = ev
       if (a.mono) b.mono = a.mono.split(/[,，]/).map(Number).filter(Number.isInteger)
       blocks.push(b)
       i = j; continue
@@ -581,19 +587,20 @@ export function parseMarkdown(text: string, file: string): { content: Content; w
     }
     if (/^\s*<[A-Za-z\/]/.test(l)) {
       dropPending()
+      // 片段到空行结束；标签没配平（如 <details> 内有空行）时继续往下读
       const raw: string[] = []
       let j = i
-      while (j < lines.length && lines[j]!.trim()) raw.push(lines[j++]!)
-      if (/<\s*(script|style)\b|\son[a-z]+\s*=|(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i.test(raw.join("\n"))) c.err(ln, "HTML 里禁止 <script>、<style>、内联事件属性和远程资源（页面须离线）", "改用扩展块或标准 Markdown 写法")
-      else c.warn(ln, "内容结构没有 html 块，HTML 片段按段落文字原样保留")
-      blocks.push({ type: "paragraph", text: joinLines(raw) })
+      while (j < lines.length && !(j > i && HEADING.test(lines[j]!)) && (lines[j]!.trim() || htmlDepth(raw.join("\n")) > 0)) raw.push(lines[j++]!)
+      const { html, removed } = sanitizeHtml(raw.join("\n"))
+      if (removed.length) c.warn(ln, "HTML 片段已去掉：" + removed.join("、") + "（允许的排版标签见 references/markdown.md 第 4 节）")
+      if (html.trim()) blocks.push({ type: "html", html })
       i = j; continue
     }
     dropPending()
     const para: string[] = []
     let j = i
     while (j < lines.length && lines[j]!.trim() && (j === i || !startsBlock(lines[j]!, lines[j + 1]))) para.push(lines[j++]!)
-    blocks.push({ type: "paragraph", text: joinLines(para) })
+    blocks.push(paragraphOf(joinLines(para)))
     i = j
   }
   dropPending()

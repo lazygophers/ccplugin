@@ -26,6 +26,7 @@ export function MetaLine({ page, className, author = false }: { page: Page; clas
     m.version && <span>文档 v{m.version}</span>,
     page.showme?.prev && <a href={page.showme.prev} className={link}>上一版 {page.showme.prev}</a>,
     m.kind && <span>产物类型 {m.kind}</span>,
+    m.commit && <span>commit <code>{m.commit}</code></span>,
     m.status && <span className="rounded-sm border border-current/40 px-1.5 leading-5">{m.status}</span>,
   ].filter(Boolean)
   return (

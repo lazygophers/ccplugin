@@ -64,7 +64,7 @@ sh scripts/show-me.sh show-me.mjs render .scratch/<topic>/reports/<topic>.md
 
 | 命令 | 作用 |
 |---|---|
-| `render <content.md \| content.json> [--out <file> \| --replace <file>] [--no-open] [--style paper\|sketch\|terminal] [--audience <受众>] [--no-brief] [--lint off\|warn\|strict]` | 渲染页面；`--replace` 原地覆盖不升版本，`--no-brief` 关闭多图少字检查，`--lint` 设文字检查档位（默认 `warn`） |
+| `render <content.md \| content.json> [--out <file> \| --replace <file> [--patch '节标题']] [--no-open] [--style paper\|sketch\|terminal] [--audience <受众>] [--no-brief] [--lint off\|warn\|strict]` | 渲染页面；`--replace` 原地覆盖不升版本，`--patch` 配合 `--replace` 只把内容文件里同名一节换进旧页，`--no-brief` 关闭多图少字检查（全页没有图或表才警告，`type: code` 不检查），`--lint` 设文字检查档位（默认 `warn`） |
 | `decode <file \| ->` | 从 HTML、粘贴文本（`-` 读 stdin）或 PNG 读出隐水印载荷 |
 | `config [show]` | 打印合并后的配置与每个键的来源 |
 | `config list` | 人读格式：每个配置项一行（生效值、来源 项目/全局/默认、全部可选值） |

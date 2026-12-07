@@ -4,7 +4,7 @@ import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { depthOf, END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
+import { depthOf, END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
 
 // 编号参考文献列表；附录节内与页脚回退共用（节内不放 h2，避免节标题字重探针计入）
@@ -96,7 +96,8 @@ export function PaperPage({ page }: { page: Page }) {
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "border-l-2 border-primary pl-3 font-semibold" : "indent-8"} ${measure}`}><InlineText text={b.text} /></p>} />
+      case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "border-l-2 border-primary pl-3 font-semibold" : "indent-8"} ${measure}`}><Evidence v={b.evidence} /><InlineText text={b.text} /></p>} />
+      case "html": return <Row main={<div className={measure}><HtmlFragment html={b.html} /></div>} />
       case "flow": {
         const m = ++mark
         return (
@@ -171,7 +172,7 @@ export function PaperPage({ page }: { page: Page }) {
               <Caption label={`表 ${n}`} title={<InlineText text={b.caption} />} mark={b.point ? m : undefined} />
               <Table data-cards>
                 <TableHeader><TableRow>{b.columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow></TableHeader>
-                <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} data-label={b.columns[k]} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{mono.has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</TableCell>)}</TableRow>)}</TableBody>
+                <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} data-label={b.columns[k]} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{k === 0 && <Evidence v={b.evidence?.[j]} />}{mono.has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</TableCell>)}</TableRow>)}</TableBody>
               </Table>
               {b.note && <p data-note className={`text-[15px] leading-6 ${measure}`}><InlineText text={b.note} /></p>}
             </figure>} />)
@@ -242,7 +243,7 @@ export function PaperPage({ page }: { page: Page }) {
       case "callout": {
         return (
           <Row main={
-            <div data-callout={b.tone} className={`border-l-4 px-5 py-3 ${measure}`} style={{ borderLeftColor: `var(--tone-${b.tone})` }}>
+            <div data-callout={b.tone} className={`border px-5 py-3 ${measure}`} style={{ borderColor: `var(--tone-${b.tone})`, background: `color-mix(in srgb, var(--tone-${b.tone}) 8%, transparent)` }}>
               <p className="font-semibold"><InlineText text={b.title} /></p>
               <p className="leading-6"><InlineText text={b.body} /></p>
             </div>} />)

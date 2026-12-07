@@ -8,6 +8,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { inflateSync } from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { parseMarkdown, MarkdownError } from "./markdown.mjs"
+import { sanitizeHtml } from "./sanitize-html.mjs"
 
 // 任意 JSON 值：内容、配置均按不可信输入处理，逐处窄化后再用
 type J = unknown
@@ -323,7 +324,7 @@ function checkOutDir(root: string, tpl: string, topic: string, file: string): st
 // ---------- 内容 JSON ----------
 const TOP = ["topic", "type", "style", "audience", "title", "subtitle", "meta", "summary", "kpis", "blocks", "conclusion", "changes", "references"]
 export const BLOCKS: Record<string, string[]> = {
-  heading: ["text"], paragraph: ["text"], list: ["items"], flow: ["caption", "nodes"], graph: ["caption", "nodes", "edges"],
+  heading: ["text"], paragraph: ["text"], html: ["html"], list: ["items"], flow: ["caption", "nodes"], graph: ["caption", "nodes", "edges"],
   callout: ["tone", "title", "body"],
   table: ["caption", "columns", "rows"], kv: ["caption", "columns", "rows"], chart: ["caption", "unit", "series", "data"],
   code: ["caption", "lang", "filename", "code"], codes: ["caption", "panes"], steps: ["items"],
@@ -350,7 +351,7 @@ export const TOPIC_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 const BLOCK_ALIASES: Record<string, string[]> = { columns: ["headers", "header", "cols"], caption: ["label", "title"] }
 const ALIAS_CAPTION_BLOCKS = ["table", "kv", "chart", "flow", "graph", "mermaid", "code"]
 // 近似键判断只排除这些已知键，其余与缺失必填键编辑距离 ≤2 的键视为拼错
-const KNOWN_KEYS = new Set([...Object.values(BLOCKS).flat(), "type", "point", "note", "mono", "kind", "variant", "ma", "tree", "view", "file", "direction", "num", "appendix", "src", "lines", "links", "depth", "tone", "title", "unit"])
+const KNOWN_KEYS = new Set([...Object.values(BLOCKS).flat(), "type", "point", "note", "mono", "kind", "variant", "ma", "tree", "view", "file", "direction", "num", "appendix", "src", "lines", "links", "depth", "tone", "title", "unit", "evidence", "html"])
 const BLOCK_EXAMPLES: Record<string, string> = {
   table: '{"type":"table","caption":"图题","columns":["列 A","列 B"],"rows":[["a","b"]]}',
   kv: '{"type":"kv","caption":"设置项","columns":["键","值"],"rows":[["k","v"]]}',
@@ -420,7 +421,7 @@ export function validateContent(c: Content, file: string): string[] {
       }
     }
     if (srcCode) {
-      if (typeof b.src !== "string" || !b.src || /^[a-z][a-z0-9+.-]*:/i.test(b.src)) e.push(at(p + ".src") + ": 期望本地文件路径（相对内容 JSON 所在目录），实际 " + JSON.stringify(b.src))
+      if (typeof b.src !== "string" || !b.src || /^[a-z][a-z0-9+.-]*:/i.test(b.src)) e.push(at(p + ".src") + ": 期望本地文件路径（相对内容文件所在目录，或相对仓库根目录），实际 " + JSON.stringify(b.src))
       if (b.code != null) e.push(at(p) + ": code 与 src 只给其一")
       if (b.lines !== undefined && (typeof b.lines !== "string" || !/^\d+(-\d+)?$/.test(b.lines))) e.push(at(p + ".lines") + ": 期望 \"起-止\" 或 \"行号\"（从 1 开始），实际 " + JSON.stringify(b.lines))
     } else if (b.type === "code" && b.lines !== undefined) e.push(at(p + ".lines") + ": lines 只配合 src 使用")
@@ -448,6 +449,13 @@ export function validateContent(c: Content, file: string): string[] {
       })
     }
     if (b.type === "chart") validateChart(b, at(p), e)
+    if (b.type === "html" && typeof b.html !== "string") e.push(at(p + ".html") + ": 期望 string")
+    if (b.evidence !== undefined) {
+      if (b.type === "paragraph") { if (!EVIDENCE.includes(b.evidence as string)) e.push(at(p + ".evidence") + ": 期望 " + EVIDENCE.join(" | ") + "，实际 " + JSON.stringify(b.evidence)) }
+      else if (b.type === "table" || b.type === "kv") {
+        if (!Array.isArray(b.evidence) || b.evidence.length !== (b.rows as unknown[]).length || b.evidence.some((x: J) => x !== "" && !EVIDENCE.includes(x as string))) e.push(at(p + ".evidence") + ": 期望与 rows 等长的数组，每项为空字符串或 " + EVIDENCE.join(" | ") + "，实际 " + JSON.stringify(b.evidence))
+      } else e.push(at(p + ".evidence") + ": 只有 paragraph、table、kv 块可带 evidence")
+    }
     if (b.type === "heading" && b.appendix !== undefined && typeof b.appendix !== "boolean") e.push(at(p + ".appendix") + ": 期望 boolean，实际 " + JSON.stringify(b.appendix))
     if (b.type === "callout") {
       if (!["warn", "info", "ok"].includes(b.tone as string)) e.push(at(p + ".tone") + ": 期望 warn | info | ok，实际 " + JSON.stringify(b.tone))
@@ -476,15 +484,8 @@ export function lintWarnings(c: Content, at: (k: string) => string, { brief = tr
   c.blocks.forEach((b: Block, i: number) => {
     if (b.type === "code" && (b.lang === undefined || b.lang === "text" || b.lang === "") && typeof b.code === "string" && ASCII_FLOW.test(b.code)) w.push(at("blocks[" + i + "]") + ": code 块内是 ASCII 流程图，流程图请用 flow 块")
   })
-  if (brief) {
-    let head = -1, appendix = false, fig = false, hasBody = false
-    const close = (): void => { if (head >= 0 && !appendix && hasBody && !fig) w.push(at("blocks[" + head + "]") + ": 多图少字：本节没有图或表，给本节补一块图 / 表，或渲染时加 --no-brief") }
-    c.blocks.forEach((b: Block, i: number) => {
-      if (b.type === "heading") { close(); head = i; appendix = b.appendix === true; fig = false; hasBody = false }
-      else { hasBody = true; if (FIG_BLOCKS.includes(b.type)) fig = true }
-    })
-    close()
-  }
+  // 多图少字：全页至少一张图或表；type=code（代码为主的页面）不检查
+  if (brief && c.type !== "code" && c.blocks.some(b => b.type !== "heading") && !c.blocks.some(b => FIG_BLOCKS.includes(b.type))) w.push(at("blocks") + ": 多图少字：全页没有图或表，补一张图 / 表，或渲染时加 --no-brief")
   return w
 }
 
@@ -925,16 +926,121 @@ function replacedVersion(p: string): number {
   return f ? Number(f[1]) : 1
 }
 
-export async function render(contentFile: string, { out, replace, style: cliStyle, audience: cliAudience, brief = true, lint = "warn", noOpen = false, cwd = process.cwd(), env = process.env, now = new Date() }: { out?: string; replace?: string; style?: string; audience?: string; brief?: boolean; lint?: string; noOpen?: boolean; cwd?: string; env?: NodeJS.ProcessEnv; now?: Date } = {}): Promise<{ path: string; style: string; version: number }> {
+// ---------- 引用校验与按节替换 ----------
+export const EVIDENCE = ["代码事实", "官方契约", "未证实"]
+// 正文里形如 `path:12` / `path:12-20` 的行内代码；扩展名限定常见源码与文档，避开 host:port 这类误报
+const REF_EXTS = "go|ts|tsx|js|jsx|mjs|cjs|mts|cts|py|rs|java|kt|swift|rb|php|c|h|cc|cpp|hpp|cs|sh|bash|zsh|md|mdx|json|yaml|yml|toml|sql|html|css|scss|vue|svelte|lua|proto|xml|gradle|tf|ini|conf|txt"
+const REF_RE = new RegExp("`([^`\\s:]+\\.(?:" + REF_EXTS + ")):(\\d+)(?:-(\\d+))?`", "g")
+const REF_SKIP = new Set(["code", "patch", "before", "after", "panes", "src", "source"])
+
+function gitOut(root: string, args: string[]): { ok: boolean; out: string } {
+  const r = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+  return { ok: r.status === 0, out: r.stdout ?? "" }
+}
+// 顶层 meta.commit 带上工作区脏标记：git status --porcelain 非空即 +dirty
+export function commitLabel(commit: string, root: string): string {
+  return commit + (gitOut(root, ["status", "--porcelain"]).out.trim() ? "+dirty" : "")
+}
+
+// 校验正文、表格、references 里的 path:行号 引用；有 commit 读 git show <commit>:<path>，否则读工作区；返回警告列表
+export function codeRefWarnings(c: Content, cf: string, root: string, mdText?: string): string[] {
+  const w: string[] = []
+  const commit = typeof c.meta?.commit === "string" && c.meta.commit ? c.meta.commit : undefined
+  let useCommit = commit
+  if (commit && !gitOut(root, ["rev-parse", "--verify", "--quiet", commit + "^{commit}"]).ok) {
+    w.push(cf + ": meta.commit " + JSON.stringify(commit) + " 在仓库 " + root + " 里不存在，path:行号 引用按工作区文件核对")
+    useCommit = undefined
+  }
+  const cache = new Map<string, number | null>()
+  const lineCount = (p: string): number | null => {
+    if (cache.has(p)) return cache.get(p)!
+    let text: string | null = null
+    if (useCommit) { const r = gitOut(root, ["show", useCommit + ":" + p]); text = r.ok ? r.out : null }
+    else for (const base of [root, dirname(cf)]) { const f = resolve(base, p); if (existsSync(f)) { try { text = readFileSync(f, "utf8") } catch { text = null } break } }
+    const n = text === null ? null : text.replace(/\n$/, "").split("\n").length
+    cache.set(p, n)
+    return n
+  }
+  const mdLines = mdText?.split(/\r?\n/)
+  const seen = new Map<string, number>()
+  const lineOf = (lit: string): number | undefined => {
+    if (!mdLines) return undefined
+    const k = (seen.get(lit) ?? 0) + 1
+    seen.set(lit, k)
+    let hit = 0
+    for (let i = 0; i < mdLines.length; i++) { let from = 0; while ((from = mdLines[i]!.indexOf(lit, from)) >= 0) { if (++hit === k) return i + 1; from += lit.length } }
+    return undefined
+  }
+  const scan = (v: unknown, p: string): void => {
+    if (typeof v === "string") {
+      for (const m of v.matchAll(REF_RE)) {
+        const path = m[1]!, a = Number(m[2]), z = m[3] === undefined ? a : Number(m[3])
+        const ln = lineOf(m[0]), where = ln !== undefined ? cf + ":" + ln : cf + ": " + p
+        const n = lineCount(path), what = "引用 " + m[0] + "："
+        if (n === null) w.push(where + ": " + what + "文件不存在" + (useCommit ? "（commit " + useCommit + " 里没有 " + path + "）" : ""))
+        else if (a < 1 || z < a || z > n) w.push(where + ": " + what + "行号越界（文件共 " + n + " 行）")
+      }
+    } else if (Array.isArray(v)) v.forEach((x, i) => scan(x, p + "[" + i + "]"))
+    else if (isObj(v)) for (const [k, x] of Object.entries(v)) if (k !== "type" && !REF_SKIP.has(k)) scan(x, p + "." + k)
+  }
+  scan(c.summary, "summary")
+  c.blocks.forEach((b, i) => scan(b, "blocks[" + i + "]"))
+  scan(c.references, "references")
+  if (c.conclusion !== undefined) scan(c.conclusion, "conclusion")
+  return w
+}
+
+const headText = (b: Block): string => String(b.text ?? "").replace(/^#{1,6}\s+/, "").trim()
+// 节 = 一个 heading 块加其后的块，直到下一个 heading；找不到返回 null
+function sectionRange(blocks: Block[], title: string): [number, number] | null {
+  const s = blocks.findIndex(b => b.type === "heading" && headText(b) === title.trim())
+  if (s < 0) return null
+  let e = s + 1
+  while (e < blocks.length && blocks[e]!.type !== "heading") e++
+  return [s, e]
+}
+// --patch：旧页内嵌的源数据里只换指定一节，其余块、顶层字段保持旧页原样
+function patchContent(old: Content, nu: Content, title: string, oldFile: string, newFile: string): Content {
+  const a = sectionRange(old.blocks, title), b = sectionRange(nu.blocks, title)
+  const heads = (c: Content): string => c.blocks.filter(x => x.type === "heading").map(headText).join(" | ")
+  if (!a) throw new UserError("--patch: " + oldFile + " 里找不到节 " + JSON.stringify(title) + "（现有节：" + heads(old) + "）")
+  if (!b) throw new UserError("--patch: " + newFile + " 里找不到节 " + JSON.stringify(title) + "（现有节：" + heads(nu) + "）")
+  const fresh = nu.blocks.slice(b[0], b[1]).map((x, i) => {
+    if (i) return x
+    const { num: _n, ...rest } = x
+    return old.blocks[a[0]]!.num !== undefined ? { ...rest, num: old.blocks[a[0]]!.num } : rest
+  })
+  const refs = [...old.references]
+  for (const r of nu.references) if (!refs.some(x => x.text === r.text && x.source === r.source)) refs.push(r)
+  return { ...old, blocks: [...old.blocks.slice(0, a[0]), ...fresh, ...old.blocks.slice(a[1])], references: refs }
+}
+function sourceOf(htmlFile: string): Content {
+  const m = /<script type="application\/json" id="source-data">([\s\S]*?)<\/script>/.exec(readFileSync(htmlFile, "utf8"))
+  if (!m) throw new UserError("--patch: " + htmlFile + " 不含 show-me 源数据（需要由本版 show-me 渲染的页面）")
+  try { return JSON.parse(m[1]!) as Content } catch (e) { throw new UserError("--patch: " + htmlFile + " 的源数据解析失败：" + errText(e)) }
+}
+
+export async function render(contentFile: string, { out, replace, patch, style: cliStyle, audience: cliAudience, brief = true, lint = "warn", noOpen = false, cwd = process.cwd(), env = process.env, now = new Date() }: { out?: string; replace?: string; patch?: string; style?: string; audience?: string; brief?: boolean; lint?: string; noOpen?: boolean; cwd?: string; env?: NodeJS.ProcessEnv; now?: Date } = {}): Promise<{ path: string; style: string; version: number }> {
   if (cliStyle !== undefined && !STYLES.includes(cliStyle)) throw new UserError("--style: 期望 " + STYLES.join(" | ") + "，实际 " + JSON.stringify(cliStyle))
   if (cliAudience !== undefined && !AUDIENCES.includes(cliAudience)) throw new UserError("--audience: 期望 " + AUDIENCES.join(" | ") + "，实际 " + JSON.stringify(cliAudience))
   if (!LINT_LEVELS.includes(lint)) throw new UserError("--lint: 期望 " + LINT_LEVELS.join(" | ") + "，实际 " + JSON.stringify(lint))
   if (out !== undefined && replace !== undefined) throw new UserError("--out 与 --replace 只给其一")
   const rp = replace === undefined ? undefined : resolve(cwd, replace)
   if (rp !== undefined && !existsSync(rp)) throw new UserError("--replace: 文件不存在：" + rp)
+  if (patch !== undefined && rp === undefined) throw new UserError("--patch 必须与 --replace <html> 一起用（只替换旧页里的一节）")
   const cf = resolve(cwd, contentFile)
-  const content = cf.endsWith(".md") ? readMarkdown(cf) : readJson(cf) as Content
+  const fresh = cf.endsWith(".md") ? readMarkdown(cf) : readJson(cf) as Content
+  const content = patch !== undefined ? patchContent(sourceOf(rp!), fresh, patch, rp!, cf) : fresh
   for (const w of validateContent(content, cf)) process.stderr.write("show-me: 警告: " + w + "\n")
+  // html 块：JSON 直写的片段也在 CLI 侧按白名单清理（Markdown 输入解析时已清理，这里是同一函数，结果不变）
+  content.blocks.forEach((b, i) => {
+    if (b.type !== "html") return
+    const s = sanitizeHtml(b.html as string)
+    if (s.removed.length) process.stderr.write("show-me: 警告: " + cf + ": blocks[" + i + "]: HTML 片段已去掉：" + s.removed.join("、") + "\n")
+    b.html = s.html
+  })
+  const { root: cfgRoot } = loadConfig({ cwd, env })
+  for (const w of codeRefWarnings(content, cf, cfgRoot, cf.endsWith(".md") ? readFileSync(cf, "utf8") : undefined)) process.stderr.write("show-me: 警告: " + w + "\n")
   const lw = lint === "off" ? [] : lintWarnings(content, k => cf + ": " + k, { brief })
   if (lint === "strict" && lw.length) throw new UserError(lw.join("\n") + "\n--lint strict：有以上问题不出页")
   for (const w of lw) process.stderr.write("show-me: 警告: " + w + "\n")
@@ -964,8 +1070,10 @@ export async function render(contentFile: string, { out, replace, style: cliStyl
   const blocks: Block[] = content.blocks.map((b, i) => {
     if (b.type === "paragraph" && zw) return { ...b, text: withZw(b.text, zw) }
     if (b.type === "code" && typeof b.src === "string") {
-      const sp = resolve(baseDir, b.src), at = cf + ": blocks[" + i + "].src"
-      if (!existsSync(sp)) throw new UserError(at + ": 文件不存在：" + sp)
+      // 先按内容文件所在目录找，找不到再按项目（git 仓库）根目录找
+      let sp = resolve(baseDir, b.src)
+      const at = cf + ": blocks[" + i + "].src"
+      if (!existsSync(sp)) { const alt = resolve(root, b.src); if (existsSync(alt)) sp = alt; else throw new UserError(at + ": 文件不存在：" + sp + "（也不在项目根 " + alt + "）") }
       if (!inside(root, real(sp))) throw new UserError(at + ": 路径必须在项目根 " + root + " 内，实际 " + real(sp))
       const all = readFileSync(sp, "utf8").replace(/\n$/, "").split("\n")
       const [a, z] = typeof b.lines === "string" ? b.lines.split("-").map(Number) : [1, all.length]
@@ -991,6 +1099,7 @@ export async function render(contentFile: string, { out, replace, style: cliStyl
     meta: {
       ...content.meta,
       author: content.meta?.author != null ? [content.meta.author].flat().join("、") : names,
+      ...(typeof content.meta?.commit === "string" && content.meta.commit ? { commit: commitLabel(content.meta.commit, root) } : {}),
       date: content.meta?.date ?? date,
       generated, version, kind: content.type,
       byline: content.meta?.author != null ? undefined : authors.map(({ name, url }, i) => ({ name, url, ...(avatars[i] ? { avatar: avatars[i] } : {}) })),
@@ -1196,21 +1305,21 @@ export function configList(opts: LoadOpts = {}) {
 }
 
 // ---------- 入口 ----------
-const USAGE = "用法：\n  show-me render <content.json> [--out <file> | --replace <file>] [--no-open] [--style paper|sketch|terminal] [--audience <受众>] [--no-brief] [--lint off|warn|strict]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
+const USAGE = "用法：\n  show-me render <content.json> [--out <file> | --replace <file> [--patch '节标题']] [--no-open] [--style paper|sketch|terminal] [--audience <受众>] [--no-brief] [--lint off|warn|strict]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
 
 export function main(argv: string[]): string | Promise<string> {
   const [cmd, ...rest] = argv
   if (cmd === "render") {
-    const opts: { noOpen?: boolean; out?: string; replace?: string; style?: string; audience?: string; brief?: boolean; lint?: string } = {}
+    const opts: { noOpen?: boolean; out?: string; replace?: string; patch?: string; style?: string; audience?: string; brief?: boolean; lint?: string } = {}
     const pos: string[] = []
     for (let i = 0; i < rest.length; i++) {
       const a = rest[i]!
       if (a === "--no-open") opts.noOpen = true
       else if (a === "--brief") opts.brief = true
       else if (a === "--no-brief") opts.brief = false
-      else if (["--out", "--replace", "--style", "--audience", "--lint"].includes(a)) {
+      else if (["--out", "--replace", "--patch", "--style", "--audience", "--lint"].includes(a)) {
         if (rest[i + 1] === undefined) throw new UserError(a + " 缺少参数")
-        opts[a.slice(2) as "out" | "replace" | "style" | "audience" | "lint"] = rest[++i]
+        opts[a.slice(2) as "out" | "replace" | "patch" | "style" | "audience" | "lint"] = rest[++i]
       }
       else if (a.startsWith("--")) throw new UserError("未知参数 " + a + "\n" + USAGE)
       else pos.push(a)

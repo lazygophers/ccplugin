@@ -195,11 +195,23 @@ test("kv / steps / timeline / stack / wireframe / codes / diff / mermaid", () =>
   assert.equal(bs[8]!.patch, "@@ -1 +1 @@\n-a\n+b")
   assert.equal(bs[9]!.code, "gantt\n  title x")
 })
-test("HTML：普通片段按段落并警告；<script> 报错", () => {
-  const { content, warnings } = parseMarkdown(doc("## 节\n<details><summary>x</summary>y</details>\n"), "t.md")
-  assert.equal(content.blocks[1]!.type, "paragraph")
-  assert.equal(warnings.length, 1)
-  assert.throws(() => parse("## 节\n<script>alert(1)</script>\n"), /禁止/)
+test("HTML：安全片段成 html 块，危险标签与属性被去掉并警告；<details> 内有空行时仍是同一块", () => {
+  const ok = parseMarkdown(doc("## 节\n<details><summary>x</summary>y</details>\n"), "t.md")
+  assert.deepEqual(ok.content.blocks[1], { type: "html", html: "<details><summary>x</summary>y</details>" })
+  assert.deepEqual(ok.warnings, [])
+  const bad = parseMarkdown(doc("## 节\n<script>alert(1)</script>\n\n<p onclick=\"x()\">a <a href=\"javascript:y()\">b</a><img src=\"https://e.com/a.png\"></p>\n"), "t.md")
+  assert.deepEqual(bad.content.blocks.map(b => b.type), ["heading", "html"])
+  assert.equal(bad.content.blocks[1]!.html, "<p>a <a>b</a></p>")
+  assert.equal(bad.warnings.length, 2)
+  const split = parseMarkdown(doc("## 节\n<details>\n<summary>s</summary>\n\n<p>段一</p>\n\n<p>段二</p>\n</details>\n\n后文。\n"), "t.md")
+  assert.deepEqual(split.content.blocks.map(b => b.type), ["heading", "html", "paragraph"])
+})
+test("证据状态：段首 {代码事实} 成 evidence 字段并从正文去掉；表格行首格同；其它花括号开头的段落不动", () => {
+  const bs = blocksOf("## 节\n{代码事实} 有证据。\n\n{官方契约}无空格也行。\n\n{条件?} 不是证据。\n\n<!-- caption=\"t\" point=\"p\" -->\n| a | b |\n|---|---|\n| {未证实} x | 1 |\n| y | 2 |\n")
+  assert.deepEqual(bs[1], { type: "paragraph", text: "有证据。", evidence: "代码事实" })
+  assert.deepEqual(bs[2], { type: "paragraph", text: "无空格也行。", evidence: "官方契约" })
+  assert.deepEqual(bs[3], { type: "paragraph", text: "{条件?} 不是证据。" })
+  assert.deepEqual(bs[4]!.rows, [["x", "1"], ["y", "2"]]); assert.deepEqual(bs[4]!.evidence, ["未证实", ""])
 })
 
 // ---- 错误：行号 + 正确写法 ----

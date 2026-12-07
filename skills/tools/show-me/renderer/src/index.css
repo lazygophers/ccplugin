@@ -123,6 +123,27 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-badge="bad"] { color: var(--tone-bad); }
 [data-badge="warn"] { color: var(--tone-warn); }
 
+/* 证据状态徽标：文字来自 data-evidence，不在 DOM 文本里 */
+[data-evidence]::before { content: attr(data-evidence); }
+[data-evidence] { display: inline-block; margin-right: 0.5em; padding: 0 0.45em; border: 1px solid currentColor; border-radius: 0.25em; font-size: 0.72em; font-weight: 600; line-height: 1.5; vertical-align: 0.1em; white-space: nowrap; }
+[data-evidence="代码事实"] { color: var(--tone-ok); }
+[data-evidence="官方契约"] { color: var(--tone-info); }
+[data-evidence="未证实"] { color: var(--tone-warn); }
+/* HTML 片段：沿用正文字号，补上被样式重置抹掉的列表、表格、折叠样式 */
+.show-me-html ul { list-style: disc; padding-left: 1.5em; }
+.show-me-html ol { list-style: decimal; padding-left: 1.5em; }
+.show-me-html table { border-collapse: collapse; }
+.show-me-html th, .show-me-html td { border: 1px solid currentColor; padding: 0.25em 0.6em; text-align: left; }
+.show-me-html summary { cursor: pointer; font-weight: 600; }
+.show-me-html details { margin: 0.25em 0; }
+.show-me-html kbd { border: 1px solid currentColor; border-radius: 0.25em; padding: 0 0.35em; font-size: 0.9em; font-family: ui-monospace, monospace; }
+.show-me-html mark { background: color-mix(in srgb, var(--tone-warn) 30%, transparent); color: inherit; }
+.show-me-html sup { vertical-align: super; font-size: 0.75em; }
+.show-me-html sub { vertical-align: sub; font-size: 0.75em; }
+.show-me-html a { text-decoration: underline; text-underline-offset: 2px; }
+.show-me-html abbr[title] { text-decoration: underline dotted; }
+.show-me-html p + p { margin-top: 0.5em; }
+
 /* 打印：隐藏工具栏与目录，保留色块背景 */
 @media print {
     [data-toolbar], [data-toc="top"], [data-toc="side"] { display: none !important; }

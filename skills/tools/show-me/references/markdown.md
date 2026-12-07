@@ -11,7 +11,7 @@ title: 渠道在途请求自动冷却实现说明
 type: code            # research | plan | compare | review | explain | report | spec | code
 audience: backend     # 缺省按请求推断，见 SKILL.md
 style: terminal       # 可选
-commit: 0b2e841d9     # 可选，页头显示；代码引用按它校验（进 meta.commit）
+commit: 0b2e841d9     # 可选，页头显示（工作区有改动时加 +dirty）；`path:行号` 引用按它校验（进 meta.commit）
 topic: task-0512      # 可选，缺省取文件名（不含扩展名），须符合文件名规则
 point: 开启后，单实例发现渠道在途数达到阈值，就让该渠道暂时退出选路。
 summary: 在途请求指已交给渠道、尚未结束的请求。默认关闭，阈值默认 300。
@@ -36,8 +36,21 @@ points:
 | `> [!note] 标题` / `[!warn]` / `[!danger]` / `[!ok]` | callout |
 | 行内 `代码`、**粗体**、[链接](url) | 原样 |
 | `[^1]` 脚注 | 进文末「出处」列表；定义写 `[^1]: 出处文字 | 来源`（来源是 URL、`file::symbol` 或命令），或 `[^1]: [文字](url)`；正文里的 `[^1]` 标记会去掉 |
+| 以 `<标签` 开头的行 | html（安全 HTML 片段，见第 4 节） |
+| 段首 `{代码事实}` / `{官方契约}` / `{未证实}` | 段落的证据徽标，见下 |
 
 表格的 caption 必填，写在表格上一行的 `<!-- caption="…" point="…" -->`，可选 `note`、`mono="0,1"`（等宽列下标）。普通代码块须带 `caption` 或 `filename` 属性（render 要求每个 code 块有标题）。`## 标题 {appendix}` 标成附录节。出现 `#` 分部标题或 `###` 小节时，解析器给所有标题写显式 `num`（1、1.1 …），避免渲染器自动节号错位。
+
+证据状态：段落开头写 `{代码事实}`、`{官方契约}` 或 `{未证实}`，渲染成段首小徽标，标记本身不进正文文字；表格行的第一格开头写同样的标记，该行首格前出现徽标。JSON 写法：段落 `"evidence": "代码事实"`，表格 `"evidence": ["代码事实", ""]`（与 `rows` 等长，空字符串表示无）。其它花括号开头的段落（如 `{条件?}`）不受影响。
+
+示例：
+
+````markdown
+## 取证结论
+{代码事实} 冷却开关默认关闭（`config/default.go` 里写死 false）。
+
+{未证实} 线上是否被手动打开，还没有查到数据。
+````
 
 示例：
 
@@ -413,7 +426,7 @@ func Scan() {}
 ```
 ````
 
-`src` 按相对内容文件所在目录解析（不是项目根；上例的 `../src/metrics.go` 指内容文件上一级目录下的 `src/metrics.go`）。CLI 读出这几行填进去；`caption` 缺省取 `src:lines`，`lang` 缺省取扩展名，正文必须为空。正文与表格里的 `path:行号` 行内代码按 frontmatter 的 commit 校验，文件或行号不存在时警告。
+`src` 先按内容文件所在目录解析，找不到再按项目（git 仓库）根目录解析：内容放在 `.scratch/<topic>/reports/` 时直接写仓库根相对路径（`skills/tools/show-me/scripts/markdown.mts`），不必写 `../../../`；两处都没有时报错并列出两个候选路径，文件须在项目根内。CLI 读出这几行填进去；`caption` 缺省取 `src:lines`，`lang` 缺省取扩展名，正文必须为空。正文、表格、出处里形如 `path:行号` / `path:起-止` 的行内代码（扩展名限常见源码与文档，`host:port` 不算）会被校验：frontmatter 写了 `commit` 时按 `git show <commit>:<path>` 核对，没写时读工作区文件；文件不存在或行号越界时在 stderr 警告并给出内容文件行号（JSON 输入给块路径），不阻断渲染。`commit` 显示在页头，`git status --porcelain` 非空时写成 `<commit>+dirty`。
 
 围栏首词不是块名时按代码语言处理（` ```go `）；首词像块名却不在表内（如 gantt、pie、venn），或带 caption / point 属性而首词不是常见语言名，报「未知块名」。
 
@@ -430,9 +443,25 @@ gantt
 
 ## 4. 安全 HTML 片段
 
-票 05 实现前暂不支持嵌入渲染：以 `<标签` 开头的行按段落文字原样保留并给警告。含 `<script>`、`<style>`、内联事件属性、远程资源的 HTML 直接报错（页面须离线）。
+允许安全 HTML 片段：以 `<标签` 开头的行（到空行结束；`<details>` 这类标签没配平时空行不结束）成 `html` 块，渲染器原样插入。清理在 CLI 侧按白名单做，JSON 里直写的 `{"type":"html","html":"…"}` 同样清理。
+
+- 允许的标签：`details`、`summary`、`kbd`、`sup`、`sub`、`br`、`hr`、`mark`、`abbr`、`table` / `thead` / `tbody` / `tfoot` / `tr` / `th` / `td` / `caption`、`ul` / `ol` / `li`、`dl` / `dt` / `dd`、`p`、`strong` / `b` / `em` / `i` / `u` / `s` / `del` / `ins`、`small`、`q`、`cite`、`code`、`pre`、`blockquote`、`span`、`a`、`img`。
+- 允许的属性：`title`、`lang`、`dir`；`details` 的 `open`；`th` / `td` 的 `colspan` / `rowspan` / `align`；`ol` 的 `start`；`a` 的 `href`（只放行 `http(s)://`、`mailto:`、`#锚点`）；`img` 的 `src` / `alt` / `width` / `height`。
+- 去除：`script`、`style`、`iframe`、`object`、`embed` 等不在白名单的标签（前几个连内容一起去掉），所有 `on*` 属性与 `style` / `class` / `id` 属性，`javascript:` / `data:` 链接，远程图片（`img` 只留 `data:image/…` 本地内联图，其余整个去掉），HTML 注释。被去掉的内容在 stderr 警告。外链 `<a href="https://…">` 保留。
+- 只有行首的 HTML 被识别；行内混写的 `<kbd>` 等标签（句子中间）按普通文字显示。HTML 片段里不再解析 Markdown 语法，要加粗写 `<strong>`。
+
+示例：
+
+````markdown
+## 操作说明
+<details><summary>展开快捷键</summary>
+<p><kbd>Ctrl</kbd> + <kbd>K</kbd> 打开命令面板。</p>
+</details>
+````
+
 
 ## 5. 不变的部分
 
 - 风格、受众、水印、体积上限、版本号与 --replace 规则不变。
+- 只改一节：`show-me render page.md --patch "节标题" --replace <旧页.html>`。CLI 读出旧页内嵌的源数据，只把 `page.md`（或 `.json`）里同名一节换进去，其余各节、页头与摘要保持旧页原样，再原地重渲染（版本号不变）。「节」指一个 heading 块到下一个 heading 之前的内容；旧页或新文件里找不到该节时退出码 2，内容文件与旧页都不改动。必须与 `--replace` 同用。
 - 原 JSON 输入保留兼容，`render` 按扩展名区分 .md / .json。

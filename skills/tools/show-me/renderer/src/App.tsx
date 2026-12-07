@@ -10,7 +10,7 @@ import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, Toolbar, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
-import { END_ID, Fold, secId, sections, SectionGrid, CellText, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
+import { END_ID, Fold, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
 import { STYLE, type ChartBlock, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
@@ -19,7 +19,7 @@ function withChanges(page: Page): Page {
   return { ...page, blocks: [{ type: "heading", text: "与上一版的变更", num: "Δ" }, { type: "list", items: page.changes.map(text => ({ text })) }, ...page.blocks] }
 }
 
-function DataTable({ columns, rows, caption, mono }: { columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number> }) {
+function DataTable({ columns, rows, caption, mono, evidence }: { columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number>; evidence?: string[] }) {
   return (
     <Table data-cards>
       {caption && <TableCaption><InlineText text={caption} /></TableCaption>}
@@ -28,7 +28,7 @@ function DataTable({ columns, rows, caption, mono }: { columns: string[]; rows: 
       </TableHeader>
       <TableBody>
         {rows.map((r, i) => (
-          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} data-label={columns[j]} className="whitespace-normal align-top">{mono?.has(j) ? <code className="text-primary"><CellText text={String(v)} /></code> : <CellText text={String(v)} />}</TableCell>)}</TableRow>
+          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} data-label={columns[j]} className="whitespace-normal align-top">{j === 0 && <Evidence v={evidence?.[i]} />}{mono?.has(j) ? <code className="text-primary"><CellText text={String(v)} /></code> : <CellText text={String(v)} />}</TableCell>)}</TableRow>
         ))}
       </TableBody>
     </Table>
@@ -86,7 +86,8 @@ function DevPage({ page }: { page: Page }) {
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p data-lead={lead || undefined} className={lead ? "border-l-2 border-primary pl-3 font-semibold" : "text-muted-foreground"}><InlineText text={b.text} /></p>
+      case "paragraph": return <p data-lead={lead || undefined} className={lead ? "border-l-2 border-primary pl-3 font-semibold" : "text-muted-foreground"}><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
+      case "html": return <HtmlFragment html={b.html} />
       case "flow": return (
         <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="architecture">
           <div className="p-4"><FlowSvg block={b} /></div>
@@ -94,7 +95,7 @@ function DevPage({ page }: { page: Page }) {
       case "callout": {
         const icon = b.tone === "ok" ? "✓" : b.tone === "warn" ? "!" : "i"
         return (
-          <div data-callout={b.tone} className="rounded-md border border-foreground/30 border-l-2 p-4" style={{ borderLeftColor: `var(--tone-${b.tone})` }}>
+          <div data-callout={b.tone} className="rounded-md border p-4" style={{ borderColor: `var(--tone-${b.tone})`, background: `color-mix(in srgb, var(--tone-${b.tone}) 8%, transparent)` }}>
             <p className="font-semibold" style={{ color: `var(--tone-${b.tone})` }}>{icon} <InlineText text={b.title} /></p>
             <p className="text-muted-foreground"><InlineText text={b.body} /></p>
           </div>)
@@ -110,7 +111,7 @@ function DevPage({ page }: { page: Page }) {
       case "kv":
       case "table": return (
         <Window title={<>{`table.${n} — `}<InlineText text={b.caption} /></>} badge={b.type === "kv" ? "config" : "compare"}>
-          <DataTable columns={b.columns} rows={b.rows} mono={b.type === "kv" || b.mono ? cellMono(b) : undefined} />
+          <DataTable columns={b.columns} rows={b.rows} mono={b.type === "kv" || b.mono ? cellMono(b) : undefined} evidence={b.evidence} />
           {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
       case "stack": return (

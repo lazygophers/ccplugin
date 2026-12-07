@@ -6,7 +6,7 @@ import { EChartsView } from "@/echarts"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, WmImg } from "@/chrome"
-import { depthOf, END_ID, Fold, measure, secId, sections, SectionGrid, CellText, InlineText, SourceRef, type Item } from "@/layout"
+import { depthOf, END_ID, Fold, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
@@ -168,7 +168,8 @@ export function SketchPage({ page }: { page: Page }) {
   const block = ({ b, i, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return <p data-lead={lead || undefined} className={`${measure} text-lg leading-8 ${lead ? "border-l-4 border-foreground/60 pl-4 font-semibold" : ""}`}><InlineText text={b.text} /></p>
+      case "paragraph": return <p data-lead={lead || undefined} className={`${measure} text-lg leading-8 ${lead ? "border-l-4 border-foreground/60 pl-4 font-semibold" : ""}`}><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
+      case "html": return <div className={`${measure} text-lg leading-8`}><HtmlFragment html={b.html} /></div>
       case "flow": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
@@ -224,7 +225,7 @@ export function SketchPage({ page }: { page: Page }) {
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
             <table data-cards className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
               <thead><tr>{b.columns.map((c, k) => <th key={k} className="px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
-              <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
+              <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{k === 0 && <Evidence v={b.evidence?.[j]} />}{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
             </table>
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">表 {n} · <InlineText text={b.caption} /></figcaption>
