@@ -17,7 +17,7 @@
 | 有向图 | 分叉与合并：git 分支、调用树、架构依赖 | `graph`：`caption`、`nodes`、`edges` |
 | 对比表 | 方案对比；单元格支持 `✓ ` / `✗ ` / `! ` 状态徽标（见下文） | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |
-| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal、带 `variant` 的 `bar` 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`、`waterfall`、`bullet`），可选 `variant`（逗号分隔的变种，合法值见「图表选择指南」）；`kind` 为 `sankey` / `graph` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`）；`treemap` / `sunburst` / `donut`（`nested`）可用 `tree`（`{name, value?, children?}[]`）代替 `series` / `data` |
+| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal、带 `variant` 的 `bar` 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`、`waterfall`、`bullet`、`wordcloud`、`liquid`、`violin`、`contour`、`stage`、`venn`、`bundle`），可选 `variant`（逗号分隔的变种，合法值见「图表选择指南」）；`kind` 为 `sankey` / `graph` / `bundle` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`）；`treemap` / `sunburst` / `donut`（`nested`）可用 `tree`（`{name, value?, children?}[]`）代替 `series` / `data` |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
 | gantt、class、ER 等其余图 | mermaid 语法图（流程、时序、状态已有专用块，不走这里） | `mermaid`：`caption` + `code`（mermaid 图源文本）；可选 `point`、`note`。页面打开时由官方 mermaid 渲染，sketch 风自动手绘 |
 | 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code`；引用项目里已有的代码写 `src` + `lines` 代替 `filename` + `code`，CLI 读真实文件行，不手抄 |
@@ -71,8 +71,17 @@
 | 价格的开、收、低、高 | `candlestick`；`volume` 下方加成交量，`ma` 加均线 | `series` 按开、收、低、高（、量）顺序写；均线周期写块属性 `ma`（如 `"5,20"`，缺省 5,20），只用 `ma` 需要前 4 列，`volume` 需要 5 列 |
 | 量从哪里流到哪里、每段流失多少 | `sankey`；`vertical` 纵向 | `nodes`（`{name}[]`）+ `links`（`{source, target, value}[]`），不写 `series` / `data` |
 | 带权重的关系网络（谁和谁关系多） | `graph`；`circular` 环形布局 | 同 `sankey`；有明确方向和步骤的流程改用 `graph` 块或 `flow` 块 |
+| 分组的节点之间谁和谁有联系（模块依赖、跨组调用） | `bundle`（层次边捆绑，环形排布） | `nodes` 名字写 `组/名`（用 `/` 分层），`links` 不要 `value`；Markdown 每行 `组/名 -> 组/名`。按需内联 d3-hierarchy 与 d3-shape |
+| 2–4 个集合的重叠（人群、标签交集） | `venn`（韦恩图，圆面积与集合大小成比例） | 1 个 `series`；每行 `stage` 为 `A` 或 `A & B`（交集），值为集合大小（单集含重叠部分）；Markdown 每行 `A: 30`、`A & B: 12`；交集不能大于所含任一单集，交集里的集合必须有单集行 |
+| 词出现多少、哪些词重要 | `wordcloud`（词云） | 1 个 `series`（权重 > 0），每行一个词；Markdown `词, 权重` |
+| 完成率 / 水位（1–3 项 0–100%） | `liquid`（水波图） | 同 `gauge`：只取 `data` 第一行，每个 `series` 一项，值 0–100；Markdown `项, 值` |
+| 多组样本的分布形状（比 boxplot 多出峰形） | `violin`（小提琴图） | 每个 `series` 一组样本（至少 5 行）；Markdown 首行写组名 |
+| 二维点的密集区在哪里 | `contour`（核密度等高线，叠加原始点） | 1 个 `series` 为 y，`stage` 为 x，至少 8 个点；Markdown `x, y` |
+| 状态随时间切换（睡眠分期、服务状态） | `stage`（阶段图） | 2 个 `series` 依次为开始、结束（数值，开始 ≤ 结束），`stage` 为阶段名，同名阶段多段共用一行；Markdown `阶段, 开始, 结束` |
+| 每个类目一个取值区间（温度范围、预估区间） | `bar` + `range`（区间柱）；`line` + `range`（区间带） | 恰好 2 个 `series` 依次为下界、上界（下界 ≤ 上界）；Markdown `类目, 下界, 上界`；`range` 与同 kind 其余变种互斥 |
+| 离散进度（第几段 / 共几段） | `donut` + `segmented`（分段环） | 恰好 2 个 `series` 依次为已完成段数、总段数（整数，总段数 ≤ 60），每行一圈，最多 4 圈；Markdown `项, 完成, 总数`；与 `nested` 互斥 |
 
-`variant` 是逗号分隔的字符串（如 `"horizontal,stacked"`），不在上表该 kind 名下的值会被拒绝，错误里列出该 kind 的可选值；`grouped`（bar）、`straight`（line）写不写效果相同。同组互斥：`rose-radius` 与 `rose-area`，`butterfly` 与 `polar`，`grouped` 与 `stacked` / `percent`。paper / sketch 风格的 `bar` 无 `variant` 时由风格自绘，带 `variant` 或其余 kind 走 ECharts；变种选项的构建代码只随 ECharts 按需包内联，没有图表的页面体积不变。
+`variant` 是逗号分隔的字符串（如 `"horizontal,stacked"`），不在上表该 kind 名下的值会被拒绝，错误里列出该 kind 的可选值；`grouped`（bar）、`straight`（line）写不写效果相同。同组互斥：`rose-radius` 与 `rose-area`，`butterfly` 与 `polar`，`grouped` 与 `stacked` / `percent`，`nested` 与 `segmented`，`range` 与同 kind 其余变种。paper / sketch 风格的 `bar` 无 `variant` 时由风格自绘，带 `variant` 或其余 kind 走 ECharts；变种选项的构建代码只随 ECharts 按需包内联，没有图表的页面体积不变。官方扩展系列（`wordcloud`、`liquid`、`violin`、`contour`、`stage`，`bar` / `line` 的 `range`，`donut` 的 `segmented`）、`venn`、`bundle` 各是独立的按需包，页面用到哪个才内联哪个，包缺失时该图显示缺包提示、页面照常生成。
 
 ## Mermaid 图的选择
 

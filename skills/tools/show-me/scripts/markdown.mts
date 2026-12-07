@@ -16,8 +16,8 @@ const TOP_KEYS = ["title", "topic", "type", "audience", "style", "subtitle", "po
 const TONES: Record<string, string> = { note: "info", info: "info", tip: "info", warn: "warn", warning: "warn", danger: "warn", ok: "ok" }
 const TONE_TITLES: Record<string, string> = { info: "说明", warn: "注意", ok: "已确认" }
 // 现有渲染器对 pie 等「项, 值」两列数据的读法：每项一个 series，data 只有一行
-const ITEM_KINDS = ["pie", "donut", "funnel", "treemap", "gauge"]
-const NUMERIC_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "waterfall", "bullet"]
+const ITEM_KINDS = ["pie", "donut", "funnel", "treemap", "gauge", "liquid"]
+const NUMERIC_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "waterfall", "bullet", "wordcloud", "liquid", "violin", "contour", "stage"]
 // 缩进树（名称: 值，子项多缩进两格）→ tree；donut 仅 variant 含 nested 时读缩进树
 const TREE_KINDS = ["treemap", "sunburst", "donut"]
 type TreeNode = { name: string; value?: number; children?: TreeNode[] }
@@ -260,7 +260,7 @@ function chartBlock(c: Ctx, attrs: Attrs, body: string[], start: number): Block 
   for (const [k, v] of Object.entries(attrs)) if (!known.includes(k) && !COMMON.includes(k)) b[k] = v
   const rows = body.map((t, j) => ({ t, ln: start + 1 + j })).filter(r => r.t.trim())
   if (!rows.length) { c.err(start, "chart 块没有数据", EX.chart); return b }
-  if (kind === "sankey" || kind === "graph") {
+  if (kind === "sankey" || kind === "graph" || kind === "bundle") {
     const names: string[] = [], links: { source: string; target: string; value?: number }[] = []
     for (const { t, ln } of rows) {
       const m = /^(.+?)\s*->\s*(.+?)(?:\s*[:：]\s*(-?\d+(?:\.\d+)?))?\s*$/.exec(t.trim())

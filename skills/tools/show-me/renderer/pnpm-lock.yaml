@@ -11,12 +11,45 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@echarts-x/custom-bar-range':
+        specifier: ^1.2.1
+        version: 1.2.1(echarts@6.1.0)
+      '@echarts-x/custom-contour':
+        specifier: ^1.2.1
+        version: 1.2.1(echarts@6.1.0)
+      '@echarts-x/custom-line-range':
+        specifier: ^1.1.1
+        version: 1.1.1(echarts@6.1.0)
+      '@echarts-x/custom-liquid-fill':
+        specifier: ^1.0.2
+        version: 1.0.2(echarts@6.1.0)
+      '@echarts-x/custom-segmented-doughnut':
+        specifier: ^1.1.1
+        version: 1.1.1(echarts@6.1.0)
+      '@echarts-x/custom-stage':
+        specifier: ^1.1.1
+        version: 1.1.1(echarts@6.1.0)
+      '@echarts-x/custom-violin':
+        specifier: ^1.1.1
+        version: 1.1.1(echarts@6.1.0)
+      '@echarts-x/custom-word-cloud':
+        specifier: ^1.0.1
+        version: 1.0.1(echarts@6.1.0)
+      '@upsetjs/venn.js':
+        specifier: ^2.0.0
+        version: 2.0.0
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
       cn:
         specifier: ^0.5.2
         version: 0.5.2
+      d3-hierarchy:
+        specifier: ^3.1.3
+        version: 3.1.3
+      d3-shape:
+        specifier: ^3.2.1
+        version: 3.2.1
       diff:
         specifier: 9.0.0
         version: 9.0.0
@@ -267,6 +300,46 @@ packages:
 
   '@dotenvx/primitives@0.8.0':
     resolution: {integrity: sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg==}
+
+  '@echarts-x/custom-bar-range@1.2.1':
+    resolution: {integrity: sha512-2W/EwwgVoN0uKelTWSXz+Wm/eUoherQk38dUtaYTpVfLOIaxZVQzSHn3i/2YQtmVASd7aIqEHB8gSJj/oUxndg==}
+    peerDependencies:
+      echarts: ^6.0.0
+
+  '@echarts-x/custom-contour@1.2.1':
+    resolution: {integrity: sha512-CA7mWBb5KH0adv6roET6hzHOPG/1G1VhITlchl17IVwBdbo26+x3gCnCuL6oJhhnvWXf2KeU4OZ31o5pA+LCDA==}
+    peerDependencies:
+      echarts: ^6.0.0
+
+  '@echarts-x/custom-line-range@1.1.1':
+    resolution: {integrity: sha512-aLAO/LcQNXr+ufQrC6uiX2SO1+6HZBTlTiZ8RU/Fxou4OaV8y7FmFncZot/iR9WjWDAJ8S2wk2l3WRLNT4/tkA==}
+    peerDependencies:
+      echarts: ^6.0.0
+
+  '@echarts-x/custom-liquid-fill@1.0.2':
+    resolution: {integrity: sha512-sF6JMXhM117KhNhNtOnXT+UGSXghbvQ3B1gmvMWdSguybd6AMNeVXXNl4xccLD/v86M7YLgU34wZd4yYhjxALg==}
+    peerDependencies:
+      echarts: ^6.0.0
+
+  '@echarts-x/custom-segmented-doughnut@1.1.1':
+    resolution: {integrity: sha512-sByWCDvDBbEZCpbYPpaGaY5/ZlX4n55VeO5Iaq7FLNYon9GtFHk5av6mYbJV1iQjmabs4MG7yWzCm+NqNhKdgA==}
+    peerDependencies:
+      echarts: ^6.0.0
+
+  '@echarts-x/custom-stage@1.1.1':
+    resolution: {integrity: sha512-A7WjKqIiodrZzV3E3bofahdR0eVoR7FhmBt9NDnXhm9HGmLc136gGoAlsfZUGnXRL0uIbsuO6KL92o5h4n9Dyw==}
+    peerDependencies:
+      echarts: ^6.0.0
+
+  '@echarts-x/custom-violin@1.1.1':
+    resolution: {integrity: sha512-WwAZfUMUTtq/0RDJWm7JLWXVbVeLsObo4g/XmalixN4wEfRwqQZUxl2LiumVndkztqexWfXEjn472zcBa3oyBQ==}
+    peerDependencies:
+      echarts: ^6.0.0
+
+  '@echarts-x/custom-word-cloud@1.0.1':
+    resolution: {integrity: sha512-I/Vb3LCaj1ubBCF/V/mWse+OVevZpWx67FsC0QrnEEtAnnalPgEdc23gsvrIFntT9mXBXGI+anmCYtoXd9+UvQ==}
+    peerDependencies:
+      echarts: ^6.0.0
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -2287,6 +2360,39 @@ snapshots:
       yocto-spinner: 1.2.2
 
   '@dotenvx/primitives@0.8.0': {}
+
+  '@echarts-x/custom-bar-range@1.2.1(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
+
+  '@echarts-x/custom-contour@1.2.1(echarts@6.1.0)':
+    dependencies:
+      d3: 7.9.2
+      echarts: 6.1.0
+
+  '@echarts-x/custom-line-range@1.1.1(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
+
+  '@echarts-x/custom-liquid-fill@1.0.2(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
+
+  '@echarts-x/custom-segmented-doughnut@1.1.1(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
+
+  '@echarts-x/custom-stage@1.1.1(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
+
+  '@echarts-x/custom-violin@1.1.1(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
+
+  '@echarts-x/custom-word-cloud@1.0.1(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
 
   '@floating-ui/core@1.8.0':
     dependencies:

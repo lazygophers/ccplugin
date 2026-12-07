@@ -2,6 +2,7 @@
 // 配色读当前主题实际色值；variant 为逗号分隔的变种名（合法值见 scripts/show-me.mts::CHART_VARIANTS）。
 import type { ChartBlock, TreeNode } from "./types"
 import { cssColor } from "./css-color"
+import type { Builder, Ctx } from "./ext/reg"
 
 type O = Record<string, unknown>
 
@@ -15,6 +16,10 @@ const treeSum = (n: TreeNode): number => n.children?.length ? n.children.reduce(
 // 有子项的节点不写 value（由子项累加），叶子取自身 value
 const treeData = (ns: TreeNode[]): O[] => ns.map(n => n.children?.length ? { name: n.name, children: treeData(n.children) } : { name: n.name, value: n.value ?? 0 })
 const round2 = (v: number) => Math.round(v * 100) / 100
+
+// 官方扩展系列 / venn / bundle 的选项由按需扩展包（src/ext/*.ts）构建：kind 或 kind:variant 命中下表时转交 window.showmeExt[key]；
+// 键表与 scripts/show-me.mts::CHART_EXT 一致
+const EXT_KEYS = ["wordcloud", "liquid", "violin", "contour", "stage", "venn", "bundle", "bar:range", "line:range", "donut:segmented"]
 
 export function buildOption(b: ChartBlock): object {
   const vs = new Set((b.variant ?? "").split(",").map(s => s.trim()).filter(Boolean))
@@ -51,6 +56,13 @@ const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: 
     smooth: has("smooth") || undefined, step: has("step") ? "middle" : undefined, stack: stacked ? "t" : undefined,
     areaStyle: area ? { opacity: 0.25 } : undefined,
   }))
+  const extKey = [b.kind + ":" + [...vs].join(","), ...[...vs].map(v => b.kind + ":" + v), b.kind ?? "bar"].find(k => EXT_KEYS.includes(k))
+  if (extKey) {
+    const build = (window as unknown as { showmeExt?: Record<string, Builder> }).showmeExt?.[extKey]
+    if (!build) return { title: { text: "缺少图表扩展包：" + extKey, textStyle: { color: fg, fontSize: 14 } } }
+    const ctx: Ctx = { b, has, cs, fg, muted, line, bg, bad, cats, raw, items: bySeries, catAxis, valAxis, base, grid, legend }
+    return build(ctx)
+  }
   switch (b.kind) {
     case "line":
     case "area":

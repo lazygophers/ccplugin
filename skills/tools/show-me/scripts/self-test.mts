@@ -2,7 +2,7 @@
 // 只写 os.tmpdir() 下的临时目录，结束删除；系统级配置经 SHOW_ME_HOME 重定向；不打开浏览器
 import { test, after } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync, statSync } from "node:fs"
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync, statSync } from "node:fs"
 import { tmpdir, homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { execFile, spawnSync } from "node:child_process"
@@ -1623,8 +1623,8 @@ test("chart 变种校验：未知 variant 列出该 kind 可选值；新数据�
   const ser = (...l: string[]) => l.map((label, i) => ({ key: "s" + i, label }))
   const chart = (patch: Record<string, unknown>) => ({ ...CONTENT, blocks: [{ type: "chart", caption: "c", unit: "u", point: "p", kind: "bar", series: ser("甲"), data: [{ stage: "a", s0: 1 }, { stage: "b", s0: 2 }], ...patch }] })
   const bad = (patch: Record<string, unknown>, re: RegExp) => assert.throws(() => sm.validateContent(chart(patch), "t.json"), re, JSON.stringify(patch).slice(0, 120))
-  bad({ variant: "bogus" }, /blocks\[0\]\.variant: kind=bar 的 variant 期望 grouped \| stacked \| percent \| horizontal \| butterfly \| polar，实际 "bogus"/)
-  bad({ kind: "line", variant: "horizontal" }, /kind=line 的 variant 期望 straight \| smooth \| step \| stacked/)
+  bad({ variant: "bogus" }, /blocks\[0\]\.variant: kind=bar 的 variant 期望 grouped \| stacked \| percent \| horizontal \| butterfly \| polar \| range，实际 "bogus"/)
+  bad({ kind: "line", variant: "horizontal" }, /kind=line 的 variant 期望 straight \| smooth \| step \| stacked \| range/)
   bad({ kind: "pie", variant: "half,nested" }, /kind=pie 的 variant 期望 half \| rose-radius \| rose-area，实际 "nested"/)
   bad({ kind: "waterfall", variant: "x" }, /kind=waterfall 没有 variant/)
   bad({ variant: "rose-radius" }, /期望 grouped/)
@@ -1643,6 +1643,21 @@ test("chart 变种校验：未知 variant 列出该 kind 可选值；新数据�
   bad({ kind: "heatmap", variant: "calendar", data: [{ stage: "6/1", s0: 1 }] }, /data\[0\]\.stage: 日期期望 YYYY-MM-DD/)
   bad({ kind: "funnel", variant: "compare" }, /funnel compare 需要 3 列/)
   bad({ kind: "donut", variant: "nested" }, /donut nested 需要 tree/)
+  // 票 12-14：扩展图表的形状校验
+  const vn = (rows: [string, number][]) => ({ kind: "venn", series: ser("人数"), data: rows.map(([stage, s0]) => ({ stage, s0 })) })
+  bad(vn([["A", 30], ["B", 20], ["A & B", 25]]), /交集 A & B 的值 25 大于其中某个单集的值 20/)
+  bad(vn([["A", 30], ["A & C", 5]]), /交集引用了没有单集行的集合 "C"/)
+  bad(vn([["A", 30]]), /venn 支持 2-4 个集合.*实际 1 个/)
+  bad(vn([["A", 1], ["B", 1], ["C", 1], ["D", 1], ["E", 1]]), /venn 支持 2-4 个集合.*实际 5 个/)
+  bad({ kind: "bundle", nodes: [{ name: "无分组" }], links: [{ source: "无分组", target: "无分组" }] }, /bundle 节点名期望「组\/名」/)
+  bad({ kind: "bar", variant: "range", series: ser("低", "高"), data: [{ stage: "a", s0: 9, s1: 3 }] }, /下界应 ≤ 上界/)
+  bad({ kind: "bar", variant: "range,stacked" }, /range、stacked 不能同时用/)
+  bad({ kind: "bar", variant: "range", series: ser("低") }, /bar range 需要恰好 2 列/)
+  bad({ kind: "donut", variant: "segmented", series: ser("完成", "总数"), data: [{ stage: "x", s0: 7, s1: 5 }] }, /0 ≤ 已完成 ≤ 总段数/)
+  bad({ kind: "stage", series: ser("开始", "结束"), data: [{ stage: "x", s0: 5, s1: 1 }] }, /开始应 ≤ 结束/)
+  bad({ kind: "liquid", series: ser("率"), data: [{ stage: "v", s0: 120 }] }, /水波图值期望 0-100/)
+  bad({ kind: "violin", series: ser("a"), data: [{ stage: "1", s0: 1 }] }, /violin 每组至少 5 个样本/)
+  bad({ kind: "contour", series: ser("y"), data: [{ stage: "1", s0: 1 }] }, /contour 至少 8 个点/)
   bad({ kind: "treemap", tree: [{ name: "甲", children: [{ name: "乙", value: 1 }, { name: "丙" }] }] }, /blocks\[0\]\.tree\[0\]\.children\[1\]\.value: 叶子节点需要数值/)
   bad({ kind: "line", tree: [{ name: "甲", value: 1 }] }, /tree: 只有 kind 为 treemap \| sunburst \| donut 时使用/)
   // 合法形状不报错：树形数据可省 series / data；donut nested、变种叠加
@@ -1692,6 +1707,88 @@ test("chart 样例：真实 echarts 包下三风格每个 kind × variant 都出
     assert.equal(x.fallback, 0, style + "：不应降级为数据表")
     assert.equal(x.charts.length, shown.length, style + "：图表容器数")
     x.charts.forEach((c, i) => assert.ok(c.n >= 3, style + "：" + sampleKey(shown[i]!) + "（" + shown[i]!.caption + "）图形节点 " + c.n))
+  }
+})
+
+test("扩展图表非法输入：CLI 渲染 EXIT=2 并指到行（韦恩图交集大于单集）", () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, { type: "chart", kind: "venn", caption: "v", unit: "人", point: "p", series: [{ key: "s0", label: "人数" }], data: [{ stage: "A", s0: 10 }, { stage: "B", s0: 8 }, { stage: "A & B", s0: 12 }] }] })
+  const r = run(sb, ["render", f, "--no-open", "--out", join(sb.root, "bad-venn.html")])
+  assert.equal(r.status, 2, r.stderr)
+  assert.match(r.stderr, /blocks\[1\]\.data\[2\]: 交集 A & B 的值 12 大于其中某个单集的值 8/)
+})
+
+const EXT_ALL = ["wordcloud", "liquid", "violin", "contour", "stage", "venn", "bundle", "bar:range", "line:range", "donut:segmented"]
+const extOf = (b: Record<string, unknown>): string | undefined => [b.kind + ":" + ((b.variant as string | undefined) ?? ""), b.kind as string].find(k => EXT_ALL.includes(k))
+test("扩展图表按需内联：页面只含用到的扩展包（按 dist 文件全文判定），无扩展图表的页面一个也不含；包文件缺失时降级提示不失败", { skip: !existsSync(ECHARTS_DIST) && "缺 renderer/dist/lib-echarts.js" }, () => {
+  const sb = sandbox()
+  const libText = (key: string): string => readFileSync(join(NM_DIR, "dist", "lib-" + sm.CHART_EXT[key] + ".js"), "utf8")
+  const present = (html: string): string[] => EXT_ALL.filter(k => html.includes(libText(k)))
+  const marks = (html: string): number => html.split("showme-ext:").length - 1
+  const render = (blocks: unknown[], style = "paper", env: Record<string, string> = { SHOW_ME_LIB_DIR: NM_DIR }) => {
+    const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, ...blocks] })
+    const out = join(sb.root, "ext-" + Math.random().toString(36).slice(2) + ".html")
+    const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", out], { cwd: sb.root, env: { ...sb.env, ...env }, encoding: "utf8" })
+    assert.equal(r.status, 0, r.stderr.slice(-500))
+    return { html: readFileSync(out, "utf8"), stderr: r.stderr }
+  }
+  const base = Buffer.byteLength(render([CHART_SAMPLES.find(s => s.kind === "pie")!]).html)
+  const sizes: Record<string, number> = {}
+  for (const key of EXT_ALL) {
+    const b = CHART_SAMPLES.find(s => extOf(s) === key)
+    assert.ok(b, "缺扩展样例：" + key)
+    const { html } = render([b])
+    assert.deepEqual(present(html), [key], "只内联自己的扩展包：" + key)
+    assert.equal(marks(html), 1, key + "：页面内标记串计数")
+    sizes[key] = Buffer.byteLength(html) - base
+  }
+  console.log("# 扩展包内联后增量字节（相对只含 echarts 的 pie 页）：" + JSON.stringify(sizes))
+  for (const style of sm.STYLES) {
+    const plain = render(CHART_SAMPLES.filter(b => !extOf(b)), style).html
+    assert.deepEqual(present(plain), [], style + "：无扩展图表的页面不含扩展包")
+    assert.equal(marks(plain), 0)
+    assert.equal(marks(render([], style).html), 0, style + "：无图表页不含扩展包")
+    assert.deepEqual(present(render(CHART_SAMPLES.filter(b => extOf(b)), style).html), EXT_ALL, style + "：全部扩展图表页含全部扩展包")
+  }
+  // 扩展包文件缺失：页面照常生成，stderr 提示缺哪个文件
+  const empty = join(sb.root, "emptylib")
+  mkdirSync(join(empty, "dist"), { recursive: true })
+  copyFileSync(ECHARTS_DIST, join(empty, "dist", "lib-echarts.js"))
+  const miss = render([CHART_SAMPLES.find(s => extOf(s) === "venn")!], "paper", { SHOW_ME_LIB_DIR: empty })
+  assert.match(miss.stderr, /lib-venn\.js/)
+  assert.equal(marks(miss.html), 0)
+})
+
+const VENN_FN = String(() => ({
+  errs: (window as unknown as { __errs: string[] }).__errs,
+  charts: [...document.querySelectorAll("[data-echarts]")].map(el => ({
+    // ECharts SVG 渲染把圆画成弧线 path（M … A r r 0 1 1 …），半径取首个 A 命令；捆绑图连线是 fill="none" 的 path（节点圆点有填充）
+    r: [...el.querySelector("svg")!.querySelectorAll("path")].map(p => Number(/A([\d.]+)[ ,]/.exec(p.getAttribute("d") ?? "")?.[1])),
+    paths: el.querySelector("svg")!.querySelectorAll('path[fill="none"]').length,
+  })),
+}))
+test("韦恩图圆面积比与数据比误差 < 10%；捆绑图连线 path 数 = 边数（真实包，三风格，读 DOM）", { skip: (!existsSync(CHROME) || !existsSync(ECHARTS_DIST)) && "缺 Chrome 或 renderer/dist/lib-echarts.js" }, async () => {
+  const venns = CHART_SAMPLES.filter(b => b.kind === "venn"), bundle = CHART_SAMPLES.find(b => b.kind === "bundle")!
+  assert.equal(venns.length, 3, "韦恩图样例 2、3、4 组各一份")
+  for (const style of sm.STYLES) {
+    const sb = sandbox()
+    const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, ...venns, bundle] })
+    const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", join(sb.root, "venn-" + style + ".html")], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+    assert.equal(r.status, 0, style + "：" + r.stderr.slice(-500))
+    let x: { errs: string[]; charts: { r: number[]; paths: number }[] } | null = null
+    for (let t = 0; t < 3 && !x; t++) x = await probe(sb, JSON.parse(r.stdout).path, VENN_FN, "1280,900", 20000, 120000, CHART_PRE).catch(() => null)
+    assert.ok(x, style + "：未取到探针结果")
+    assert.deepEqual(x.errs, [], style + "：页面 JS 报错")
+    venns.forEach((b, i) => {
+      const sets = (b.data as { stage: string; v: number }[]).filter(d => !d.stage.includes("&"))
+      const radii = x!.charts[i]!.r
+      assert.equal(radii.length, sets.length, style + "：" + b.caption + " 圆数")
+      sets.forEach((d, k) => {
+        const got = (radii[k]! / radii[0]!) ** 2, want = d.v / sets[0]!.v
+        assert.ok(Math.abs(got - want) / want < 0.1, style + "：" + b.caption + " 集合 " + d.stage + " 面积比 " + got.toFixed(3) + " 数据比 " + want.toFixed(3))
+      })
+    })
+    assert.equal(x.charts[venns.length]!.paths, (bundle.links as unknown[]).length, style + "：捆绑图连线 path 数 = 边数")
   }
 })
 

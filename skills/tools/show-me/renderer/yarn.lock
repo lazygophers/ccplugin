@@ -462,6 +462,80 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@echarts-x/custom-bar-range@npm:^1.2.1":
+  version: 1.2.1
+  resolution: "@echarts-x/custom-bar-range@npm:1.2.1"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/612de9a2794ca97f00e9027ef3e5ba256e56480da0498789f59702042bdf0bca4a08c686d091eae51d82129d34663ca747de9cc24f9503bb4c169ec15214d05a
+  languageName: node
+  linkType: hard
+
+"@echarts-x/custom-contour@npm:^1.2.1":
+  version: 1.2.1
+  resolution: "@echarts-x/custom-contour@npm:1.2.1"
+  dependencies:
+    d3: "npm:^7.9.0"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/553a18ed82b84368ceb7ee0ef3f216611b6e1359a1e569aa843643cec2c099ac6e6baa4a5529b84cd9a9ab9d7a60018997da33d5e6b9dce9cdf26c54c4d28942
+  languageName: node
+  linkType: hard
+
+"@echarts-x/custom-line-range@npm:^1.1.1":
+  version: 1.1.1
+  resolution: "@echarts-x/custom-line-range@npm:1.1.1"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/ae08b5bd423606f56a1d8a2d8890b2dbd3b37243d23966705a1c67e580a5337e95a0ab9baea40a2568f18c89c725681471ef8726f3b3febda4dd0a5bb6025f45
+  languageName: node
+  linkType: hard
+
+"@echarts-x/custom-liquid-fill@npm:^1.0.2":
+  version: 1.0.2
+  resolution: "@echarts-x/custom-liquid-fill@npm:1.0.2"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/c5746b73f26c4c4e1f79ecc624dc71a445e24da878b228a72854640203c1ab280f37af1549b577a4e1ba02c0b3cab84d5b2946ae72e19aa5d671a75ff0596faf
+  languageName: node
+  linkType: hard
+
+"@echarts-x/custom-segmented-doughnut@npm:^1.1.1":
+  version: 1.1.1
+  resolution: "@echarts-x/custom-segmented-doughnut@npm:1.1.1"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/2f7a47ab1d824fc60c0a5788ea1901baf1b1a2bbe27209e1ba33b8e2e2ffdcb0a7ac007246e268a5b1406ccc22b62942837fb8f422c4530567d7edfb33e5044e
+  languageName: node
+  linkType: hard
+
+"@echarts-x/custom-stage@npm:^1.1.1":
+  version: 1.1.1
+  resolution: "@echarts-x/custom-stage@npm:1.1.1"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/1f2e5c2597a7a16b856e975b692d56fc2bd385c270466fc6c826e3608cd39f701cd841a781b0ce51505ac7d7eb879aff91506f289a6efd79937453669f6929b0
+  languageName: node
+  linkType: hard
+
+"@echarts-x/custom-violin@npm:^1.1.1":
+  version: 1.1.1
+  resolution: "@echarts-x/custom-violin@npm:1.1.1"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/9053dad06fe770381c4f43ad92f8cf5235dcb2081cb1ee601a1c4c6cb5b680927e03c0bea5704b5436a694df0afbecf6e11d46831a4230120111390ce5652c40
+  languageName: node
+  linkType: hard
+
+"@echarts-x/custom-word-cloud@npm:^1.0.1":
+  version: 1.0.1
+  resolution: "@echarts-x/custom-word-cloud@npm:1.0.1"
+  peerDependencies:
+    echarts: ^6.0.0
+  checksum: 10c0/ad75da7a892e410cf8a7fa64eb028bf2bbffc4c103a6385136280b8ddb8651478d7bbd1132673ed740df4545b016fb38e9f3e2dd2e0747d4c7604f27fc8bc044
+  languageName: node
+  linkType: hard
+
 "@emnapi/core@npm:^1.11.3":
   version: 1.11.3
   resolution: "@emnapi/core@npm:1.11.3"
@@ -3849,13 +3923,24 @@ __metadata:
   resolution: "show-me-renderer@workspace:."
   dependencies:
     "@base-ui/react": "npm:^1.9.0"
+    "@echarts-x/custom-bar-range": "npm:^1.2.1"
+    "@echarts-x/custom-contour": "npm:^1.2.1"
+    "@echarts-x/custom-line-range": "npm:^1.1.1"
+    "@echarts-x/custom-liquid-fill": "npm:^1.0.2"
+    "@echarts-x/custom-segmented-doughnut": "npm:^1.1.1"
+    "@echarts-x/custom-stage": "npm:^1.1.1"
+    "@echarts-x/custom-violin": "npm:^1.1.1"
+    "@echarts-x/custom-word-cloud": "npm:^1.0.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@types/node": "npm:^26.6.11"
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
+    "@upsetjs/venn.js": "npm:^2.0.0"
     "@vitejs/plugin-react": "npm:^6.3.0"
     class-variance-authority: "npm:^0.7.1"
     cn: "npm:^0.5.2"
+    d3-hierarchy: "npm:^3.1.3"
+    d3-shape: "npm:^3.2.1"
     diff: "npm:9.0.0"
     echarts: "npm:6.1.0"
     highlight.js: "npm:^11.12.0"

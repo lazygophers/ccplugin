@@ -78,16 +78,29 @@ export const LIB_FILES: Record<string, string> = {
   echarts: "dist/lib-echarts.js",
   svg2roughjs: "node_modules/svg2roughjs/dist/svg2roughjs.umd.min.js",
   mermaid: "node_modules/mermaid/dist/mermaid.min.js",
+  // 图表扩展包（renderer/src/ext/*.ts 各打一包）：页面用到对应 kind / variant 才内联，见 CHART_EXT
+  "ext-wordcloud": "dist/lib-wordcloud.js",
+  "ext-liquid": "dist/lib-liquid.js",
+  "ext-violin": "dist/lib-violin.js",
+  "ext-contour": "dist/lib-contour.js",
+  "ext-stage": "dist/lib-stage.js",
+  "ext-barrange": "dist/lib-barrange.js",
+  "ext-linerange": "dist/lib-linerange.js",
+  "ext-segdonut": "dist/lib-segdonut.js",
+  "ext-venn": "dist/lib-venn.js",
+  "ext-bundle": "dist/lib-bundle.js",
 }
 // chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 terminal 全 kind 走 ECharts
-export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph", "waterfall", "bullet"]
+export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph", "waterfall", "bullet", "wordcloud", "liquid", "violin", "contour", "stage", "venn", "bundle"]
+// 需要扩展包的 kind / kind:variant → 扩展包名（LIB_FILES 的 ext-<名>）；键表与 renderer/src/chart-option.ts::EXT_KEYS 一致
+export const CHART_EXT: Record<string, string> = { wordcloud: "wordcloud", liquid: "liquid", violin: "violin", contour: "contour", stage: "stage", venn: "venn", bundle: "bundle", "bar:range": "barrange", "line:range": "linerange", "donut:segmented": "segdonut" }
 // 各 kind 的 variant（逗号分隔可叠加）；不在表内的 kind 没有变种。选项构建见 renderer/src/chart-option.ts
 export const CHART_VARIANTS: Record<string, string[]> = {
-  bar: ["grouped", "stacked", "percent", "horizontal", "butterfly", "polar"],
-  line: ["straight", "smooth", "step", "stacked"],
+  bar: ["grouped", "stacked", "percent", "horizontal", "butterfly", "polar", "range"],
+  line: ["straight", "smooth", "step", "stacked", "range"],
   area: ["stacked", "percent", "smooth"],
   pie: ["half", "rose-radius", "rose-area"],
-  donut: ["nested"],
+  donut: ["nested", "segmented"],
   scatter: ["bubble", "group"],
   heatmap: ["calendar"],
   radar: ["circle", "filled"],
@@ -100,7 +113,8 @@ export const CHART_VARIANTS: Record<string, string[]> = {
   bullet: ["horizontal", "vertical"],
 }
 // 同组变种互斥
-const VARIANT_EXCLUSIVE = [["rose-radius", "rose-area"], ["butterfly", "polar"], ["grouped", "stacked"], ["grouped", "percent"]]
+const VARIANT_EXCLUSIVE = [["rose-radius", "rose-area"], ["butterfly", "polar"], ["grouped", "stacked"], ["grouped", "percent"], ["nested", "segmented"],
+  ...["grouped", "stacked", "percent", "horizontal", "butterfly", "polar", "straight", "smooth", "step"].map(v => ["range", v])]
 // 数据在 tree（{name, value?, children?}[]）而非 series / data 的 kind
 const TREE_KINDS = ["treemap", "sunburst", "donut"]
 export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer"))
@@ -111,6 +125,8 @@ export function libsFor(blocks: Block[], style: string): string[] {
     if (b.type === "diff") libs.add("diff")
     if (b.type === "chart" && (style === "terminal" || (b.kind != null && b.kind !== "bar") || b.variant)) {
       libs.add("echarts")
+      const kk = String(b.kind ?? "bar")
+      for (const k of [kk, ...String(b.variant ?? "").split(",").map((v: string) => kk + ":" + v.trim())]) if (CHART_EXT[k]) libs.add("ext-" + CHART_EXT[k])
       if (style === "sketch") libs.add("svg2roughjs")
     }
     if (b.type === "mermaid") libs.add("mermaid")
@@ -391,7 +407,7 @@ export function validateContent(c: Content, file: string): string[] {
       if (isObj(x) && x.detail === undefined && typeof x.text === "string") { x.detail = x.text; delete x.text; renamed.push(at(p + "." + subKey + "[]") + ": 已把 text 改名为 detail") }
     })
     // 桑基 / 关系图的数据在 nodes + links，series / data 不要求
-    const relChart = b.type === "chart" && (b.kind === "sankey" || b.kind === "graph" || (TREE_KINDS.includes(b.kind as string) && b.tree != null))
+    const relChart = b.type === "chart" && (b.kind === "sankey" || b.kind === "graph" || b.kind === "bundle" || (TREE_KINDS.includes(b.kind as string) && b.tree != null))
     // code 块写 src 时由 CLI 读文件填 code，filename 缺省取 src
     const srcCode = b.type === "code" && b.src != null
     for (const k of BLOCKS[b.type]) {
@@ -421,10 +437,14 @@ export function validateContent(c: Content, file: string): string[] {
     }
     if (b.type === "chart" && b.kind != null && !CHART_KINDS.includes(b.kind as string)) e.push(at(p + ".kind") + ": 期望 " + CHART_KINDS.join(" | ") + "，实际 " + JSON.stringify(b.kind))
     // 桑基 / 关系图的数据在 nodes + links，不混进 series / data
-    if (b.type === "chart" && (b.kind === "sankey" || b.kind === "graph")) {
+    if (b.type === "chart" && (b.kind === "sankey" || b.kind === "graph" || b.kind === "bundle")) {
       if (!Array.isArray(b.nodes) || !b.nodes.length || !Array.isArray(b.links) || !b.links.length) e.push(at(p) + ": kind 为 " + b.kind + " 时需要 nodes（{name}[]）与 links（{source, target, value?}[]）")
       else b.links.forEach((l: J, j: number) => {
         if (!isObj(l) || typeof l.source !== "string" || typeof l.target !== "string") e.push(at(p + ".links[" + j + "]") + ": 期望 {source, target, value?}，实际 " + JSON.stringify(l))
+      })
+      // bundle：节点名「组/名」按 / 分层，叶子名重复或缺分组无法排环
+      if (b.kind === "bundle" && Array.isArray(b.nodes)) b.nodes.forEach((n: J, j: number) => {
+        if (!isObj(n) || typeof n.name !== "string" || !/^[^/]+(\/[^/]+)+$/.test(n.name)) e.push(at(p + ".nodes[" + j + "].name") + ": bundle 节点名期望「组/名」（用 / 分层，如 前端/React），实际 " + JSON.stringify(isObj(n) ? n.name : n))
       })
     }
     if (b.type === "chart") validateChart(b, at(p), e)
@@ -557,6 +577,60 @@ function validateChart(b: Block, p: string, e: string[]): void {
     if (!needSeries(1, "heatmap calendar 需要 2 列（日期, 值）")) return
     data.forEach((d, j) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.stage))) e.push(rowAt(j) + ".stage: 日期期望 YYYY-MM-DD，实际 " + JSON.stringify(d.stage)) })
     numeric([0])
+  }
+  if (k === "wordcloud") {
+    if (!needSeries(1, "wordcloud 需要 2 列（词, 权重）")) return
+    numeric([0])
+    data.forEach((d, j) => { if (Number(d[series[0]!.key]) <= 0) e.push(rowAt(j) + "." + series[0]!.key + ": 权重期望 > 0，实际 " + JSON.stringify(d[series[0]!.key])) })
+  }
+  if (k === "liquid") {
+    if (!needSeries(1, "liquid 需要 2 列（项, 百分比 0-100）")) return
+    numeric(series.map((_, i) => i))
+    for (const s of series) { const v = Number(data[0]?.[s.key]); if (v < 0 || v > 100) e.push(p + ".data[0]." + s.key + "（" + s.label + "）: 水波图值期望 0-100（百分比），实际 " + v) }
+  }
+  if (k === "violin") {
+    if (!needSeries(1, "violin 需要至少 2 列（每列一组样本，表头为组名）")) return
+    if (data.length < 5) e.push(p + ".data: violin 每组至少 5 个样本（5 行），实际 " + data.length + " 行")
+    numeric(series.map((_, i) => i))
+  }
+  if (k === "contour") {
+    if (!needSeries(1, "contour 需要 2 列（x, y）")) return
+    if (data.length < 8) e.push(p + ".data: contour 至少 8 个点，实际 " + data.length + " 行")
+    data.forEach((d, j) => { if (!isNum(d.stage as J)) e.push(rowAt(j) + ".stage: x 期望数字，实际 " + JSON.stringify(d.stage)) })
+    numeric([0])
+  }
+  if (k === "stage") {
+    if (!needSeries(2, "stage 需要 3 列（阶段, 开始, 结束）")) return
+    numeric([0, 1])
+    data.forEach((d, j) => { if (Number(d[series[0]!.key]) > Number(d[series[1]!.key])) e.push(rowAt(j) + ": 开始应 ≤ 结束，实际 " + d[series[0]!.key] + " > " + d[series[1]!.key]) })
+  }
+  if ((k === "bar" || k === "line") && has("range")) {
+    if (series.length !== 2) return void e.push(p + ".series: " + k + " range 需要恰好 2 列（下界, 上界；加类目列共 3 列），实际 " + series.length + " 列")
+    numeric([0, 1])
+    data.forEach((d, j) => { if (Number(d[series[0]!.key]) > Number(d[series[1]!.key])) e.push(rowAt(j) + ": 下界应 ≤ 上界，实际 " + d[series[0]!.key] + " > " + d[series[1]!.key]) })
+  }
+  if (k === "donut" && has("segmented")) {
+    if (series.length !== 2) return void e.push(p + ".series: donut segmented 需要恰好 2 列（已完成段数, 总段数；加项名列共 3 列），实际 " + series.length + " 列")
+    numeric([0, 1])
+    if (data.length > 4) e.push(p + ".data: donut segmented 最多 4 圈（4 行），实际 " + data.length + " 行")
+    data.forEach((d, j) => { const [x, t] = [Number(d[series[0]!.key]), Number(d[series[1]!.key])]; if (!Number.isInteger(t) || t < 1 || t > 60 || !Number.isInteger(x) || x < 0 || x > t) e.push(rowAt(j) + ": 已完成 / 总段数期望整数且 0 ≤ 已完成 ≤ 总段数 ≤ 60，实际 " + x + " / " + t) })
+  }
+  if (k === "venn") {
+    if (!needSeries(1, "venn 需要「集合: 值」行（如 A: 30、A & B: 12）")) return
+    const rows = data.map((d, j) => ({ j, sets: String(d.stage).split("&").map(s => s.trim()).filter(Boolean), v: Number(d[series[0]!.key]) }))
+    numeric([0])
+    const single = new Map<string, number>()
+    for (const r of rows) {
+      if (!r.sets.length || new Set(r.sets).size !== r.sets.length) e.push(rowAt(r.j) + ".stage: 集合名不能为空或重复，实际 " + JSON.stringify(data[r.j]!.stage))
+      else if (r.sets.length === 1) single.set(r.sets[0]!, r.v)
+    }
+    if (single.size < 2 || single.size > 4) e.push(p + ".data: venn 支持 2-4 个集合（单集行如 A: 30），实际 " + single.size + " 个")
+    for (const r of rows) {
+      if (r.sets.length < 2) continue
+      for (const s of r.sets) if (!single.has(s)) e.push(rowAt(r.j) + ".stage: 交集引用了没有单集行的集合 " + JSON.stringify(s) + "（先写「" + s + ": 值」）")
+      const cap = Math.min(...r.sets.map(s => single.get(s) ?? Infinity))
+      if (r.v > cap) e.push(rowAt(r.j) + ": 交集 " + r.sets.join(" & ") + " 的值 " + r.v + " 大于其中某个单集的值 " + cap + "，交集不能比单集大")
+    }
   }
   if (k === "funnel" && has("compare")) {
     if (series.length !== 2 || data.length < 2) return void e.push(p + ": funnel compare 需要 3 列（步骤, 值, 对比值）且至少 2 行，实际 " + series.length + " 列系列、" + data.length + " 行")

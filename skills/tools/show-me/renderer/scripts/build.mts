@@ -6,5 +6,7 @@ for (const s of ["paper", "sketch", "terminal"]) {
   execSync(`vite build --outDir dist/${s} --emptyOutDir`, { stdio: "inherit", env: { ...process.env, VITE_STYLE: s } })
   copyFileSync(`dist/${s}/index.html`, `../assets/renderer-${s}.html`)
 }
-// echarts 按需包：单独 lib 构建，产物 dist/lib-echarts.js 供 CLI 内联（vite.lib.config.ts）
-execSync(`vite build -c vite.lib.config.ts`, { stdio: "inherit", env: { ...process.env, SHOW_ME_LIB: "echarts" } })
+// 按需包：每个单独 lib 构建，产物 dist/lib-<名>.js 供 CLI 内联（vite.lib.config.ts）；
+// echarts 是核心，其余是扩展包（src/ext/<名>.ts，名单与 scripts/show-me.mts::LIB_FILES 的 ext- 项一致）
+const libs = ["echarts", "wordcloud", "liquid", "violin", "contour", "stage", "barrange", "linerange", "segdonut", "venn", "bundle"]
+for (const n of libs) execSync(`vite build -c vite.lib.config.ts`, { stdio: "inherit", env: { ...process.env, SHOW_ME_LIB: n } })

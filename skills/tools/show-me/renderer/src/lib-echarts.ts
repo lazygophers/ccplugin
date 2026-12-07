@@ -1,5 +1,6 @@
 // ECharts 按需入口（echarts/core 官方按需 API）：只注册 renderer 实际用到的图型与组件，SVG 渲染；
 // vite lib 打成 IIFE（vite.lib.config.ts）挂 window.echarts，CLI 按块类型内联 dist/lib-echarts.js。
+// 扩展包（src/ext/*.ts，按需另包）靠 CustomChart 的 renderItem 注册表工作，核心包注册 CustomChart；
 // buildOption（src/chart-option.ts）用到的 kind 全集在此注册，新增 kind / 坐标系时同步补这里；
 // 选项构建函数也随本包内联（window.showmeOption），页面模板不含图表选项代码。
 import * as echarts from "echarts/core"
@@ -7,6 +8,7 @@ import {
   BarChart,
   BoxplotChart,
   CandlestickChart,
+  CustomChart,
   FunnelChart,
   GaugeChart,
   GraphChart,
@@ -28,6 +30,7 @@ echarts.use([
   BarChart,
   BoxplotChart,
   CandlestickChart,
+  CustomChart,
   FunnelChart,
   GaugeChart,
   GraphChart,

@@ -132,6 +132,21 @@ test("chart：CSV 多系列、pie 两列转置、sankey 节点与连线、varian
   assert.deepEqual(sk!.nodes, [{ name: "A" }, { name: "B" }, { name: "C" }])
   assert.deepEqual(sk!.links, [{ source: "A", target: "B", value: 30 }, { source: "A", target: "C", value: 10 }, { source: "B", target: "C" }])
 })
+test("chart 扩展图表：venn 集合行、bundle 组/名连线、range / segmented 变种、词云表，均通过 validateContent", () => {
+  const bs = blocksOf([
+    F + "chart kind=venn caption=\"v\" unit=\"人\"\nA: 30\nB: 20\nA & B: 8\n" + F,
+    F + "chart kind=bundle caption=\"b\"\n前端/React -> 后端/Go\n后端/Go -> 数据/Kafka\n" + F,
+    F + "chart kind=bar variant=range caption=\"r\" unit=\"℃\"\n月, 低, 高\n一月, 3, 11\n二月, 5, 13\n" + F,
+    F + "chart kind=donut variant=segmented caption=\"s\"\n项, 完成, 总数\n开发, 5, 10\n" + F,
+    F + "chart kind=wordcloud caption=\"w\"\n词, 权重\n增长, 96\n留存, 80\n" + F,
+  ].join("\n\n") + "\n")
+  assert.deepEqual(bs[0]!.data, [{ stage: "A", v: 30 }, { stage: "B", v: 20 }, { stage: "A & B", v: 8 }])
+  assert.deepEqual(bs[1]!.nodes, [{ name: "前端/React" }, { name: "后端/Go" }, { name: "数据/Kafka" }])
+  assert.deepEqual(bs[1]!.links, [{ source: "前端/React", target: "后端/Go" }, { source: "后端/Go", target: "数据/Kafka" }])
+  assert.deepEqual(bs[2]!.series, [{ key: "s0", label: "低" }, { key: "s1", label: "高" }])
+  assert.deepEqual(bs[3]!.data, [{ stage: "开发", s0: 5, s1: 10 }])
+  assert.deepEqual(bs[4]!.data, [{ stage: "增长", s0: 96 }, { stage: "留存", s0: 80 }])
+})
 test("chart 变种：variant / ma 透传，缩进树 → tree，瀑布合计行免数值，子弹图 6 列，均通过 validateContent", () => {
   const bs = blocksOf([
     F + "chart kind=treemap caption=\"t\" unit=\"行\"\n后端:\n  接口: 30\n  存储: 12\n前端: 20\n" + F,

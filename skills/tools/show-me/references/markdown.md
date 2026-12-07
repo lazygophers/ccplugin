@@ -140,7 +140,7 @@ B, 120
 
 数据写 CSV，首行表头，首列为类目，其余列为系列。`kind` 缺省 `bar`，选法与变种清单见 references/blocks.md「图表选择指南」。`variant` 写逗号分隔的变种（如 `variant=horizontal,stacked`）；`ma=5,20` 给 K 线均线周期；其余属性原样进块。纯数值图的数据列写了非数字时报错，变种与数据形状由 `render` 的校验再查一遍（报错带块序号和数据行号）。
 
-`项, 值` 两列的 pie / donut / funnel / treemap / gauge 转成每项一个系列、`data` 一行；`sankey` / `graph` 每行 `A -> B: 值`（值可省）；无逗号且每行 `名称: 数值` 的数据（韦恩图等）原样保留名称、数值和缩进深度（`depth`）。
+`项, 值` 两列的 pie / donut / funnel / treemap / gauge 转成每项一个系列、`data` 一行；`sankey` / `graph` 每行 `A -> B: 值`（值可省）；`bundle` 每行 `组/名 -> 组/名`；韦恩图 `venn` 每行 `A: 30`、`A & B: 12`；无逗号且每行 `名称: 数值` 的数据（韦恩图等）原样保留名称、数值和缩进深度（`depth`）。
 
 条形图与堆叠、对称条形、玉珏：
 
@@ -265,6 +265,40 @@ x, y, 大小, 组
 2, 15, 11
 3, 14, 13
 4, 30, 12
+```
+````
+
+扩展图表（词云、区间柱、分段环、韦恩图、边捆绑；各自数据形状见 references/blocks.md「图表选择指南」）：
+
+````markdown
+```chart kind=wordcloud caption="高频词" unit="次" point="增长与留存最常被提到"
+词, 权重
+增长, 96
+留存, 80
+转化, 72
+```
+
+```chart kind=bar variant=range caption="月温度范围" unit="℃" point="温差随月份拉开"
+月, 最低, 最高
+一月, 3, 11
+二月, 5, 13
+```
+
+```chart kind=donut variant=segmented caption="阶段进度" unit="段" point="开发过半"
+阶段, 完成, 总数
+开发, 5, 10
+```
+
+```chart kind=venn caption="人群重叠" unit="人" point="A 与 B 重叠 8 人"
+A: 30
+B: 20
+A & B: 8
+```
+
+```chart kind=bundle caption="模块调用" point="后端 Go 是枢纽"
+前端/React -> 后端/Go
+后端/Go -> 数据/Kafka
+数据/Kafka -> 后端/Go
 ```
 ````
 
