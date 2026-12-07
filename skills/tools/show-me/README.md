@@ -23,7 +23,7 @@ npx skills add lazygophers/ccplugin --skill show-me -g
 
 ### 图表依赖（按需内联，不进 git）
 
-`chart` 块 `kind` 缺省 / `bar` 在 paper 和 sketch 风格由模板自绘；其余情况走 ECharts 按需包（SVG 渲染，sketch 风另用 svg2roughjs 转手绘）。`mermaid` 块走官方 mermaid 全量包。第三方库按需内联：ECharts 使用 renderer 构建的 `renderer/dist/lib-echarts.js`，其余从 `renderer/node_modules/` 读取官方 dist；缺失时相关块降级显示。安装一次即可（按 `show-me.sh pm` 探测到的包管理器执行）：
+`chart` 块支持 26 种 `kind`（柱 / 条形 / 对称条形 / 玉珏、折线 / 曲线 / 面积、饼 / 环 / 玫瑰、桑基、散点 / 气泡、热力 / 日历热力、漏斗、仪表盘、矩阵树、旭日、箱线、K 线、河流、关系图、瀑布、子弹、词云、水波、小提琴、等高线、阶段、韦恩、边捆绑、雷达）及各自变种，选法见 references/blocks.md「图表选择指南」。`chart` 块 `kind` 缺省 / `bar` 在 paper 和 sketch 风格由模板自绘；其余情况走 ECharts 按需包（SVG 渲染，sketch 风另用 svg2roughjs 转手绘）。`mermaid` 块走官方 mermaid 全量包。第三方库按需内联：ECharts 使用 renderer 构建的 `renderer/dist/lib-echarts.js`，其余从 `renderer/node_modules/` 读取官方 dist；缺失时相关块降级显示。安装一次即可（按 `show-me.sh pm` 探测到的包管理器执行）：
 
 ```bash
 sh <skill目录>/scripts/show-me.sh pm   # 打印 pnpm / yarn / npm

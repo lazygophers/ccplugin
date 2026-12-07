@@ -44,7 +44,7 @@ const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: 
   const gridFor = (lg: boolean) => lg ? { ...grid, top: 40 } : grid
   // 笛卡尔坐标系；horizontal 时类目轴在纵向（首项在最上）
   const cart = (cat: string[], vo: O = {}, horizontal = false, lg = b.series.length > 1): O => ({
-    ...base, grid: horizontal ? { ...gridFor(lg), right: 40 } : gridFor(lg), legend: legend(lg),
+    ...base, grid: horizontal ? { ...gridFor(lg), right: Math.max(40, Math.ceil([...(has("percent") ? "%" : b.unit || "")].length * 12) + 8) } : gridFor(lg), legend: legend(lg),
     ...(horizontal ? { yAxis: catAxis(cat, { inverse: true }), xAxis: valAxis(vo) } : { xAxis: catAxis(cat), yAxis: valAxis(vo) }),
   })
   const firstRow = () => b.data[0] ?? {}

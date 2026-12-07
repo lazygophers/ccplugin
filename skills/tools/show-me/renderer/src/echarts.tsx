@@ -53,13 +53,11 @@ function FallbackTable({ b }: { b: ChartBlock }) {
 // ECharts 图表；sketch 风且 svg2roughjs 可用时把 ECharts 的 SVG 转成手绘线条
 export function EChartsView({ block }: { block: ChartBlock }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [sketched, setSketched] = useState(false)
   const tick = useThemeTick()
   useEffect(() => {
     const el = ref.current
     if (!el || !window.echarts) return
     el.innerHTML = ""
-    setSketched(false)
     const chart = window.echarts.init(el, null, { renderer: "svg" })
     chart.setOption(window.showmeOption?.(block) ?? {})
     if (STYLE === "sketch" && window.svg2roughjs) {
@@ -70,12 +68,11 @@ export function EChartsView({ block }: { block: ChartBlock }) {
       const s2r = new window.svg2roughjs.Svg2Roughjs(target, window.svg2roughjs.OutputType.SVG, { seed: 1 })
       s2r.backgroundColor = null
       // svg2roughjs v3 的转绘入口是 sketch()（v2 时代叫 render()）
-      if (src) { s2r.svg = src; void s2r.sketch().then(() => setSketched(true)) }
+      if (src) { s2r.svg = src; void s2r.sketch().then(() => { if (src.parentElement) src.parentElement.style.display = "none" }) }
     }
     return () => chart.dispose()
     // tick 变化（深浅切换）时按新配色重渲
   }, [block, tick])
   if (!window.echarts) return <FallbackTable b={block} />
-  // sketched 后隐藏 ECharts 原生 svg（直接子元素；手绘 svg 在 data-rough 容器内）
-  return <div ref={ref} data-echarts="on" className={`h-72 w-full ${sketched ? "[&>svg]:hidden" : ""}`} />
+    return <div ref={ref} data-echarts="on" className="h-72 w-full" />
 }

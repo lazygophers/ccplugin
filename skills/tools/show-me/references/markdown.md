@@ -315,6 +315,80 @@ A & B: 8
 ```
 ````
 
+水波、小提琴、等高线、阶段、河流、旭日（数据形状见选图指南）：
+
+[→L3]
+```chart kind=liquid caption="完成率" unit="%" point="迁移完成七成"
+项, 值
+迁移, 72
+```
+
+```chart kind=violin caption="接口耗时分布" unit="ms" point="乙组更集中"
+序号, 甲组, 乙组
+1, 12, 20
+2, 15, 22
+3, 14, 21
+4, 30, 23
+5, 18, 22
+6, 16, 24
+```
+
+```chart kind=contour caption="请求体大小与耗时" unit="ms" point="密集区在小请求"
+大小, 耗时
+1, 2
+2, 3
+2, 2
+3, 4
+3, 3
+4, 5
+8, 9
+9, 8
+10, 10
+```
+
+```chart kind=stage caption="睡眠分期" unit="小时" point="深睡集中在前半夜"
+阶段, 开始, 结束
+浅睡, 0, 1
+深睡, 1, 3
+浅睡, 3, 5
+```
+
+```chart kind=themeRiver caption="流量构成" unit="万" point="移动端逐月扩大"
+月份, 移动, 桌面
+2026-01, 10, 20
+2026-02, 15, 18
+2026-03, 22, 15
+```
+
+```chart kind=sunburst caption="成本层级" unit="万元" point="研发占比最高"
+研发:
+  前端: 10
+  后端: 20
+运维:
+  监控: 5
+```
+
+缺省变种可省略：`bar` 的 `grouped`、`line` 的 `straight` 与不写相同；饼图 `half`（半环）、`rose-radius`（半径玫瑰），漏斗 `pyramid`（金字塔）：
+
+```chart kind=pie variant=half caption="告警来源" unit="条" point="接口层最多"
+来源, 条数
+接口, 30
+存储, 12
+```
+
+```chart kind=pie variant=rose-radius caption="告警来源" unit="条" point="接口层最多"
+来源, 条数
+接口, 30
+存储, 12
+```
+
+```chart kind=funnel variant=pyramid caption="转化" unit="人" point="下单环节流失最多"
+步骤, 值
+访问, 100
+注册, 60
+下单, 30
+```
+
 K 线（成交量、均线；`日期, 开, 收, 低, 高[, 量]`）、竖向桑基、环形关系图、多层矩阵树：
 
 ````markdown

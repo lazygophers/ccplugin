@@ -1711,6 +1711,28 @@ test("chart 样例：真实 echarts 包下三风格每个 kind × variant 都出
   }
 })
 
+// 横向图数值轴单位文字（x 轴末端）须落在图表容器内（票 15 R3）
+const UNIT_LONG = "百万人民币"
+const UNIT_FN = String(() => [...document.querySelectorAll("[data-echarts]")].map(el => {
+  const c = el.getBoundingClientRect()
+  const t = [...el.querySelectorAll("svg text")].filter(x => x.textContent === "百万人民币").map(x => x.getBoundingClientRect()).filter(r => r.width > 0)
+  return { n: t.length, out: t.filter(r => r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5).length }
+}))
+test("横向图（bar horizontal / butterfly / bullet / boxplot horizontal）数值轴单位文字落在图表容器内（三风格，headless）", { skip: (!existsSync(CHROME) || !existsSync(ECHARTS_DIST)) && "缺 Chrome 或 renderer/dist/lib-echarts.js" }, async () => {
+  const picks = CHART_SAMPLES.filter(b => ["bar:horizontal", "bar:horizontal,stacked", "bar:butterfly", "bullet:", "bullet:horizontal", "boxplot:horizontal"].includes(sampleKey(b))).map(b => ({ ...b, unit: UNIT_LONG }))
+  assert.equal(picks.length, 6)
+  for (const style of sm.STYLES) {
+    const sb = sandbox()
+    const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, ...picks] })
+    const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", join(sb.root, "unit-" + style + ".html")], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+    assert.equal(r.status, 0, style + "：" + r.stderr.slice(-600))
+    let x: { n: number; out: number }[] | null = null
+    for (let t = 0; t < 3 && !x; t++) x = await probe(sb, JSON.parse(r.stdout).path, UNIT_FN, "1280,900", 20000, 120000).catch(() => null)
+    assert.ok(x, style + "：未取到探针结果")
+    x.forEach((c, i) => { assert.ok(c.n >= 1, style + "：" + sampleKey(picks[i]!) + " 没找到单位文字"); assert.equal(c.out, 0, style + "：" + sampleKey(picks[i]!) + " 单位文字越出图表容器") })
+  }
+})
+
 test("扩展图表非法输入：CLI 渲染 EXIT=2 并指到行（韦恩图交集大于单集）", () => {
   const sb = sandbox()
   const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, { type: "chart", kind: "venn", caption: "v", unit: "人", point: "p", series: [{ key: "s0", label: "人数" }], data: [{ stage: "A", s0: 10 }, { stage: "B", s0: 8 }, { stage: "A & B", s0: 12 }] }] })
