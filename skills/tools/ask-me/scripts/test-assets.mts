@@ -89,4 +89,11 @@ export async function test() {
     /frame\.addEventListener\('load', \(\) => \{\s*try \{\s*frame\.contentDocument\?\.addEventListener\('keydown', frameEsc\);/,
     'iframe 导航/重载后必须在 load 里重绑 frameEsc',
   );
+
+  // 正文与选项文字里的 hex 色值（#D8F36A 这类）就地显示成实际颜色：题干/背景走
+  // renderProse，选项文字是纯文本节点，两处都必须过 applyColorChips。
+  assert.match(app, /function applyColorChips\(/, 'applyColorChips 必须存在');
+  assert.match(app, /highlightCode\(host\);\s*applyColorChips\(host\);/, 'renderProse 必须在代码高亮后跑 applyColorChips');
+  assert.match(app, /applyColorChips\(title\);/, '选项文字必须过 applyColorChips');
+  assert.match(css, /\.color-swatch \{/, 'fallback.css 必须有 .color-swatch 样式');
 }

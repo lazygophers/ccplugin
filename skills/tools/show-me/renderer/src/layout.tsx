@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react"
+import type { ReactNode } from "react"
 import type { Block, Kpi, Page } from "@/types"
 import { cn } from "@/lib/utils"
 
@@ -81,11 +82,29 @@ export function mdSegments(text: string): MdSeg[] {
   return out
 }
 
+// hex 色值（#D8F36A、#9EB9E5 这类）就地显示成实际颜色：小色块 + 原文本，所有行内文字载体共用
+function colorChips(v: string): ReactNode[] {
+  const out: ReactNode[] = []
+  let last = 0
+  for (const m of v.matchAll(/#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g)) {
+    if (m.index > last) out.push(v.slice(last, m.index))
+    out.push(
+      <span key={m.index} data-color-chip style={{ display: "inline-flex", alignItems: "center", gap: "0.3em", whiteSpace: "nowrap" }}>
+        <span aria-hidden style={{ display: "inline-block", width: "0.9em", height: "0.9em", borderRadius: "0.15em", boxShadow: "0 0 0 1px rgba(128,128,128,.5)", backgroundColor: m[0] }} />
+        {m[0]}
+      </span>
+    )
+    last = m.index + m[0].length
+  }
+  if (last < v.length) out.push(v.slice(last))
+  return out
+}
+
 function segmentContent(s: MdSeg) {
-  if (s.t === "strong") return <strong>{s.v}</strong>
-  if (s.t === "em") return <em>{s.v}</em>
-  if (s.t === "code") return <code>{s.v}</code>
-  return s.v
+  if (s.t === "strong") return <strong>{colorChips(s.v)}</strong>
+  if (s.t === "em") return <em>{colorChips(s.v)}</em>
+  if (s.t === "code") return <code>{colorChips(s.v)}</code>
+  return colorChips(s.v)
 }
 
 // 表格单元格与表头里的行内 Markdown 渲染

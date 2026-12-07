@@ -19,7 +19,7 @@ const CONTENT = {
   kpis: [{ label: "覆盖", value: "4", note: "支持 **粗体** 注" }],
   blocks: [
     { type: "heading", text: "正文" },
-    { type: "paragraph", text: "**粗体** 与 *斜体*、_下划线斜体_、__下划线粗体__ 加 `行内码` 与 [站点](https://example.com/site)。标识符 foo_bar_baz 和 foo__bar__baz 保持原文。坏写法：[x](javascript:alert(1))、[y](//host/path)、[z]()、不成对 ** 与单独 * 保持原文。码内 `**不嵌套**` 与 `</script>` 不逃逸。" },
+    { type: "paragraph", text: "**粗体** 与 *斜体*、_下划线斜体_、__下划线粗体__ 加 `行内码` 与 [站点](https://example.com/site)。标识符 foo_bar_baz 和 foo__bar__baz 保持原文。坏写法：[x](javascript:alert(1))、[y](//host/path)、[z]()、不成对 ** 与单独 * 保持原文。码内 `**不嵌套**` 与 `</script>` 不逃逸。hex 色值 #D8F36A 与 `#9EB9E5` 就地上色。" },
     { type: "list", items: [{ text: "清单项 **粗** 与 `码`" }] },
     { type: "code", caption: "代码 **题注**", lang: "js", filename: "a.js", code: "const s = '**not md**';" },
     { type: "diff", caption: "差异 *题注*", patch: "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new", note: "差异注 **粗**" },
@@ -39,6 +39,7 @@ const FN = String(() => {
     codes: inC("code").map(e => e.textContent),
     svgText: inC("svg text").map(e => e.textContent),
     links: inC("a").map(a => [a.getAttribute("href"), a.textContent]),
+    chips: inC("[data-color-chip]").map(e => [e.textContent, getComputedStyle(e.firstElementChild!).backgroundColor]),
     txt: document.body.innerText,
   }
 })
@@ -88,6 +89,8 @@ test("正文行内 Markdown：三风格渲染 strong/em/code/a，坏写法保持
     assert.ok(x.txt.includes("**not md**"), at + "代码本体被解析")
     // 安全：生成的链接里无 javascript: / 协议相对 href
     assert.ok(!x.links.some((l: any) => { const h = (l[0] ?? "").toLowerCase(); return h.startsWith("javascript:") || h.startsWith("//") }), at + "出现不安全 href：" + JSON.stringify(x.links))
+    // hex 色值就地上色：裸写与 code span 都渲染成色块 chip，原文本保留
+    assert.deepEqual(x.chips, [["#D8F36A", "rgb(216, 243, 106)"], ["#9EB9E5", "rgb(158, 185, 229)"]], at + "色块应显示原色并保留色值")
   }
 })
 

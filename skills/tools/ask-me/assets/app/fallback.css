@@ -1538,3 +1538,19 @@ textarea {
   overflow-x: auto;
   white-space: pre;
 }
+
+/* 正文里的 hex 色值（#D8F36A 这类）：色块就地显示实际颜色 */
+.color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  white-space: nowrap;
+}
+
+.color-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 0.15em;
+  box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.5);
+}

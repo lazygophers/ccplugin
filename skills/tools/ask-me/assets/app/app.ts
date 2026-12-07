@@ -488,6 +488,39 @@ function rewriteLocalLinks(host: HTMLElement): void {
 // 正则的第三条分支拦下，其余放行/拦截行为保持默认。
 const SANITIZE_URI_REGEXP = /^(?:(?:(?:f|ht)tps?|file|mailto|tel|callto|sms|cid|xmpp):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
 
+// 文本里的 hex 色值（#D8F36A、#9EB9E5 这类）就地显示成实际颜色：小色块 + 原文本，
+// 题干、背景、选项文字共用。链接文字里的 #锚点 不处理。
+const COLOR_HEX = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
+
+function applyColorChips(root: ParentNode): void {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const targets: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    COLOR_HEX.lastIndex = 0;
+    if (!COLOR_HEX.test(text.data)) continue;
+    if (text.parentElement?.closest('a, pre')) continue;
+    targets.push(text);
+  }
+  for (const text of targets) {
+    COLOR_HEX.lastIndex = 0;
+    const fragment = document.createDocumentFragment();
+    let last = 0;
+    let match: RegExpExecArray | null;
+    while ((match = COLOR_HEX.exec(text.data))) {
+      if (match.index > last) fragment.append(text.data.slice(last, match.index));
+      const chip = element('span', 'color-chip');
+      const swatch = element('span', 'color-swatch');
+      swatch.style.backgroundColor = match[0];
+      chip.append(swatch, document.createTextNode(match[0]));
+      fragment.append(chip);
+      last = match.index + match[0].length;
+    }
+    if (last < text.data.length) fragment.append(text.data.slice(last));
+    text.replaceWith(fragment);
+  }
+}
+
 async function renderProse(host: HTMLElement, source: string): Promise<void> {
   try {
     // marked 只负责结构，DOMPurify 负责把脚本和事件属性剥干净，两步都不能省。
@@ -509,6 +542,7 @@ async function renderProse(host: HTMLElement, source: string): Promise<void> {
       makePreviewable(frame, '代码块');
     }
     highlightCode(host);
+    applyColorChips(host);
   } catch (error) {
     reportClientError('markdown', error);
     // 渲染失败时保持纯文本：内容照样读得懂，答题不受影响。重试按钮是它的
@@ -1280,6 +1314,7 @@ function renderChoiceQuestion(card: HTMLElement, question: Question, answer: Dra
     const content = element('span', 'option-content');
     const title = element('span', 'option-label');
     title.append(element('span', '', option.text || ''));
+    applyColorChips(title);
     if (option.recommended) title.append(badge('推荐', 'recommended'));
     content.append(title);
     if (option.description) {
