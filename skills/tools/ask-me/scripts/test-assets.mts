@@ -96,4 +96,12 @@ export async function test() {
   assert.match(app, /highlightCode\(host\);\s*applyColorChips\(host\);/, 'renderProse 必须在代码高亮后跑 applyColorChips');
   assert.match(app, /applyColorChips\(title\);/, '选项文字必须过 applyColorChips');
   assert.match(css, /\.color-swatch \{/, 'fallback.css 必须有 .color-swatch 样式');
+
+  // diff 代码块超过 10 行自动折叠：只对选项描述开启（foldDiffs），阈值 10 行，
+  // details 默认收起；重试路径必须带上同一开关。
+  assert.match(app, /foldDiffs: true/, '选项描述必须开 foldDiffs');
+  assert.match(app, /if \(lineCount > 10\)/, '折叠阈值必须是 10 行');
+  assert.match(app, /element\('details', 'diff-fold'\)/, '折叠容器必须是 details.diff-fold');
+  assert.match(app, /renderProse\(host, source, foldLongDiffs\)/, '重试路径必须保留 foldLongDiffs');
+  assert.match(css, /\.diff-fold > summary \{/, 'fallback.css 必须有 .diff-fold summary 样式');
 }

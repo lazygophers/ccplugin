@@ -1554,3 +1554,16 @@ textarea {
   border-radius: 0.15em;
   box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.5);
 }
+
+/* diff 代码块超过 10 行自动折叠（仅选项描述）：summary 是展开开关 */
+.diff-fold > summary {
+  cursor: pointer;
+  color: var(--rich-muted, #888);
+  font-size: 13px;
+  padding: 4px 0;
+  user-select: none;
+}
+
+.diff-fold[open] > summary {
+  margin-bottom: 4px;
+}

@@ -521,7 +521,7 @@ function applyColorChips(root: ParentNode): void {
   }
 }
 
-async function renderProse(host: HTMLElement, source: string): Promise<void> {
+async function renderProse(host: HTMLElement, source: string, foldLongDiffs = false): Promise<void> {
   try {
     // marked 只负责结构，DOMPurify 负责把脚本和事件属性剥干净，两步都不能省。
     host.innerHTML = DOMPurify.sanitize(marked.parse(source, { gfm: true, breaks: true }) as string, { ALLOWED_URI_REGEXP: SANITIZE_URI_REGEXP });
@@ -540,6 +540,17 @@ async function renderProse(host: HTMLElement, source: string): Promise<void> {
       code.replaceWith(frame);
       frame.append(code);
       makePreviewable(frame, '代码块');
+      const diff = foldLongDiffs && code.querySelector('code.language-diff');
+      if (diff) {
+        // marked 会给代码块追加换行，只去掉这个换行，保留补丁中的空行。
+        const lineCount = (diff.textContent ?? '').replace(/\n$/, '').split('\n').length;
+        if (lineCount > 10) {
+          const fold = element('details', 'diff-fold');
+          const summary = element('summary', '', `Diff（${lineCount} 行）`);
+          frame.replaceWith(fold);
+          fold.append(summary, frame);
+        }
+      }
     }
     highlightCode(host);
     applyColorChips(host);
@@ -549,7 +560,7 @@ async function renderProse(host: HTMLElement, source: string): Promise<void> {
     // 补充，不是替代——按钮没被点之前，正文照样读得到、表单照样能提交。
     host.dataset.state = 'plain';
     host.textContent = source;
-    appendRetry(host, '正文排版', () => renderProse(host, source));
+    appendRetry(host, '正文排版', () => renderProse(host, source, foldLongDiffs));
     if (markdownWarned) return;
     markdownWarned = true;
     showToast('正文排版渲染失败，正文按纯文本显示');
@@ -558,7 +569,9 @@ async function renderProse(host: HTMLElement, source: string): Promise<void> {
 
 // 文本里的 ```mermaid 块渲染成图，其余部分按 Markdown 渲染再净化，绝不直出原始 HTML。
 // diagrams 为 false 时整段只走 Markdown——选项卡片一人一张图会挤得没法比较。
-function appendRichText(container: HTMLElement, text: string | undefined, { diagrams = true }: { diagrams?: boolean } = {}): HTMLElement {
+// foldDiffs：```diff 代码块超过 10 行时折叠（details 默认收起）；选项描述开它，
+// 题干与背景的 diff 不折——正文位置讲的就是这道题，默认展开读得下去。
+function appendRichText(container: HTMLElement, text: string | undefined, { diagrams = true, foldDiffs = false }: { diagrams?: boolean; foldDiffs?: boolean } = {}): HTMLElement {
   const value = text || '';
   const host = element('div', 'rich-text');
   container.append(host);
@@ -570,7 +583,7 @@ function appendRichText(container: HTMLElement, text: string | undefined, { diag
     const block = element('div', 'prose', trimmed);
     block.dataset.state = 'plain';
     host.append(block);
-    trackRichText(renderProse(block, trimmed));
+    trackRichText(renderProse(block, trimmed, foldDiffs));
   };
 
   if (!diagrams) {
@@ -1319,7 +1332,7 @@ function renderChoiceQuestion(card: HTMLElement, question: Question, answer: Dra
     content.append(title);
     if (option.description) {
       const description = element('span', 'option-description');
-      appendRichText(description, option.description, { diagrams: false });
+      appendRichText(description, option.description, { diagrams: false, foldDiffs: true });
       content.append(description);
     }
     if (option.recommended && option.reason) {
