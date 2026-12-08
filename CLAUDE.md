@@ -48,7 +48,7 @@ rsync -a --delete --exclude node_modules --exclude .ask-me skills/tools/<name>/ 
 
 编辑 `skills/**` 下的文件后，PostToolUse hook（`scripts/hooks/sync-skills-copy.mjs`）自动同步到 `~/.agents/skills/<name>/`，但只认 Edit/Write；Bash 写文件、build 产物不触发，收尾必须手动 rsync + `diff -rq`（见 `.claude/rules/tooling/skills-sync-hook-edit-write-only.md`）。
 
-本地同步后仍要 push。改名不走 update（只更新同名）：`npx skills remove <旧名>` + `npx skills add lazygophers/ccplugin --skill <新名> -g`，全仓改名清单见 `.claude/rules/tooling/skill-rename-checklist.md` 与 `docs/ask-me-migration.md`。
+本地同步后仍要 push。改名不走 update（只更新同名）：`npx skills remove <旧名>` + `npx skills add lazygophers/ccplugin --skill <新名> -g`，全仓改名清单见 `docs/ask-me-migration.md`。
 
 排查「改了怎么没生效」第一条命令：
 
