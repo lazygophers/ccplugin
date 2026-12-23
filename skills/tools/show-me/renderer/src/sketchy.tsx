@@ -6,7 +6,9 @@ import { EChartsView } from "@/echarts"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, sameDay, WmImg } from "@/chrome"
-import { depthOf, END_ID, Fold, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
+import { depthOf, END_ID, Fold, Heading, LongTable, anchor, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
+import { Zoomable } from "@/diagram-tools"
+import { t } from "@/lang"
 import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
 
 /* 手绘风：Excalidraw 白板（点阵画布、rough.js 马克笔描边与实色浅填充）+ xkcd 图表 + 视觉笔记（荧光笔、便利贴、编号圈） */
@@ -98,7 +100,8 @@ function SketchGraph({ block }: { block: GraphBlock }) {
   const [ref, cw] = useWidth<HTMLDivElement>()
   const g = fitGraph(block, w, h, 72, 36, cw, 12 / 14)
   return (
-    <div ref={ref} className="flex flex-col">
+    <Zoomable caption={block.caption}>
+    <div ref={ref} className="flex w-full flex-col">
     <svg viewBox={`0 0 ${g.width} ${g.height}`} className="w-full overflow-visible" style={{ maxWidth: g.width * 1.25 }} role="img" aria-label={block.edges.map(e => `${e.from} → ${e.to}`).join("，")}>
       {g.edges.map((e, i) => {
         const a = e.tb ? Math.PI / 2 : 0, L = 12
@@ -119,6 +122,7 @@ function SketchGraph({ block }: { block: GraphBlock }) {
       })}
     </svg>
     </div>
+    </Zoomable>
   )
 }
 
@@ -130,6 +134,7 @@ function XkcdBars({ block }: { block: ChartBlock }) {
   const y = (v: number) => H - B - (v / max) * (H - B - T)
   const ax: Options = { ...PEN, seed: 3 }
   return (
+    <Zoomable caption={block.caption}>
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[56rem] overflow-visible" role="img" aria-label={block.caption}>
       <Paths d={[...arrow(L, H - B, W - R + 6, H - B, 5), ...arrow(L, H - B, L, T - 18, 6)]} />
       <text x={L - 8} y={T - 22} textAnchor="end" fontSize={14} fill={INK}>{block.unit}</text>
@@ -154,12 +159,13 @@ function XkcdBars({ block }: { block: ChartBlock }) {
         </g>
       ))}
     </svg>
+    </Zoomable>
   )
 }
 
-function Point({ text, i }: { text?: string; i: number }) {
+function Point({ text }: { text?: string }) {
   if (!text) return null
-  return <p className="flex items-center gap-2 font-heading text-lg font-semibold"><Icon kind="bang" seed={300 + i} className="size-6" /><Mark><InlineText text={text} /></Mark></p>
+  return <p data-point className="font-heading text-lg font-semibold"><Mark><InlineText text={text} /></Mark></p>
 }
 
 export function SketchPage({ page }: { page: Page }) {
@@ -172,15 +178,15 @@ export function SketchPage({ page }: { page: Page }) {
       case "html": return <div className={`${measure} text-lg leading-8`}><HtmlFragment html={b.html} /></div>
       case "flow": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <FlowSvg block={b} />
-          <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("图", "Fig.")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "graph": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <SketchGraph block={b} />
-          <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("图", "Fig.")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "list": return (
         <ul className={`flex flex-col gap-2 ${measure} text-lg leading-8`}>
@@ -193,86 +199,86 @@ export function SketchPage({ page }: { page: Page }) {
         </ul>)
       case "stack": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <StackFig layers={b.layers} note={b.note} />
-          <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("图", "Fig.")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "wireframe": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <Wireframe regions={b.regions} />
             <ol className="flex flex-col gap-2 text-lg leading-7">
               {b.regions.map((r, j) => <li key={j}><span className="font-heading font-semibold">{circled(j)} {r.label}</span>　<InlineText text={r.detail} /></li>)}
             </ol>
           </div>
-          <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("图", "Fig.")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "codes": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <CodePanes panes={b.panes} wrap={(t, _l, body, k) => (
             <RoughBox seed={140 + k} className="h-full overflow-hidden p-2">
               <p className="px-3 pt-1 font-heading text-base opacity-70">{t}</p>
               <div className="[&_pre]:whitespace-pre-wrap [&_pre]:break-all">{body}</div>
             </RoughBox>)} />
-          <figcaption className="text-center text-base opacity-70">清单 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("清单", "Listing")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "kv":
       case "table": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
-            <table data-cards="bare" className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
+            <LongTable rows={b.rows.length}><table data-cards="bare" className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
               <thead><tr>{b.columns.map((c, k) => <th key={k} className="px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{k === 0 && <Evidence v={b.evidence?.[j]} />}{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
-            </table>
+            </table></LongTable>
           </RoughBox>
-          <figcaption className="text-center text-base opacity-70">表 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("表", "Table")} {n} · <InlineText text={b.caption} /></figcaption>
           {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] self-center px-5 py-3 text-base"><span data-note className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" /><InlineText text={b.note} /></span></RoughBox>}
         </figure>)
       case "chart": return (
         <figure className="flex flex-col items-center gap-4">
-          <div className="self-start"><Point text={b.point} i={i} /></div>
+          <div className="self-start"><Point text={b.point} /></div>
           {/* kind 缺省 / bar 用 xkcd 自绘柱状图；其余 kind 走 ECharts（sketch 下组件内用 svg2roughjs 转手绘，未装库时降级数据表） */}
           {(b.kind != null && b.kind !== "bar") || b.variant
             ? <div className="w-full"><EChartsView block={b} /></div>
             : <XkcdBars block={b} />}
-          <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("图", "Fig.")} {n} · <InlineText text={b.caption} /></figcaption>
           {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" /><InlineText text={b.note} /></span></RoughBox>}
         </figure>)
       case "image": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <RoughBox seed={i + 6} className="flex justify-center p-4"><WmImg page={page} src={b.src} alt={b.alt ?? b.caption} className="max-h-[36rem] max-w-full" /></RoughBox>
-          <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("图", "Fig.")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "code": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <RoughBox seed={i + 4} className="overflow-hidden p-2">
             <p className="px-3 pt-1 font-heading text-base opacity-70">{b.filename}</p>
             <Code code={b.code} lang={b.lang} />
           </RoughBox>
-          <figcaption className="text-center text-base opacity-70">清单 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("清单", "Listing")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
       case "diff": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <RoughBox seed={i + 5} className="overflow-hidden p-2">
-            <p className="px-3 pt-1 font-heading text-base opacity-70">diff</p>
+            <p className="px-3 pt-1 font-heading text-base opacity-70">{t("改动", "Changes")}</p>
             <DiffView block={b} />
           </RoughBox>
-          <figcaption className="text-center text-base opacity-70">清单 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("清单", "Listing")} {n} · <InlineText text={b.caption} /></figcaption>
           {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" /><InlineText text={b.note} /></span></RoughBox>}
         </figure>)
       case "mermaid": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <RoughBox seed={i + 5} className="overflow-hidden p-2">
             <MermaidView block={b} />
           </RoughBox>
-          <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
+          <figcaption className="text-center text-base opacity-70">{t("图", "Fig.")} {n} · <InlineText text={b.caption} /></figcaption>
           {b.note && <RoughBox seed={i + 9} fill={PLAIN} rotate={-1} className="max-w-[40em] px-5 py-3 text-base"><span className="flex gap-2"><Icon kind="bang" seed={i} className="size-5" /><InlineText text={b.note} /></span></RoughBox>}
         </figure>)
       case "callout": {
@@ -299,7 +305,7 @@ export function SketchPage({ page }: { page: Page }) {
         </div>)
       case "steps": return (
         <figure className="flex flex-col gap-4">
-          <Point text={b.point} i={i} />
+          <Point text={b.point} />
           <ol data-steps className={`flex flex-col gap-4 ${measure}`}>
             {b.items.map((s, j) => (
               <li key={`${j}-${s.title}`}>
@@ -317,7 +323,7 @@ export function SketchPage({ page }: { page: Page }) {
   }
 
   return (
-    <main className="flex flex-col gap-12 px-12 pb-16 pt-12 text-lg">
+    <div className="flex flex-col gap-12 px-12 pb-16 pt-12 text-lg">
       <header className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <h1 className="font-heading text-4xl leading-tight min-[1440px]:text-5xl">{page.title}</h1>
@@ -325,9 +331,9 @@ export function SketchPage({ page }: { page: Page }) {
           {page.subtitle && <p className="text-lg opacity-80">{page.subtitle}</p>}
         </div>
         <RoughBox seed={7} fill={FILLS[0]} rotate={-1} round={false} className="self-start px-6 py-4">
-          <p data-headpoint className="flex items-center gap-3 font-heading text-[28px] font-semibold leading-snug"><Icon kind="star" seed={8} className="size-8" /><InlineText text={page.summary.point} /></p>
+          <p data-headpoint className="flex items-center gap-3 font-heading text-[22px] font-semibold leading-snug sm:text-[28px]"><Icon kind="star" seed={8} className="hidden size-8 sm:block" /><InlineText text={page.summary.point} /></p>
         </RoughBox>
-        {page.summary.rootCause && <p data-rootcause className="flex items-center gap-2 font-heading text-lg"><Icon kind="bang" seed={9} className="size-6" /><Mark c={FILLS[3]}>根因：<InlineText text={page.summary.rootCause} /></Mark></p>}
+        {page.summary.rootCause && <p data-rootcause className="flex items-center gap-2 font-heading text-lg"><Icon kind="bang" seed={9} className="size-6" /><Mark c={FILLS[3]}>{t("根因：", "Root cause: ")}<InlineText text={page.summary.rootCause} /></Mark></p>}
         <ul data-headpoints className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {page.summary.points.map((p, j) => (
             <li key={`${j}-${p}`}>
@@ -345,8 +351,8 @@ export function SketchPage({ page }: { page: Page }) {
 
       <SectionGrid className="gap-x-12 gap-y-14">
         {secs.map((s, si) => (
-          <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">
-            <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <h2 className={`flex items-center gap-3 font-heading font-semibold ${s.part ? "text-4xl" : depthOf(s.n) ? "text-2xl" : "text-3xl"}`}><NumCircle n={s.n} seed={90 + si} size={s.part ? 56 : depthOf(s.n) ? 38 : 48} /><CellText text={s.title} /></h2>}>
+          <section key={si} id={secId(si)} className={"flex flex-col gap-7 " + anchor}>
+            <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <Heading n={s.n} className={`flex items-center gap-3 font-heading font-semibold ${s.part ? "text-4xl" : depthOf(s.n) ? "text-2xl" : "text-3xl"}`}><NumCircle n={s.n} seed={90 + si} size={s.part ? 56 : depthOf(s.n) ? 38 : 48} /><CellText text={s.title} /></Heading>}>
               {/* 自带手绘框形本的块（RoughBox 系）不再包第二层虚线框，其余块保留单层虚线框作分界 */}
               {s.items.map(it => <div key={it.i} data-block={it.b.type} className={SKETCH_FRAMED.has(it.b.type) || it.lead ? "" : "rounded-xl border-2 border-dashed border-foreground/50 p-4"}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">
@@ -357,13 +363,13 @@ export function SketchPage({ page }: { page: Page }) {
         ))}
       </SectionGrid>
 
-      {page.conclusion && <div id={END_ID} className="scroll-mt-6"><RoughBox seed={99} fill={FILLS[0]} rotate={-0.6} round={false} className="mx-auto w-full max-w-[60em] px-8 py-6">
-        <p className="flex items-start gap-3 text-2xl leading-relaxed"><Icon kind="star" seed={98} className="mt-1 size-8" /><span><span className="font-heading">一句话：</span><InlineText text={page.conclusion.replace(/^一句话[：:]\s*/, "")} /></span></p>
+      {page.conclusion && <div id={END_ID} className={anchor}><RoughBox seed={99} fill={FILLS[0]} rotate={-0.6} round={false} className="mx-auto w-full max-w-[60em] px-8 py-6">
+        <p className="flex items-start gap-3 text-2xl leading-relaxed"><Icon kind="star" seed={98} className="mt-1 size-8" /><span><span className="font-heading">{t("一句话：", "In short: ")}</span><InlineText text={page.conclusion.replace(/^一句话[：:]\s*/, "")} /></span></p>
       </RoughBox></div>}
 
-      {!secs.some(s => s.appendix) && <footer className="flex flex-col gap-1 text-sm opacity-70">
+      {page.references.length > 0 && !secs.some(s => s.appendix) && <footer className="flex flex-col gap-1 text-sm opacity-70">
         {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
       </footer>}
-    </main>
+    </div>
   )
 }

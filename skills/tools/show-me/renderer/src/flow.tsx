@@ -1,4 +1,5 @@
 import { useId } from "react"
+import { Zoomable } from "@/diagram-tools"
 import { BoxText, nodeBox, textW } from "@/figures"
 import { STYLE, type FlowEdge, type FlowNode } from "@/types"
 
@@ -69,6 +70,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
   const sw = sketch ? 2 : 1.2
   const mk = (fail: boolean) => uid + (fail ? "-f" : "-n")
   return (
+    <Zoomable caption={block.caption}>
     <div data-flow className="flex w-full justify-center">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" style={{ maxWidth: W * 1.25 }} role="img" aria-label={`${block.caption}：${edges.map(e => nodes.find(n => n.id === e.from)!.label + " → " + nodes.find(n => n.id === e.to)!.label + (e.label ? "（" + e.label + "）" : "")).join("；")}`}>
         <defs>
@@ -111,5 +113,6 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
         })}
       </svg>
     </div>
+    </Zoomable>
   )
 }

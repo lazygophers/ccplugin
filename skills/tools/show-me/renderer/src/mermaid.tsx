@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { cssColor, useThemeTick } from "@/echarts"
 import { DiagramTools } from "@/diagram-tools"
+import { t } from "@/lang"
 import { STYLE, type MermaidBlock } from "@/types"
 
 /* mermaid 图块：运行时读 window.mermaid（CLI 按需内联官方 dist，未装时降级显示源码）。
@@ -21,6 +22,7 @@ const LINE = STYLE === "terminal" ? "--muted-foreground" : "--border"
 export function MermaidView({ block }: { block: MermaidBlock }) {
   const ref = useRef<HTMLPreElement>(null)
   const [renderedSvg, setRenderedSvg] = useState<SVGSVGElement | null>(null)
+  const [failed, setFailed] = useState(false)
   const tick = useThemeTick()
   useEffect(() => {
     const el = ref.current
@@ -43,7 +45,7 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
         edgeLabelBackground: cssColor("--card", "#f5f5f5"),
         // timeline / gantt / sequence 的分区与任务配色：base 主题对这三类图的分区缺省值在深色下发黑，
         // 图是页面的一部分：分区/盒色只用主题表面色（卡片与 muted 面板交替），文字钉前景色，不用多色相糖果盘
-        ...Object.fromEntries(["primaryBorderColor", "lineColor", "sectionBorderColor", "taskBorderColor", "activeTaskBorderColor", "doneTaskBorderColor", "critBorderColor", "gridColor", "actorBorder", "actorLineColor", "activationBorderColor", "labelBoxBorderColor", "noteBorderColor"].map(k => [k, cssColor(LINE, "#888")])),
+        ...Object.fromEntries(["primaryBorderColor", "lineColor", "sectionBorderColor", "taskBorderColor", "activeTaskBorderColor", "doneTaskBorderColor", "gridColor", "actorBorder", "actorLineColor", "activationBorderColor", "labelBoxBorderColor", "noteBorderColor"].map(k => [k, cssColor(LINE, "#888")])),
         ...Object.fromEntries(["primaryTextColor", "textColor", "taskTextColor", "taskTextDarkColor", "taskTextOutsideColor", "actorTextColor", "signalTextColor", "labelTextColor", "loopTextColor", "noteTextColor"].map(k => [k, cssColor("--foreground", "#333")])),
         ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => ["cScale" + i, cssColor(i % 2 ? "--muted" : "--card", "#f5f5f5")])),
         ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => ["cScaleLabel" + i, cssColor("--foreground", "#333")])),
@@ -54,7 +56,8 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
         taskTextClickableColor: cssColor("--primary", "#888"),
         activeTaskBkgColor: cssColor("--muted", "#eee"),
         doneTaskBkgColor: cssColor("--muted", "#555"),
-        critBkgColor: cssColor("--destructive", "#c33"),
+        critBkgColor: cssColor("--muted", "#eee"),
+        critBorderColor: cssColor("--destructive", "#c33"),
         todayLineColor: cssColor("--primary", "#888"),
         actorBkg: cssColor("--card", "#222"),
         activationBkgColor: cssColor("--muted", "#eee"),
@@ -70,22 +73,27 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       if (cancelled) return
       const svg = el.querySelector("svg")
       if (!svg || !svg.viewBox.baseVal.width || !svg.viewBox.baseVal.height) return
-      svg.style.width = `${svg.viewBox.baseVal.width}px`
-      svg.style.maxWidth = "none"
+      // 屏幕放不下时整张缩小，不切掉右侧；看字用「放大查看」
+      svg.style.width = "100%"
+      svg.style.maxWidth = `${svg.viewBox.baseVal.width}px`
+      svg.style.height = "auto"
       svg.style.margin = "auto"
       setRenderedSvg(svg)
+      setFailed(false)
     }).catch(() => {
       if (!cancelled) {
         el.textContent = block.code
         setRenderedSvg(null)
+        setFailed(true)
       }
     })
     return () => { cancelled = true }
   }, [block, tick])
   return <>
-    <DiagramTools svg={renderedSvg} caption={block.caption} background={cssColor("--background", "#fff")} />
+    <DiagramTools svg={() => renderedSvg} caption={block.caption} background={cssColor("--background", "#fff")} />
+    {(failed || !window.mermaid) && <p role="status" className="py-2 text-sm">{t("图没有画出来，下面是它的文字描述。", "The diagram could not be drawn. Its text source is shown below.")}</p>}
     {window.mermaid
-      ? <pre ref={ref} data-mermaid="on" tabIndex={0} aria-label={`${block.caption}（Mermaid）`} className="mermaid overflow-auto py-2">{block.code}</pre>
+      ? <pre ref={ref} data-mermaid="on" role="group" aria-label={block.caption} className="mermaid overflow-auto py-2">{block.code}</pre>
       : <div data-mermaid="off" className="px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap">{block.code}</div>}
   </>
 }

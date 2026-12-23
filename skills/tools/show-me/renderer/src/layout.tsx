@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import type { Block, Kpi, Page } from "@/types"
 import { cn } from "@/lib/utils"
+import { t } from "@/lang"
 
 // 图、表、清单各自编号；三种风格共用同一套编号
 export function numbering(blocks: Block[]) {
@@ -42,7 +43,7 @@ export function Fold({ s, head, className, children }: { s: Section; head: React
   if (!s.appendix) return <>{head}{children}</>
   return (
     <details data-appendix>
-      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{head}<span className="text-sm opacity-70">附录 · 点击展开</span></summary>
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{head}<span className="text-sm opacity-70">{t("附录 · 点击展开", "Appendix · click to open")}</span></summary>
       <div className={className}>{children}</div>
     </details>
   )
@@ -126,7 +127,9 @@ export function InlineText({ text }: { text?: string }) {
 
 // 证据状态徽标：文字由 CSS 的 attr() 画出，不进正文文本节点（复制与读屏取正文时不夹带）
 export function Evidence({ v }: { v?: string }) {
-  return v ? <span data-evidence={v} role="note" aria-label={"证据状态：" + v} /> : null
+  if (!v) return null
+  const text = t(v, ({ 代码事实: "From code", 官方契约: "Official docs", 未证实: "Unverified" } as Record<string, string>)[v] ?? v)
+  return <span data-evidence={v} data-text={text} role="note" aria-label={t("证据状态：", "Evidence: ") + text} />
 }
 
 // 安全 HTML 片段：CLI 已按白名单清理（见 scripts/sanitize-html.mts），这里原样插入
@@ -140,22 +143,38 @@ export const END_ID = "sec-end"
 // 节层级：节号里的点数（"3.1" → 1），目录缩进与各风格标题字号共用
 export const depthOf = (n: number | string) => String(n).split(".").length - 1
 // depth：节号里的点数（"3.1" → 1），目录按它缩进；part 为 level:1 分部标题
+export const Heading = ({ n, className, children }: { n: number | string; className: string; children: ReactNode }) => {
+  const Tag = (["h2", "h3", "h4"] as const)[Math.min(depthOf(n), 2)]!
+  return <Tag className={className}>{children}</Tag>
+}
+// 锚点落点：窄屏给固定在顶端的目录栏让位
+export const anchor = "scroll-mt-[56px] lg:scroll-mt-[24px]"
 export type TocEntry = { id: string; num: string; label: string; depth?: number; part?: boolean }
 export const tocEntries = (page: Page): TocEntry[] => [
   ...sections(page.blocks).flatMap((s, si) => (s.title ? [{ id: secId(si), num: s.n ? s.n + "　" : "", label: s.title, depth: depthOf(s.n), part: s.part }] : [])),
-  ...(page.conclusion ? [{ id: END_ID, num: "", label: "结论" }] : []),
+  ...(page.conclusion ? [{ id: END_ID, num: "", label: t("结论", "Conclusion") }] : []),
 ]
 
-// 当前节：视口上部 30% 内最靠上的节
+// 当前节：已滚过视口顶部 LINE 像素处的最后一节；还没到第一节时为 undefined。每次滚动重算，点目录、往回滚、跳转都准确
+// 滚到页底时靠后的短节到不了顶部：刚点过的那一节优先，否则算最后一节
+const LINE = 64
 function useActive(ids: string[]) {
-  const [active, setActive] = useState(ids[0])
+  const [active, setActive] = useState<string>()
   useEffect(() => {
-    const io = new IntersectionObserver(es => {
-      const v = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
-      if (v) setActive(v.target.id)
-    }, { rootMargin: "0px 0px -70% 0px" })
-    ids.forEach(id => { const el = document.getElementById(id); if (el) io.observe(el) })
-    return () => io.disconnect()
+    const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity
+    const pick = () => {
+      let cur = ids.filter(id => top(id) <= LINE).pop()
+      if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
+        const hash = decodeURIComponent(location.hash.slice(1))
+        if (ids.includes(hash) && top(hash) > LINE && top(hash) < innerHeight) cur = hash
+        else if (scrollY > 0) cur = ids[ids.length - 1]
+      }
+      setActive(cur)
+    }
+    pick()
+    const events = ["scroll", "resize", "hashchange"]
+    events.forEach(e => addEventListener(e, pick, { passive: true }))
+    return () => events.forEach(e => removeEventListener(e, pick))
   }, [ids.join()])
   return active
 }
@@ -169,12 +188,12 @@ function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) 
         if (!segs.some(s => s.t === "text")) segs.unshift({ t: "text", v: "" })
         let numDone = false
         return (
-          <li key={e.id} style={e.depth ? { marginLeft: e.depth * 1.25 + "rem" } : undefined} className={cn("rounded-sm border-l-2 border-transparent px-2 py-1 leading-5 opacity-75 hover:opacity-100", e.part && "font-bold opacity-100", e.id === active && "border-primary font-bold text-primary opacity-100")}>
+          <li key={e.id} style={e.depth ? { marginLeft: e.depth * 1.25 + "rem" } : undefined} className={cn("rounded-sm border-l-2 border-transparent px-2 leading-5 opacity-75 lg:py-1 hover:opacity-100", e.part && "font-bold opacity-100", e.id === active && "border-primary font-bold text-primary opacity-100")}>
             {segs.map((sg, i) => {
               if (sg.t === "link") return <a key={i} href={sg.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{sg.v}</a>
               const num = numDone ? "" : e.num
               numDone = true
-              return <a key={i} href={"#" + e.id} aria-current={e.id === active ? "location" : undefined}>{num}{segmentContent(sg)}</a>
+              return <a key={i} href={"#" + e.id} className="inline-block py-3 lg:inline lg:py-0" aria-current={e.id === active ? "location" : undefined}>{num}{segmentContent(sg)}</a>
             })}
           </li>
         )
@@ -187,24 +206,44 @@ function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) 
 export function TocLayout({ page, children }: { page: Page; children: React.ReactNode }) {
   const entries = tocEntries(page)
   const active = useActive(entries.map(e => e.id))
+  const now = entries.find(e => e.id === active)
   return (
     <div data-toclayout className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="hidden border-r border-current/15 lg:block">
-        <nav data-toc="side" aria-label="目录" className="sticky top-0 max-h-svh overflow-y-auto px-4 py-8 font-heading text-sm">
-          <p className="mb-3 px-2 text-xs tracking-widest opacity-60">目录</p>
-          <TocList entries={entries} active={active} />
+        {/* 底部留白给固定在左下角的工具栏 */}
+        <nav data-toc="side" aria-label={t("目录", "Contents")} className="sticky top-0 max-h-svh overflow-y-auto px-4 pt-8 pb-20 font-heading text-sm">
+          <p className="mb-3 px-2 text-xs tracking-widest opacity-80">{t("目录", "Contents")}</p>
+          <TocList entries={entries} active={active ?? entries[0]?.id} />
         </nav>
       </aside>
       <div className="min-w-0">
-        <details data-toc="top" className="border-b border-current/15 px-8 py-3 font-heading text-sm lg:hidden">
-          <summary className="cursor-pointer">目录</summary>
-          <nav aria-label="目录" className="pt-2"><TocList entries={entries} /></nav>
+        {/* 窄屏：固定在屏幕顶端并显示当前节名，点选后收起 */}
+        <details data-toc="top" className="sticky top-0 z-40 border-b border-current/15 bg-background px-4 font-heading text-sm lg:hidden">
+          <summary className="cursor-pointer truncate py-3 leading-5">{t("目录", "Contents")}{now && <span data-toc-now className="opacity-80"> · {now.num}{mdSegments(now.label).map(s => s.v).join("")}</span>}</summary>
+          <nav aria-label={t("目录", "Contents")} className="max-h-[70svh] overflow-y-auto pb-2" onClick={e => { const a = (e.target as Element).closest("a"); if (a) a.closest("details")!.open = false }}><TocList entries={entries} active={active} /></nav>
         </details>
-        {children}
+        <main id="main" tabIndex={-1} className="outline-none">{children}</main>
       </div>
     </div>
   )
 }
+
+// 手机上超过 10 行的表先显示前 10 行（隐藏规则在 index.css，只在窄屏生效；打印时全部显示）
+export function LongTable({ rows, children }: { rows: number; children: ReactNode }) {
+  const [all, setAll] = useState(false)
+  if (rows <= 10) return children
+  return (
+    <div data-long={all ? "open" : "short"}>
+      {children}
+      <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="w-full border-t border-current/30 px-3 text-sm font-semibold underline underline-offset-4 sm:hidden print:hidden">
+        {all ? t("只看前 10 行", "Show the first 10 rows") : t(`展开全部 ${rows} 行（还有 ${rows - 10} 行）`, `Show all ${rows} rows (${rows - 10} more)`)}
+      </button>
+    </div>
+  )
+}
+
+// 一句话要点：三种风格都放在图表上方，当作这块图表的小标题
+export const pointOf = (b: Block) => ("point" in b && b.point) || undefined
 
 // 正文不限宽（用户要求）：measure 保留为空串占位，调用点模板引用不需逐处删
 export const measure = ""

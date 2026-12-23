@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useState } from "react"
 import { patternUrl, watermarkImage } from "@/watermark"
+import { CopyButton } from "@/figures"
+import { kindName, lang, setLang, t } from "@/lang"
 import { cn } from "@/lib/utils"
 import type { Page } from "@/types"
 
@@ -21,14 +23,14 @@ export function Authors({ page }: { page: Page }) {
 export const sameDay = ({ meta: m }: Page) => !!m.generated?.startsWith(m.date)
 
 // author：只有 terminal 风格把作者放在元信息行，paper / sketch 各有自己的作者位
-export function MetaLine({ page, className, author = false, generated = true }: { page: Page; className?: string; author?: boolean; generated?: boolean }) {
+export function MetaLine({ page, className, author = false, generated = true, kind = true }: { page: Page; className?: string; author?: boolean; generated?: boolean; kind?: boolean }) {
   const m = page.meta
   const items = [
     author && <span><Authors page={page} /></span>,
-    generated && m.generated && <span>生成于 <time>{m.generated}</time></span>,
-    m.version && <span>文档 v{m.version}</span>,
-    page.showme?.prev && <a href={page.showme.prev} className={link}>上一版 {page.showme.prev}</a>,
-    m.kind && <span>产物类型 {m.kind}</span>,
+    generated && m.generated && <span>{t("生成于", "Generated")} <time>{m.generated}</time></span>,
+    m.version && <span>{t("文档", "Document")} v{m.version}</span>,
+    page.showme?.prev && <a href={page.showme.prev} className={link}>{t("上一版", "Previous version")} {page.showme.prev}</a>,
+    kind && m.kind && <span>{t("类型", "Type")} {kindName(m.kind)}</span>,
     m.commit && <span>commit <code>{m.commit}</code></span>,
     m.status && <span className="rounded-sm border border-current/40 px-1.5 leading-5">{m.status}</span>,
   ].filter(Boolean)
@@ -43,9 +45,9 @@ export function MetaLine({ page, className, author = false, generated = true }: 
 export function PageFooter({ page }: { page: Page }) {
   const m = page.meta
   return (
-    <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-2">
+    <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-2 lg:pl-[17rem]">
       <span>{SKILL.name} v{page.showme?.version ?? "0.0.0"} · <a href={SKILL.url} className={link}>{SKILL.repo}</a></span>
-      <span className="sm:text-right">文档 v{m.version ?? 1}</span>
+      <span className="sm:text-right">{t("文档", "Document")} v{m.version ?? 1}</span>
     </footer>
   )
 }
@@ -84,12 +86,12 @@ export function Watermark({ page }: { page: Page }) {
   )
 }
 
-// 阅读器工具栏：字号 A−/A+（CSS 变量 --showme-zoom 缩放根字号，localStorage 持久化）与「复制源数据」
-// 窄屏（<1024px）放在顶部「目录」那一行右侧，不盖住正文；宽屏固定在右下角
+// 阅读器工具栏：字号 A−/A+（CSS 变量 --showme-zoom 缩放根字号，localStorage 持久化）、「复制源数据」与界面语言切换
+// 窄屏（<1024px）放在顶部「目录」那一行右侧，随页面滚走；宽屏固定在左侧目录栏底部，两处都不盖住正文与页脚
 // （源数据 = CLI 内嵌在 #source-data 的完整内容 JSON，复制后可再交给 show-me render 重渲染）；打印时由 index.css @media print 隐藏
 const ZOOM_KEY = "showme-zoom", ZOOM_MIN = 0.8, ZOOM_MAX = 1.4, ZOOM_STEP = 0.15
 
-export function Toolbar() {
+export function Toolbar({ onLang }: { onLang: () => void }) {
   const [zoom, setZoom] = useState(() => {
     const v = parseFloat(localStorage.getItem(ZOOM_KEY) ?? "")
     return v >= ZOOM_MIN && v <= ZOOM_MAX ? v : 1
@@ -98,27 +100,15 @@ export function Toolbar() {
     document.documentElement.style.setProperty("--showme-zoom", String(zoom))
     localStorage.setItem(ZOOM_KEY, String(zoom))
   }, [zoom])
-  const copySource = () => {
-    // 优先复制内嵌的完整内容 JSON；旧产物无 #source-data 时回落 #page-data（处理后的页面数据）
-    const t = document.getElementById("source-data")?.textContent ?? document.getElementById("page-data")?.textContent ?? ""
-    const fallback = () => {
-      const ta = document.createElement("textarea")
-      ta.value = t
-      document.body.appendChild(ta)
-      ta.select()
-      document.execCommand("copy")
-      ta.remove()
-    }
-    // file:// 下 navigator.clipboard 可能不存在：直接短路到 execCommand 兜底，不吃 TypeError
-    const write = navigator.clipboard?.writeText?.bind(navigator.clipboard)
-    if (write) write(t).catch(fallback)
-    else fallback()
-  }
+  // 优先复制内嵌的完整内容 JSON；旧产物无 #source-data 时回落 #page-data（处理后的页面数据）
+  const source = () => document.getElementById("source-data")?.textContent ?? document.getElementById("page-data")?.textContent ?? ""
+  const item = "px-2 py-1 whitespace-nowrap hover:bg-muted"
   return (
-    <div data-toolbar className="absolute top-1.5 right-4 z-50 flex lg:fixed lg:top-auto lg:bottom-4 items-center gap-1 rounded-md border border-current/30 bg-background/90 p-1 shadow" style={{ fontSize: "12px" }}>
-      <button data-zoom="out" aria-label="缩小字号" className="px-2 py-1 hover:bg-muted" onClick={() => setZoom(z => Math.max(ZOOM_MIN, +(z - ZOOM_STEP).toFixed(2)))}>A−</button>
-      <button data-zoom="in" aria-label="放大字号" className="px-2 py-1 hover:bg-muted" onClick={() => setZoom(z => Math.min(ZOOM_MAX, +(z + ZOOM_STEP).toFixed(2)))}>A+</button>
-      <button data-copy-source aria-label="复制源数据" className="px-2 py-1 hover:bg-muted" onClick={copySource}>复制源数据</button>
+    <div data-toolbar className="absolute top-0 right-2 z-50 flex items-center gap-1 bg-background lg:fixed lg:top-auto lg:right-auto lg:bottom-0 lg:left-0 lg:w-[calc(15rem-1px)] lg:justify-center lg:border-t lg:border-current/15 lg:p-2" style={{ fontSize: "12px" }}>
+      <button data-zoom="out" aria-label={t("缩小字号", "Smaller text")} className={item} onClick={() => setZoom(z => Math.max(ZOOM_MIN, +(z - ZOOM_STEP).toFixed(2)))}>A−</button>
+      <button data-zoom="in" aria-label={t("放大字号", "Larger text")} className={item} onClick={() => setZoom(z => Math.min(ZOOM_MAX, +(z + ZOOM_STEP).toFixed(2)))}>A+</button>
+      <CopyButton data-copy-source text={source} label={t("复制源数据", "Copy source")} className={item} />
+      <button data-lang-toggle aria-label={t("Switch to English", "切换到中文")} lang={lang() === "zh" ? "en" : "zh-CN"} className={item} onClick={() => { setLang(lang() === "zh" ? "en" : "zh"); onLang() }}>{t("EN", "中文")}</button>
     </div>
   )
 }

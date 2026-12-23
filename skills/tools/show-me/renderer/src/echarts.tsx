@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { lang, t } from "@/lang"
 import { STYLE, type ChartBlock, type TreeNode } from "@/types"
 
 /* ECharts 图表块：运行时读 window.echarts + window.showmeOption（CLI 按需内联 lib-echarts 包，未装时降级数据表）。
@@ -34,7 +35,7 @@ export function useThemeTick() {
 function FallbackTable({ b }: { b: ChartBlock }) {
   const tree = !!b.tree?.length
   const rel = !tree && (b.kind === "sankey" || b.kind === "graph" || !b.series?.length || !b.data?.length)
-  const cols = tree ? ["节点", "值"] : rel ? ["起点", "终点", "量"] : ["分类", ...b.series.map(s => s.label)]
+  const cols = tree ? [t("节点", "Node"), t("值", "Value")] : rel ? [t("起点", "From"), t("终点", "To"), t("量", "Amount")] : [t("分类", "Category"), ...b.series.map(s => s.label)]
   const flat = (ns: TreeNode[], p = ""): string[][] => ns.flatMap(n => [[p + n.name, n.value == null ? "" : String(n.value)], ...flat(n.children ?? [], p + n.name + " / ")])
   const rows = tree ? flat(b.tree!) : rel
     ? (b.links ?? []).map(l => [l.source, "→ " + l.target, l.value == null ? "" : String(l.value) + " " + b.unit])
@@ -45,7 +46,7 @@ function FallbackTable({ b }: { b: ChartBlock }) {
         <thead><tr>{cols.map((c, k) => <th key={k} className="border-b px-3 py-1.5 font-semibold">{c}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i} className="border-b border-border/40">{r.map((v, j) => <td key={j} className="px-3 py-1.5">{v}</td>)}</tr>)}</tbody>
       </table>
-      <p className="px-3 pt-2 text-xs opacity-70">第三方图表库未安装，显示为数据表。</p>
+      <p className="px-3 pt-2 text-xs opacity-70">{t("第三方图表库未安装，显示为数据表。", "The chart library is not installed, so the data is shown as a table.")}</p>
     </div>
   )
 }
@@ -53,7 +54,7 @@ function FallbackTable({ b }: { b: ChartBlock }) {
 // ECharts 图表；sketch 风且 svg2roughjs 可用时把 ECharts 的 SVG 转成手绘线条
 export function EChartsView({ block }: { block: ChartBlock }) {
   const ref = useRef<HTMLDivElement>(null)
-  const tick = useThemeTick()
+  const tick = useThemeTick(), l = lang()
   useEffect(() => {
     const el = ref.current
     if (!el || !window.echarts) return
@@ -71,8 +72,8 @@ export function EChartsView({ block }: { block: ChartBlock }) {
       if (src) { s2r.svg = src; void s2r.sketch().then(() => { if (src.parentElement) src.parentElement.style.display = "none" }) }
     }
     return () => chart.dispose()
-    // tick 变化（深浅切换）时按新配色重渲
-  }, [block, tick])
+    // tick 变化（深浅切换）或切换语言时重渲
+  }, [block, tick, l])
   if (!window.echarts) return <FallbackTable b={block} />
     return <div ref={ref} data-echarts="on" className="h-72 w-full" />
 }

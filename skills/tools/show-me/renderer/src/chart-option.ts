@@ -1,6 +1,7 @@
 // chart 块 → ECharts option。只进 lib-echarts 按需包（不进页面模板）：普通页面不为图表选项构建代码付体积。
 // 配色读当前主题实际色值；variant 为逗号分隔的变种名（合法值见 scripts/show-me.mts::CHART_VARIANTS）。
 import type { ChartBlock, TreeNode } from "./types"
+import { t } from "./lang"
 import { cssColor } from "./css-color"
 import type { Builder, Ctx } from "./ext/reg"
 
@@ -59,7 +60,7 @@ const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: 
   const extKey = [b.kind + ":" + [...vs].join(","), ...[...vs].map(v => b.kind + ":" + v), b.kind ?? "bar"].find(k => EXT_KEYS.includes(k))
   if (extKey) {
     const build = (window as unknown as { showmeExt?: Record<string, Builder> }).showmeExt?.[extKey]
-    if (!build) return { title: { text: "缺少图表扩展包：" + extKey, textStyle: { color: fg, fontSize: 14 } } }
+    if (!build) return { title: { text: t("缺少图表扩展包：", "Missing chart extension: ") + extKey, textStyle: { color: fg, fontSize: 14 } } }
     const ctx: Ctx = { b, has, cs, fg, muted, line, bg, bad, cats, raw, items: bySeries, catAxis, valAxis, base, grid, legend }
     return build(ctx)
   }
@@ -156,7 +157,7 @@ const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: 
         grid: [{ ...gridFor(mas.length > 0), height: "46%" }, { ...grid, top: "70%", height: "18%" }],
         xAxis: [catAxis(cats(), { gridIndex: 0, axisLabel: { show: false } }), catAxis(cats(), { gridIndex: 1 })],
         yAxis: [valAxis({ gridIndex: 0, scale: true }), valAxis({ gridIndex: 1, name: undefined, splitNumber: 2 })],
-        series: [candle, ...maSeries, { name: "量", type: "bar", data: b.data.map((d, i) => ({ value: Number(d[key(4)]), itemStyle: { color: rows[i][1] >= rows[i][0] ? cs[0] : cs[1] } })) }]
+        series: [candle, ...maSeries, { name: t("量", "Volume"), type: "bar", data: b.data.map((d, i) => ({ value: Number(d[key(4)]), itemStyle: { color: rows[i][1] >= rows[i][0] ? cs[0] : cs[1] } })) }]
           .map(s => ({ ...s, xAxisIndex: s.type === "bar" ? 1 : 0, yAxisIndex: s.type === "bar" ? 1 : 0 })) }
     }
     case "themeRiver":
@@ -180,9 +181,9 @@ const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: 
         run = next
       }
       const bar = (name: string, data: (number | null)[], color: string) => ({ name, type: "bar", stack: "w", data, itemStyle: { color }, label: { show: true, position: "inside", color: bg } })
-      return { ...cart(cats(), {}, false, true), legend: { top: 0, textStyle: { color: muted }, data: ["增加", "减少", "合计"] }, series: [
+      return { ...cart(cats(), {}, false, true), legend: { top: 0, textStyle: { color: muted }, data: [t("增加", "Increase"), t("减少", "Decrease"), t("合计", "Total")] }, series: [
         { name: "底座", type: "bar", stack: "w", data: base0, itemStyle: { color: "transparent" }, silent: true, tooltip: { show: false } },
-        bar("增加", up, cs[1]), bar("减少", down, bad), bar("合计", tot, cs[0]),
+        bar(t("增加", "Increase"), up, cs[1]), bar(t("减少", "Decrease"), down, bad), bar(t("合计", "Total"), tot, cs[0]),
       ] }
     }
     case "bullet": {

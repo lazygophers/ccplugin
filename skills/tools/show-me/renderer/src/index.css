@@ -67,7 +67,7 @@
     --muted-foreground: oklch(0.556 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
+    --destructive: oklch(0.5 0.2 27);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
@@ -82,7 +82,7 @@
     --diff-del: oklch(0.5 0.17 25);
     --diff-del-bg: oklch(0.55 0.19 25 / 0.12);
     /* callout / 状态徽标三档语义色：warn 警示、info 中性、ok 肯定；深色档在下方统一提亮 */
-    --tone-warn: oklch(0.55 0.14 75);
+    --tone-warn: oklch(0.5 0.13 75);
     --tone-info: oklch(0.5 0.12 260);
     --tone-ok: oklch(0.5 0.13 150);
     --tone-bad: oklch(0.5 0.17 25);
@@ -102,11 +102,14 @@
 :root:where([data-theme="dark"]) { color-scheme: dark; }
 :root:where([data-theme="auto"]) { color-scheme: light dark; }
 /* 语义色深色档：中亮度值在深底上偏暗，统一提亮 */
-:root:where([data-theme="dark"]) {
-    --tone-warn: oklch(0.75 0.13 75);
-    --tone-info: oklch(0.72 0.1 260);
-    --tone-ok: oklch(0.72 0.12 150);
-    --tone-bad: oklch(0.7 0.15 25);
+:root {
+    @variant dark {
+        --tone-warn: oklch(0.75 0.13 75);
+        --tone-info: oklch(0.72 0.1 260);
+        --tone-ok: oklch(0.72 0.12 150);
+        --tone-bad: oklch(0.7 0.15 25);
+        --destructive: oklch(0.75 0.15 25);
+    }
 }
 
 /* 阅读器字号缩放：工具栏写 --showme-zoom，根字号随之缩放（工具栏自身用 px 不随动） */
@@ -123,8 +126,8 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-badge="bad"] { color: var(--tone-bad); }
 [data-badge="warn"] { color: var(--tone-warn); }
 
-/* 证据状态徽标：文字来自 data-evidence，不在 DOM 文本里 */
-[data-evidence]::before { content: attr(data-evidence); }
+/* 证据状态徽标：文字来自 data-text，不在 DOM 文本里 */
+[data-evidence]::before { content: attr(data-text); }
 [data-evidence] { display: inline-block; margin-right: 0.5em; padding: 0 0.45em; border: 1px solid currentColor; border-radius: 0.25em; font-size: 0.72em; font-weight: 600; line-height: 1.5; vertical-align: 0.1em; white-space: nowrap; }
 [data-evidence="代码事实"] { color: var(--tone-ok); }
 [data-evidence="官方契约"] { color: var(--tone-info); }
@@ -143,6 +146,15 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 .show-me-html a { text-decoration: underline; text-underline-offset: 2px; }
 .show-me-html abbr[title] { text-decoration: underline dotted; }
 .show-me-html p + p { margin-top: 0.5em; }
+
+/* 键盘焦点：用前景色画实线框，各风格深浅都看得清 */
+:focus-visible { outline: 2px solid var(--foreground) !important; outline-offset: 2px; }
+#main:focus-visible { outline: none !important; }
+
+/* 触屏宽度：按钮与页签至少 44px，手指点得准 */
+@media (max-width: 1023.98px) {
+    [data-content] button { min-width: 44px; min-height: 44px; }
+}
 
 /* 打印：隐藏工具栏与目录，保留色块背景 */
 @media print {
@@ -228,13 +240,13 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
     --strong-4: #e03131;
     --code-bg: transparent;
     --code-kw: #1971c2;
-    --code-str: #2f9e44;
+    --code-str: #237a34;
     --code-com: oklch(0.55 0 0);
-    --code-fn: #e03131;
-    --code-num: #f08c00;
-    --diff-add: #2f9e44;
+    --code-fn: #c92a2a;
+    --code-num: #a35200;
+    --diff-add: #237a34;
     --diff-add-bg: #2f9e4426;
-    --diff-del: #e03131;
+    --diff-del: #c92a2a;
     --diff-del-bg: #e0313126;
     /* 深色：Excalidraw 暗色画布 #121212、浅墨；填充换成同色相的深色块，强调色换成浅色档，浅墨压在深色块上仍可读 */
     @variant dark {
@@ -370,9 +382,16 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
     table[data-cards] tr { border-bottom: 1px solid color-mix(in oklab, currentColor 30%, transparent); padding: 0.5rem 0.75rem; }
     table[data-cards] tr:last-child { border-bottom: 0; }
     table[data-cards] td { padding: 0.25rem 0; white-space: normal; overflow-wrap: anywhere; }
-    table[data-cards] td::before { content: attr(data-label); display: block; font-size: 0.8em; font-weight: 600; opacity: 0.7; }
+    /* 首列作这一组的小标题，不带字段名；其余字段名与内容同一行 */
+    table[data-cards] td:first-child { font-size: 1.05em; font-weight: 700; }
+    table[data-cards] td:not(:first-child)::before { content: attr(data-label); display: inline; margin-right: 0.75em; font-size: 0.85em; font-weight: 600; opacity: 0.75; }
     /* 卡片模式下清零网格单元格框线（选择器带 [data-style] 压过各风格规则） */
     [data-style] table[data-cards] :is(th, td) { border: 0; }
+}
+
+/* 长表在手机上先只显示前 10 行（layout.tsx::LongTable）；打印时不隐藏 */
+@media screen and (max-width: 639.98px) {
+    [data-long="short"] table[data-cards] tbody tr:nth-child(n + 11) { display: none; }
 }
 
 /* 科研风：上一块以横线收尾、下一块又以横线开头时，只留一条 */

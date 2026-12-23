@@ -328,7 +328,7 @@ test("长链 flow（自绘 SVG）在 1920 宽下节点文字显示字号 ≥12px
     const p = join(sb.root, style + "-probe.html")
     const src = readFileSync(JSON.parse(r.stdout).path, "utf8"), body = src.lastIndexOf("</body>")
     writeFileSync(p, src.slice(0, body) + PROBE + src.slice(body))
-    const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + style), "--window-size=1920,1080", "--virtual-time-budget=30000", "--dump-dom", "file://" + p],
+    const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--accept-lang=zh-CN", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + style), "--window-size=1920,1080", "--virtual-time-budget=30000", "--dump-dom", "file://" + p],
       { timeout: 90000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
     const m = /data-probe="([^"]*)"/.exec(dom)
     assert.ok(m, style + "：未取到探针结果")
@@ -507,8 +507,8 @@ test("config list：每行生效值+来源（项目/全局/默认）+可选值�
   assert.equal(run(sb, ["config", "list", "--project"]).status, 2)
 })
 
-// 各风格专有组件的文案标记：paper::PaperPage「TECHNICAL NOTE」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」
-const STYLE_MARK = { paper: "TECHNICAL NOTE", sketch: "一句话：", terminal: "~/docs/" }
+// 各风格专有组件的文案标记：paper::PaperPage「深红 = 最大值」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」
+const STYLE_MARK = { paper: "深红 = 最大值", sketch: "一句话：", terminal: "~/docs/" }
 test("单风格打包：每份模板只含本风格组件、无风格切换控件；老配置里的 switcher 忽略并提示", () => {
   for (const style of sm.STYLES) {
     const tpl = readFileSync(sm.template(style), "utf8")
@@ -529,7 +529,7 @@ test("单风格打包：每份模板只含本风格组件、无风格切换控�
 // ---------- 多位作者；作者名全页只出现一次 ----------
 const MULTI = [{ name: "作者甲", url: "https://example.com/a" }, { name: "作者乙" }]
 const LINK = 'class="underline decoration-current/40 underline-offset-2 hover:decoration-current"'
-const dumpDom = (sb: Sandbox, html: string): Promise<string> => new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--virtual-time-budget=3000", "--dump-dom", "file://" + html],
+const dumpDom = (sb: Sandbox, html: string): Promise<string> => new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--accept-lang=zh-CN", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--virtual-time-budget=3000", "--dump-dom", "file://" + html],
   { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
 // 可见文字：去掉 <head>（隐水印 meta）、<script>（页面数据）与 style 属性（显性水印背景）
 const visible = (dom: string) => dom.replace(/<head>[\s\S]*?<\/head>/, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/ style="[^"]*"/g, "")
@@ -708,11 +708,13 @@ test("无配置：页面无显性水印，隐水印四项（meta、零宽、背�
 // ---------- 可读性：步骤正文、结论前缀、作者行对比度、表图 point/note、水印层序、页头字号 ----------
 // 页内探针：渲染稳定后把 fn() 的 JSON 结果写进 body 的 data-res
 // 内联库（mermaid 等）源码里也含 </body>，探针必须插在最后一处 </body> 前，delay / budget 供重库页面调大
-const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900", delay = 1500, budget = 4000, pre = ""): Promise<any> => {
+const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900", delay = 1500, budget = 4000, pre = "", early = false): Promise<any> => {
   const p = html.replace(/\.html$/, "-probe.html")
   const src = readFileSync(html, "utf8"), i = src.lastIndexOf("</body>")
-  writeFileSync(p, src.slice(0, i) + (pre ? "<script>" + pre + "</script>" : "") + "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + fn + ")()))," + delay + ")</script>" + src.slice(i))
-  return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=" + budget, "--dump-dom", "file://" + p],
+  // early：pre 要赶在页面脚本之前执行时插到 <head> 开头；fn 可返回 Promise
+  const head = early ? src.slice(0, i).replace("<head>", () => "<head><script>" + pre + "</script>") : src.slice(0, i) + (pre ? "<script>" + pre + "</script>" : "")
+  writeFileSync(p, head + "<script>setTimeout(async()=>{let r;try{r=await(" + fn + ")()}catch(e){r={error:String(e)}}document.body.setAttribute('data-res',JSON.stringify(r))}," + delay + ")</script>" + src.slice(i))
+  return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--accept-lang=zh-CN", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=" + budget, "--dump-dom", "file://" + p],
     { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => {
       if (e) return no(e)
       const m = /data-res="([^"]*)"/.exec(out!)
@@ -873,7 +875,7 @@ const TYPO_FN = String(() => {
     cpl: lead ? lead.getBoundingClientRect().width / parseFloat(getComputedStyle(lead).fontSize) : 0,
     fills: [...new Set(all("path").map(p => p.getAttribute("fill")).filter(f => f && f.startsWith("var(--fill-")))],
     steps: lis.length, stepsDown: lis.every((t, i) => !i || t > lis[i - 1]),
-    td: td && { display: getComputedStyle(td).display, label: getComputedStyle(td, "::before").content },
+    td: td && { display: getComputedStyle(td).display, label: getComputedStyle(td.nextElementSibling!, "::before").content, first: getComputedStyle(td, "::before").content },
     thead: getComputedStyle(document.querySelector("table[data-cards] thead")!).display,
     hscroll: document.documentElement.scrollWidth - innerWidth, width: innerWidth,
     dots: getComputedStyle(document.body).backgroundImage,
@@ -906,7 +908,7 @@ test("排版：代码块换行无横向溢出；正文不限宽填满宽栏；�
     assert.equal(wide.td.display, "table-cell", at + "宽屏仍是表格")
     assert.ok(narrow.width < 640, at + "窄屏探针宽度 " + narrow.width)
     assert.deepEqual([narrow.td.display, narrow.thead], ["block", "none"], at + "窄屏表格转卡片")
-    assert.match(narrow.td.label, /位置/, at + "卡片字段名取表头")
+    assert.match(narrow.td.label, /原文/, at + "卡片字段名取表头"); assert.equal(narrow.td.first, "none", at + "首列作小标题，不带字段名")
     assert.ok(narrow.hscroll <= 0, at + "窄屏横向滚动 " + narrow.hscroll)
     if (style === "sketch") {
       assert.deepEqual(wide.fills.filter((x: string) => x !== "var(--fill-1)"), [], at + "手绘风只留 --fill-1：" + wide.fills)
@@ -1409,7 +1411,7 @@ test("工具栏：A+ 放大根字号并持久化、复制源数据写剪贴板�
     'setTimeout(()=>document.body.setAttribute("data-res",JSON.stringify({rootFs:parseFloat(getComputedStyle(document.documentElement).fontSize),zoom:document.documentElement.style.getPropertyValue("--showme-zoom"),stored:localStorage.getItem("showme-zoom"),copied:window.__copied||0,err:window.__err||null})),600)},600)}catch(e){window.__err=String(e)}},1500)</script>'
   const path = join(sb.root, "ui2.html")
   writeFileSync(path, html.replace("</body>", UI + "</body>"))
-  const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-ui"), "--window-size=1280,900", "--virtual-time-budget=6000", "--dump-dom", "file://" + path],
+  const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--accept-lang=zh-CN", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-ui"), "--window-size=1280,900", "--virtual-time-budget=6000", "--dump-dom", "file://" + path],
     { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
   const m = /data-res="([^"]*)"/.exec(dom)
   assert.ok(m, "未取到探针结果")
@@ -2085,7 +2087,7 @@ const POLISH3_FN = String(() => {
   }
 })
 
-test("页面细节：图线看得清、标题大于结论、表格无第二圈外框、日期与 Mermaid 字样各一处、窄屏工具栏不盖正文", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+test("页面细节：图线看得清、标题大于结论、表格无第二圈外框、日期一处、无 Mermaid 字样、窄屏工具栏不盖正文", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
   const body = { blocks: [{ type: "heading", text: "节" }, { type: "table", caption: "表", point: "p", columns: ["甲", "乙"], rows: [["1", "2"], ["3", "4"]] }, { type: "mermaid", caption: "流程", code: FLOW_MMD }, { type: "flow", caption: "链路", nodes: [{ id: "a", label: "甲", detail: "a" }, { id: "b", label: "乙", detail: "b" }] }] }
   const fails: string[] = [], ok = (pass: boolean, msg: string) => { if (!pass) fails.push(msg) }
   for (const style of sm.STYLES) for (const theme of ["dark", "light"]) {
@@ -2103,13 +2105,93 @@ test("页面细节：图线看得清、标题大于结论、表格无第二圈�
       if (style !== "paper") ok(x.cell.join() === "0px,0px", at + "表格外框与外层框重复 " + x.cell)
       else ok(x.rule === "0px", at + "两图之间有两条横线")
       ok(x.today === 1, at + "日期出现 " + x.today + " 次")
-      ok(x.mermaid === 1, at + "Mermaid 字样 " + x.mermaid + " 次")
+      ok(x.mermaid === 0, at + "Mermaid 字样 " + x.mermaid + " 次")
       ok(x.dots === 0, at + "窗口标题栏有装饰圆点 " + x.dots)
       if (size.startsWith("500")) ok(x.pos === "absolute" && x.clear, at + "工具栏盖住正文")
-      else ok(x.pos === "fixed", at + "宽屏工具栏固定右下角")
+      else ok(x.pos === "fixed", at + "宽屏工具栏固定在目录栏底部")
     }
   }
   assert.deepEqual(fails, [])
+})
+
+// ---------- 设计评审修复：目录高亮、手机端图与长表、放大窗口、界面语言、无障碍结构 ----------
+const REVIEW_FN = String(async () => {
+  const q = (s: string) => document.querySelector(s) as HTMLElement | null, all = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[]
+  const wait = () => new Promise(r => setTimeout(r, 200))
+  const phone = innerWidth < 640, cur = () => q('[data-toc="side"] [aria-current]')?.getAttribute("href")
+  const links = all('[data-toc="side"] a[href^="#"]').map(a => a.getAttribute("href")!)
+  const click: string[] = [], up: string[] = []
+  if (!phone) {
+    for (const h of links) { location.hash = h; dispatchEvent(new Event("scroll")); await wait(); if (cur() !== h) click.push(h + "→" + cur()) }
+    history.replaceState(null, "", location.pathname)
+    for (const h of [...links].reverse()) { scrollTo(0, scrollY + q(h)!.getBoundingClientRect().top - 24); dispatchEvent(new Event("scroll")); await wait(); const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2; if (!atEnd && cur() !== h) up.push(h + "→" + cur()) }
+  }
+  scrollTo(0, 2000); dispatchEvent(new Event("scroll")); await wait()
+  const top = q('[data-toc="top"]')!, rows = all('[data-block="table"] tbody tr')
+  const out: Record<string, unknown> = {
+    click, up, stuck: [top.getBoundingClientRect().top, !!q("[data-toc-now]")],
+    heads: all("[id^='sec-'] :is(h2, h3)").map(h => h.tagName + h.textContent), main: all("main").length, asides: all("main aside").length,
+    kicker: document.body.innerText.includes("评审"), refs: /参考文献|References/.test(document.body.innerText),
+    longShown: rows.filter(r => r.checkVisibility()).length, first: getComputedStyle(q('[data-block="table"] td')!, "::before").content,
+    small: all("[data-content] button").filter(b => b.checkVisibility() && Math.min(b.offsetHeight, b.offsetWidth) < 44).map(b => b.textContent),
+    mermaid: (e => e && e.scrollWidth - e.clientWidth)(q("[data-mermaid=on]")), point: all("[data-point]").map(e => e.textContent),
+  }
+  const zoom = all("button").filter(b => b.textContent === "放大查看" && b.checkVisibility())
+  out.zooms = zoom.length
+  zoom[0]!.click(); await wait()
+  const dlg = q("dialog[open]")!, box = dlg.querySelector("[role=region]")!.getBoundingClientRect(), pic = dlg.querySelector("svg, img")!.getBoundingClientRect()
+  out.fit = [box.top - pic.top, pic.bottom - box.bottom, box.left - pic.left, pic.right - box.right].map(Math.round)
+  out.scale = parseFloat(dlg.querySelector("output")!.textContent!); out.focus = document.activeElement!.textContent
+  ;(dlg as HTMLDialogElement).close()
+  q("[data-long] > button")?.click(); await wait(); out.longAll = rows.filter(r => r.checkVisibility()).length
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.resolve() }, configurable: true })
+  const copy = q("[data-copy-source]")!; copy.click(); await wait(); out.copied = copy.textContent
+  out.lang = document.documentElement.dataset.lang
+  q("[data-lang-toggle]")?.click(); await wait()
+  out.en = [q('[data-toc="side"] p')!.textContent, document.documentElement.dataset.lang, localStorage.getItem("showme-lang")]
+  // 切到英文后仍有中文的界面文字：内容本身全用英文写，剩下的中文只能来自外壳（「自测」是配置里的作者名）
+  out.zhLeft = [...new Set([...(document.body.innerText.match(/.*[\u4e00-\u9fff].*/g) ?? []), ...all("[aria-label]").map(e => e.getAttribute("aria-label")!).filter(x => /[\u4e00-\u9fff]/.test(x))])].filter(x => x !== "中文" && x !== "切换到中文" && x !== "自测")
+  return out
+})
+
+test("设计评审修复：目录高亮跟随点击与回滚、手机图可放大且不裁切、长表先显示 10 行、触控尺寸、放大窗口完整显示、界面语言可切换", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const long = "Body text for the review page. ".repeat(60)
+  const body = { type: "review", title: "Review page", summary: { point: "Point", text: "Text", points: ["One"] }, references: [], blocks: [
+    { type: "heading", text: "Empty parent", num: "1" }, { type: "heading", text: "Child", num: "1.1" }, { type: "paragraph", text: long },
+    { type: "heading", text: "Table", num: "2" }, { type: "table", caption: "Long", point: "Rows", columns: ["Name", "Value"], rows: Array.from({ length: 14 }, (_, i) => ["row " + i, "v" + i]) },
+    { type: "heading", text: "Diagram", num: "3" }, { type: "mermaid", caption: "Tall", code: "flowchart TD\n" + Array.from({ length: 12 }, (_, i) => "a" + i + "[Step " + i + "] --> a" + (i + 1) + "[Step " + (i + 1) + "]").join("\n") + "\na0 --> w1[Wide one] --> w2[Wide two]\na0 --> w3[Wide three]\na0 --> w4[Wide four]" },
+    { type: "flow", caption: "Flow", nodes: [{ id: "a", label: "Start", detail: "a" }, { id: "b", label: "End", detail: "b" }] },
+    { type: "heading", text: "Last", num: "4" }, { type: "paragraph", text: "Short end." }] }
+  const real = existsSync(NM_DIR), fails: string[] = [], ok = (pass: boolean, msg: string) => { if (!pass) fails.push(msg) }
+  for (const style of sm.STYLES) for (const size of ["1440,900", "500,844"]) {
+    const sb = sandbox(), at = style + "/" + size + "："
+    const r = spawnSync(process.execPath, [CLI, "render", writeContent(sb, body), "--no-open", "--style", style, "--out", join(sb.root, "a.html")], { cwd: sb.root, encoding: "utf8", env: real ? { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR } : sb.env })
+    assert.equal(r.status, 0, r.stderr)
+    const x = await probe(sb, join(sb.root, "a.html"), REVIEW_FN, size, 3000, 20000)
+    assert.ok(x && !x.error, at + "探针失败 " + JSON.stringify(x))
+    const phone = size.startsWith("500")
+    ok(!x.click.length, at + "点目录后高亮不符 " + x.click); ok(!x.up.length, at + "往回滚后高亮不符 " + x.up)
+    ok(x.heads.some((h: string) => /^H3.*Child/.test(h)) && x.heads.some((h: string) => /^H2.*Table/.test(h)), at + "标题级别 " + x.heads)
+    ok(x.main === 1 && x.asides === 0, at + "main " + x.main + "、正文内 aside " + x.asides)
+    ok(!x.refs, at + "没有引用仍显示参考文献"); ok(x.kicker, at + "报告类型未显示为中文")
+    ok(x.point[0] === "Rows", at + "要点应在图表上方 " + x.point)
+    ok(x.longShown === (phone ? 10 : 14) && x.longAll === 14, at + "长表显示行数 " + x.longShown + " / " + x.longAll)
+    if (phone) {
+      ok(x.stuck[0] === 0 && x.stuck[1], at + "目录未固定在顶端或没有当前节名 " + x.stuck)
+      ok(x.first === "none", at + "首列仍带字段名 " + x.first); ok(!x.small.length, at + "按钮小于 44px " + x.small)
+      ok(x.zooms === 2, at + "两张图都应能放大 " + x.zooms); ok(x.scale >= 100, at + "手机放大后仍小于原始大小 " + x.scale)
+      if (real) ok(x.mermaid <= 1, at + "mermaid 图右侧被裁 " + x.mermaid)
+    } else if (real) ok(x.fit.every((d: number) => d <= 0), at + "放大窗口裁掉了图 " + x.fit)
+    ok(x.focus === "关闭", at + "放大窗口焦点在 " + x.focus)
+    ok(x.copied === "已复制", at + "复制源数据没有反馈 " + x.copied)
+    ok(x.lang === "zh" && x.en.join() === "Contents,en,en", at + "语言切换 " + x.lang + " / " + x.en); ok(!x.zhLeft.length, at + "英文界面残留中文 " + x.zhLeft)
+  }
+  assert.deepEqual(fails, [])
+  // 默认跟随设备语言：英文浏览器打开就是英文
+  const sb = sandbox(), r = run(sb, ["render", writeContent(sb, body), "--no-open", "--out", join(sb.root, "en.html")])
+  assert.equal(r.status, 0, r.stderr)
+  const en = await probe(sb, join(sb.root, "en.html"), String(() => document.documentElement.dataset.lang), "1280,900", 1500, 4000, 'Object.defineProperty(navigator,"language",{value:"en-US"})', true)
+  assert.equal(en, "en")
 })
 
 test("test-markdown.mjs：解析器单测全部通过", () => {

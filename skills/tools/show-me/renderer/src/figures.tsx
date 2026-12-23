@@ -16,6 +16,8 @@ import cpp from "highlight.js/lib/languages/cpp"
 import rust from "highlight.js/lib/languages/rust"
 import shell from "highlight.js/lib/languages/shell"
 import { useLayoutEffect, useRef, useState } from "react"
+import { Zoomable } from "@/diagram-tools"
+import { t } from "@/lang"
 import type { DiffBlock, GraphBlock } from "@/types"
 
 hljs.registerLanguage("typescript", typescript)
@@ -137,6 +139,7 @@ export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "t
   const stroke = style === "terminal" ? "var(--primary)" : "var(--foreground)"
   const id = `garrow-${style}`
   return (
+    <Zoomable caption={block.caption}>
     <div ref={ref} className="flex w-full justify-center">
     <svg viewBox={`0 0 ${g.width} ${g.height}`} className="w-full" style={{ maxWidth: g.width * 1.25 }} role="img" aria-label={block.edges.map(e => `${e.from} → ${e.to}`).join("，")}>
       <defs>
@@ -158,6 +161,7 @@ export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "t
       ))}
     </svg>
     </div>
+    </Zoomable>
   )
 }
 
@@ -177,31 +181,37 @@ export function useWidth<T extends HTMLElement>() {
 }
 
 
-function CopyButton({ text, label = "复制" }: { text: string; label?: string }) {
-  const [status, setStatus] = useState(label)
-  const copy = async () => {
-    let ok = false
-    try {
-      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); ok = true }
-    } catch { /* fall back for offline pages */ }
-    if (!ok) {
-      const ta = document.createElement("textarea")
-      ta.value = text
-      ta.style.position = "fixed"
-      ta.style.opacity = "0"
-      document.body.appendChild(ta)
-      try { ta.select(); ok = document.execCommand("copy") } catch { ok = false } finally { ta.remove() }
-    }
-    setStatus(ok ? "已复制" : "复制失败")
-  }
-  return <div className="flex justify-end bg-(--code-bg) px-2 pt-2"><button type="button" className="rounded border border-current/40 px-2 py-1 text-xs text-foreground" onClick={copy} aria-live="polite">{status}</button></div>
+// 复制文字，返回是否成功；file:// 下 navigator.clipboard 可能不存在或被拒，退回 execCommand
+export async function copyText(text: string) {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true }
+  } catch { /* 走下面的退路 */ }
+  const ta = document.createElement("textarea")
+  ta.value = text
+  ta.style.position = "fixed"
+  ta.style.opacity = "0"
+  document.body.appendChild(ta)
+  try { ta.select(); return document.execCommand("copy") } catch { return false } finally { ta.remove() }
 }
+
+// 复制按钮：文字短暂换成结果再还原，读屏软件会读出
+export function CopyButton({ text, label, className = "rounded border border-current/40 px-2 py-1 text-xs text-foreground", ...rest }: { text: () => string; label: string; className?: string; "data-copy-source"?: boolean }) {
+  const [ok, setOk] = useState<boolean>()
+  const timer = useRef(0)
+  const copy = async () => {
+    setOk(await copyText(text()))
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setOk(undefined), 2000)
+  }
+  return <button type="button" className={className} onClick={copy} aria-live="polite" {...rest}>{ok === undefined ? label : ok ? t("已复制", "Copied") : t("复制失败", "Copy failed")}</button>
+}
+const CopyRow = ({ text, label = t("复制", "Copy") }: { text: string; label?: string }) => <div className="flex justify-end bg-(--code-bg) px-2 pt-2"><CopyButton text={() => text} label={label} /></div>
 
 export function Code({ code, lang }: { code: string; lang: string }) {
   const html = lang === "text" ? code.replace(/&/g, "&amp;").replace(/</g, "&lt;")
     : hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code).value
   return (
-    <><CopyButton text={code} /><pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
+    <><CopyRow text={code} /><pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       <code dangerouslySetInnerHTML={{ __html: html }} />
     </pre></>
   )
@@ -212,6 +222,7 @@ export function StackFig({ layers, note }: { layers: { label: string; detail: st
   const n = layers.length, w = 460, h = 64, step = 48, dx = 28, top = 34
   const arrowX = 20 + (n - 1) * dx + w + 36, H = top + (n - 1) * step + h + 12
   return (
+    <Zoomable caption={layers.map(l => l.label).join(" > ")}>
     <svg viewBox={`0 0 ${arrowX + 30} ${H}`} className="w-full max-w-[44rem]" role="img" aria-label={layers.map(l => l.label).join(" > ")}>
       {layers.map((_, k) => n - 1 - k).map(i => {
         const x = 20 + i * dx, y = top + i * step
@@ -231,6 +242,7 @@ export function StackFig({ layers, note }: { layers: { label: string; detail: st
       <line x1={arrowX} y1={H - 14} x2={arrowX} y2={top + 4} stroke="var(--foreground)" strokeWidth={1.2} markerEnd="url(#stack-arrow)" />
       {note && <text x={arrowX} y={18} textAnchor="middle" fontSize={12} className="fill-muted-foreground">{note}</text>}
     </svg>
+    </Zoomable>
   )
 }
 
@@ -346,8 +358,8 @@ function DiffCell({ r, side }: { r?: DiffRow; side: "a" | "b" }) {
 // diff 块渲染：view 缺省 unified（单栏行序），split 把相邻删 / 增行并排两栏
 export function DiffView({ block }: { block: DiffBlock }) {
   const rows = diffRows(block)
-  const copy = block.patch != null ? <CopyButton text={block.patch} /> : <><CopyButton text={block.before ?? ""} label="复制 before" /><CopyButton text={block.after ?? ""} label="复制 after" /></>
-  if (!rows.length) return <>{copy}<div className="bg-(--code-bg) p-4 font-mono text-[13px] text-muted-foreground">（无差异）</div></>
+  const copy = block.patch != null ? <CopyRow text={block.patch} /> : <><CopyRow text={block.before ?? ""} label={t("复制修改前", "Copy before")} /><CopyRow text={block.after ?? ""} label={t("复制修改后", "Copy after")} /></>
+  if (!rows.length) return <>{copy}<div className="bg-(--code-bg) p-4 font-mono text-[13px] text-muted-foreground">{t("（无差异）", "(No differences)")}</div></>
   if (block.view !== "split") return <>{copy}{(
     <div className="overflow-x-auto bg-(--code-bg) p-2 font-mono text-[13px] leading-6">
       {rows.map((r, i) => <DiffCell key={i} r={r} side="b" />)}
