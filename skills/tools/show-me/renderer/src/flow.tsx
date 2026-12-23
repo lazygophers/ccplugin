@@ -1,6 +1,6 @@
 import { useId } from "react"
 import { Zoomable } from "@/diagram-tools"
-import { BoxText, Pulses, nodeBox, textW } from "@/figures"
+import { BoxText, Pulses, figWidth, nodeBox, textW } from "@/figures"
 import { STYLE, type FlowEdge, type FlowNode } from "@/types"
 
 /* flow 块：渲染器内自绘 SVG，布局交给 dagre（按需包 lib-dagre，运行时读 window.showmeDagre）。
@@ -72,7 +72,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
   return (
     <Zoomable caption={block.caption}>
     <div data-flow className="flex w-full justify-center">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" style={{ maxWidth: W * 1.25 }} role="img" aria-label={`${block.caption}：${edges.map(e => nodes.find(n => n.id === e.from)!.label + " → " + nodes.find(n => n.id === e.to)!.label + (e.label ? "（" + e.label + "）" : "")).join("；")}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" style={{ maxWidth: figWidth(W, H, 0.93) }} role="img" aria-label={`${block.caption}：${edges.map(e => nodes.find(n => n.id === e.from)!.label + " → " + nodes.find(n => n.id === e.to)!.label + (e.label ? "（" + e.label + "）" : "")).join("；")}`}>
         <defs>
           {[false, true].map(f => (
             <marker key={String(f)} id={mk(f)} viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">

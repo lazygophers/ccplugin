@@ -3,6 +3,7 @@ import { cssColor, useThemeTick } from "@/echarts"
 import { DiagramTools } from "@/diagram-tools"
 import { t } from "@/lang"
 import { STYLE, type MermaidBlock } from "@/types"
+import { zoomLevel } from "@/zoom"
 
 /* mermaid 图块：运行时读 window.mermaid（CLI 按需内联官方 dist，未装时降级显示源码）。
    theme base + themeVariables 实际色值跟随各风格深浅；sketch 用 look: "handDrawn"。 */
@@ -17,16 +18,18 @@ declare global {
 let mermaidQueue: Promise<unknown> = Promise.resolve()
 
 // 程序员风与阅读风的 --border 是卡片边线用的弱色，拿来画图看不清，图里的线和框改用灰字色
-const LINE = STYLE === "terminal" || STYLE === "reader" ? "--muted-foreground" : "--border"
+const READER = STYLE === "reader"
+const LINE = STYLE === "terminal" || READER ? "--muted-foreground" : "--border"
 
 export function MermaidView({ block }: { block: MermaidBlock }) {
   const ref = useRef<HTMLPreElement>(null)
   const [renderedSvg, setRenderedSvg] = useState<SVGSVGElement | null>(null)
   const [failed, setFailed] = useState(false)
-  const tick = useThemeTick()
+  const tick = useThemeTick(), zoom = zoomLevel()
   useEffect(() => {
     const el = ref.current
-    if (!el || !window.mermaid) return
+    // 打印会让浏览器临时切到浅色并触发重画，而 mermaid 要异步画完，打印稿只会拍到半成品：打印期间保留原图，深色图由 index.css 反相
+    if (!el || !window.mermaid || matchMedia("print").matches) return
     let cancelled = false
     mermaidQueue = mermaidQueue.then(async () => {
       if (cancelled) return
@@ -35,12 +38,16 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       startOnLoad: false,
       theme: "base",
       // 节点文字换行宽度：缺省 200px 会把中文短标签逐字折行，放宽到 360px
-      flowchart: { wrappingWidth: 360 },
+      flowchart: { wrappingWidth: 360 * zoom },
+      // 阅读风：与自绘流程图（flow.tsx）同样的圆角、线宽与字重
+      ...(READER ? { themeCSS: ".node rect{rx:12px;ry:12px}.node :is(rect,polygon,path,circle),.edgePaths path,.edgePath path{stroke-width:1.2px}.node .nodeLabel{font-weight:600}" } : {}),
       // 配色传实际色值（hex），随当前深浅取值；深浅切换时 tick 变化重渲
       themeVariables: {
+        fontSize: (READER ? 15 : 16) * zoom + "px",
+        ...(READER ? { fontFamily: getComputedStyle(document.body).fontFamily } : {}),
         darkMode: document.documentElement.dataset.theme === "dark" || matchMedia("(prefers-color-scheme: dark)").matches,
         background: cssColor("--background", "#fff"),
-        primaryColor: cssColor("--card", "#f5f5f5"),
+        primaryColor: cssColor(READER ? "--background" : "--card", "#f5f5f5"),
         secondaryTextColor: cssColor("--muted-foreground", "#888"),
         edgeLabelBackground: cssColor("--card", "#f5f5f5"),
         // timeline / gantt / sequence 的分区与任务配色：base 主题对这三类图的分区缺省值在深色下发黑，
@@ -73,9 +80,11 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       if (cancelled) return
       const svg = el.querySelector("svg")
       if (!svg || !svg.viewBox.baseVal.width || !svg.viewBox.baseVal.height) return
-      // 屏幕放不下时整张缩小，不切掉右侧；看字用「放大查看」
+      // 屏幕放不下时整张缩小，不切掉右侧；高图缩到一屏能看全，但不小于 0.8 倍；看字用「放大查看」
       svg.style.width = "100%"
-      svg.style.maxWidth = `${svg.viewBox.baseVal.width}px`
+      svg.dataset.dark = String(document.documentElement.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)
+      const { width: w, height: h } = svg.viewBox.baseVal
+      svg.style.maxWidth = `min(${w}px, max(${w * 0.8}px, ${80 * w / h}svh))`
       svg.style.height = "auto"
       svg.style.margin = "auto"
       setRenderedSvg(svg)
@@ -88,12 +97,12 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       }
     })
     return () => { cancelled = true }
-  }, [block, tick])
+  }, [block, tick, zoom])
   return <>
     <DiagramTools svg={() => renderedSvg} caption={block.caption} background={cssColor("--background", "#fff")} />
     {(failed || !window.mermaid) && <p role="status" className="py-2 text-sm">{t("图没有画出来，下面是它的文字描述。", "The diagram could not be drawn. Its text source is shown below.")}</p>}
     {window.mermaid
-      ? <pre ref={ref} data-mermaid="on" role="group" aria-label={block.caption} className="mermaid overflow-auto py-2">{block.code}</pre>
+      ? <pre ref={ref} data-mermaid="on" role="group" aria-label={block.caption} className="mermaid overflow-auto py-2 print:overflow-visible">{block.code}</pre>
       : <div data-mermaid="off" className="px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap">{block.code}</div>}
   </>
 }

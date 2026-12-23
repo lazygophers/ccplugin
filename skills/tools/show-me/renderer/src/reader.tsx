@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react"
+import { Fragment, useEffect, useRef } from "react"
 import { MetaLine, sameDay, WmImg } from "@/chrome"
 import { ChartTabs, DataTable } from "@/data-table"
 import { Code, CodePanes, DiffView, Graph, Spark, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { FlowSvg } from "@/flow"
-import { CellText, END_ID, Evidence, Fold, Heading, HtmlFragment, InlineText, SectionGrid, SourceRef, anchor, depthOf, kpis, pointOf, secId, sections, type Item } from "@/layout"
+import { CellText, END_ID, Evidence, Fold, Heading, HtmlFragment, InlineText, Phrase, SectionGrid, SourceRef, anchor, depthOf, endAt, firstSentence, kpis, pointOf, secId, sections, type Item } from "@/layout"
 import { MermaidView } from "@/mermaid"
 import { t } from "@/lang"
 import { motionOn } from "@/motion"
@@ -32,10 +32,10 @@ function useSeen() {
   return ref
 }
 
-function Figure({ label, title, children, note, flush }: { label?: string; title: React.ReactNode; children: React.ReactNode; note?: string; flush?: boolean }) {
+function Figure({ label, title, point, children, note, flush }: { label?: string; title: React.ReactNode; point?: string; children: React.ReactNode; note?: string; flush?: boolean }) {
   return (
-    <figure className="overflow-hidden rounded-xl border bg-card">
-      <figcaption className="flex flex-wrap items-baseline gap-x-3 px-5 py-3 text-[0.9em] font-semibold">{label && <span className="text-primary">{label}</span>}<span>{title}</span></figcaption>
+    <figure className="relative overflow-clip rounded-xl border bg-card">
+      <figcaption className="flex flex-wrap items-baseline gap-x-3 px-5 py-3 text-[0.9em] font-semibold">{label && <span className="text-primary">{label}</span>}<span>{title}</span>{point && <p data-point className="w-full pt-1 text-[1.11em] font-normal"><InlineText text={point} /></p>}</figcaption>
       <div className={flush ? "" : "px-5 pb-5"}>{children}</div>
       {note && <p data-note className={"px-5 py-3 text-[0.9em] text-muted-foreground" + (flush ? "" : " border-t")}><InlineText text={note} /></p>}
     </figure>
@@ -48,38 +48,44 @@ const Refs = ({ refs }: { refs: Page["references"] }) => (
   </ol>
 )
 
+// 要点写在图框标题下面的块；其余块（并排代码、步骤）没有单独的图框，要点放在块上方
+const FRAMED = new Set(["flow", "graph", "stack", "mermaid", "chart", "image", "wireframe", "table", "kv", "code", "diff"])
+
 // 数字圆牌：编号步骤用
 const disc = "grid size-[2em] shrink-0 place-items-center rounded-full bg-primary text-[0.85em] font-semibold text-primary-foreground tabular-nums"
 
 export function ReaderPage({ page }: { page: Page }) {
   const secs = sections(page.blocks), ks = kpis(page), ref = useSeen()
+  const end = page.conclusion ? endAt(secs) : -1
   const fig = (n: number) => t("图 ", "Fig. ") + n, cap = (b: { caption: string }) => <InlineText text={b.caption} />
 
   const block = ({ b, n, lead }: Item) => {
     switch (b.type) {
       case "heading": return null
-      case "paragraph": return lead
-        ? <p data-lead className="text-[1.12em] font-semibold"><Evidence v={b.evidence} /><span data-mark><InlineText text={b.text} /></span></p>
-        : <p><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
+      case "paragraph": if (lead) {
+        const [first, rest] = firstSentence(b.text)
+        return <p className="text-[1.12em]"><Evidence v={b.evidence} /><span data-lead data-mark className="font-semibold"><InlineText text={first} /></span><InlineText text={rest} /></p>
+      }
+      return <p><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
       case "html": return <HtmlFragment html={b.html} />
-      case "flow": return <Figure label={fig(n)} title={cap(b)}><FlowSvg block={b} /></Figure>
-      case "graph": return <Figure label={fig(n)} title={cap(b)}><Graph block={b} style="reader" /></Figure>
-      case "stack": return <Figure label={fig(n)} title={cap(b)}><StackFig layers={b.layers} note={b.note} /></Figure>
-      case "mermaid": return <Figure label={fig(n)} title={cap(b)} note={b.note}><MermaidView block={b} /></Figure>
-      case "chart": return <Figure label={fig(n)} title={<>{cap(b)}{b.unit && t(`（${b.unit}）`, ` (${b.unit})`)}</>} note={b.note}><ChartTabs block={b} /></Figure>
-      case "image": return <Figure label={fig(n)} title={cap(b)}><WmImg page={page} src={b.src} alt={b.alt ?? b.caption} className="mx-auto max-h-[36rem] max-w-full rounded-md" /></Figure>
+      case "flow": return <Figure point={pointOf(b)} label={fig(n)} title={cap(b)}><FlowSvg block={b} /></Figure>
+      case "graph": return <Figure point={pointOf(b)} label={fig(n)} title={cap(b)}><Graph block={b} style="reader" /></Figure>
+      case "stack": return <Figure point={pointOf(b)} label={fig(n)} title={cap(b)}><StackFig layers={b.layers} note={b.note} /></Figure>
+      case "mermaid": return <Figure point={pointOf(b)} label={fig(n)} title={cap(b)} note={b.note}><MermaidView block={b} /></Figure>
+      case "chart": return <Figure point={pointOf(b)} label={fig(n)} title={<>{cap(b)}{b.unit && t(`（${b.unit}）`, ` (${b.unit})`)}</>} note={b.note}><ChartTabs block={b} /></Figure>
+      case "image": return <Figure point={pointOf(b)} label={fig(n)} title={cap(b)}><WmImg page={page} src={b.src} alt={b.alt ?? b.caption} className="mx-auto max-h-[36rem] max-w-full rounded-md" /></Figure>
       case "wireframe": return (
-        <Figure label={fig(n)} title={cap(b)}>
+        <Figure point={pointOf(b)} label={fig(n)} title={cap(b)}>
           <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <Wireframe regions={b.regions} />
             <ol className="flex flex-col gap-2">{b.regions.map((r, j) => <li key={j} className="grid grid-cols-[2em_1fr]"><span className="text-primary">{circled(j)}</span><span><b>{r.label}</b>　<InlineText text={r.detail} /></span></li>)}</ol>
           </div>
         </Figure>)
       case "kv":
-      case "table": return <Figure flush label={t("表 ", "Table ") + n} title={cap(b)} note={b.note}><DataTable columns={b.columns} rows={b.rows} mono={cellMono(b)} evidence={b.evidence} bare /></Figure>
-      case "code": return <Figure flush label={b.filename} title={cap(b)}><Code code={b.code} lang={b.lang} /></Figure>
+      case "table": return <Figure point={pointOf(b)} flush label={t("表 ", "Table ") + n} title={cap(b)} note={b.note}><DataTable columns={b.columns} rows={b.rows} mono={cellMono(b)} evidence={b.evidence} bare /></Figure>
+      case "code": return <Figure point={pointOf(b)} flush label={b.filename} title={cap(b)}><Code code={b.code} lang={b.lang} /></Figure>
       case "codes": return <CodePanes panes={b.panes} wrap={(title, _l, body) => <Figure flush title={title}>{body}</Figure>} />
-      case "diff": return <Figure flush label={fig(n)} title={cap(b)} note={b.note}><DiffView block={b} /></Figure>
+      case "diff": return <Figure point={pointOf(b)} flush label={fig(n)} title={cap(b)} note={b.note}><DiffView block={b} /></Figure>
       case "callout": return (
         <div data-callout={b.tone} className="flex gap-4 rounded-xl px-5 py-4" style={{ background: `oklch(from var(--tone-${b.tone}) var(--tint) h)` }}>
           <span aria-hidden className="mt-[0.15em] grid size-[1.6em] shrink-0 place-items-center rounded-full font-bold text-background" style={{ background: `var(--tone-${b.tone})` }}>{b.tone === "ok" ? "✓" : b.tone === "warn" ? "!" : "i"}</span>
@@ -121,18 +127,23 @@ export function ReaderPage({ page }: { page: Page }) {
     }
   }
 
+  const conclusion = <section id={END_ID} className={"flex flex-col gap-3 rounded-2xl bg-(--hero) px-6 py-7 sm:px-10 " + anchor}>
+    <h2 className="font-heading text-[1.6em] font-semibold">{t("结论", "Conclusion")}</h2>
+    <p className="text-[1.12em]"><InlineText text={page.conclusion} /></p>
+  </section>
+
   return (
     <article ref={ref} data-reader className="flex flex-col gap-14 px-5 pt-6 pb-20 sm:px-10 lg:pt-10 xl:px-14">
       <header data-enter className="flex flex-col gap-5 rounded-2xl bg-(--hero) px-6 py-8 sm:px-10 sm:py-10">
-        <MetaLine page={page} author className="text-[0.85em] text-muted-foreground" />
-        <h1 className="font-heading text-[clamp(1.9rem,1.3rem+2vw,3rem)] leading-[1.2] font-bold text-balance">{page.title}</h1>
+        <h1 className="font-heading text-[clamp(1.9rem,1.3rem+2vw,3rem)] leading-[1.2] font-bold text-balance"><Phrase text={page.title} /></h1>
         {(page.subtitle || !sameDay(page)) && <p className="text-muted-foreground">{[page.subtitle, !sameDay(page) && page.meta.date].filter(Boolean).join(" · ")}</p>}
-        <p data-headpoint className="text-[22px] leading-relaxed font-semibold sm:text-[28px]"><span data-mark><InlineText text={page.summary.point} /></span></p>
+        <p data-headpoint className="text-[22px] leading-relaxed font-semibold text-balance! sm:text-[28px]"><span data-mark><Phrase text={page.summary.point} /></span></p>
         {page.summary.rootCause && <p data-rootcause className="text-[1.12em] font-semibold"><span className="text-destructive">{t("根因", "Root cause")}　</span><InlineText text={page.summary.rootCause} /></p>}
         {page.summary.points.length > 0 && <ol data-headpoints className="grid gap-x-10 gap-y-4 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
           {page.summary.points.map((p, i) => <li key={`${i}-${p}`} className="grid grid-cols-[1.5em_1fr] border-t border-foreground/20 pt-3"><span className="font-semibold text-primary tabular-nums">{i + 1}</span><span><InlineText text={p} /></span></li>)}
         </ol>}
         <p data-summary><InlineText text={page.summary.text} /></p>
+        <MetaLine page={page} author className="text-[0.85em] text-muted-foreground" />
       </header>
 
       {ks.length > 0 && <section aria-label={t("关键指标", "Key figures")} className="grid grid-cols-2 gap-x-8 gap-y-6 lg:grid-cols-4">
@@ -141,7 +152,7 @@ export function ReaderPage({ page }: { page: Page }) {
             <span className="text-[0.85em] text-muted-foreground">{k.label}</span>
             <span className="flex flex-wrap items-end justify-between gap-x-2">
               <span className="whitespace-nowrap text-[2.4em] leading-tight font-semibold tabular-nums">{k.value}<span className="ml-1 text-[0.45em] font-normal text-muted-foreground">{k.unit}</span></span>
-              {k.spark && <Spark values={k.spark} className="mb-1 h-8 w-20" />}
+              {k.spark && k.sparkLabel && <span className="mb-1 flex flex-col items-start text-[0.75em] text-muted-foreground"><Spark values={k.spark} className="h-8 w-20" />{k.sparkLabel}</span>}
             </span>
             <span className="text-[0.85em] text-muted-foreground"><InlineText text={k.note} /></span>
           </div>
@@ -149,21 +160,19 @@ export function ReaderPage({ page }: { page: Page }) {
       </section>}
 
       <SectionGrid className="gap-14">
-        {secs.map((s, si) => (
-          <section key={si} id={secId(si)} className={"flex flex-col gap-7 " + anchor}>
+        {secs.map((s, si) => <Fragment key={si}>
+          {si === end && conclusion}
+          <section id={secId(si)} className={"flex flex-col gap-7 " + anchor}>
             <Fold s={s} className="mt-6 flex flex-col gap-7" head={s.title && (
               <Heading n={s.n} className={"flex items-baseline gap-3 font-heading leading-snug " + (s.part ? "text-[1.9em] font-bold" : depthOf(s.n) ? "text-[1.25em] font-semibold" : "text-[1.6em] font-semibold")}>
                 {s.n ? <span className="text-primary tabular-nums">{s.n}</span> : null}<span><CellText text={s.title} /></span>{!depthOf(s.n) && <span aria-hidden data-rule />}
               </Heading>)}>
-              {s.items.map(it => <div key={it.i} data-block={it.b.type}>{pointOf(it.b) && <p data-point className="mb-3 font-semibold"><InlineText text={pointOf(it.b)} /></p>}{block(it)}</div>)}
+              {s.items.map(it => <div key={it.i} data-block={it.b.type}>{pointOf(it.b) && !FRAMED.has(it.b.type) && <p data-point className="mb-3"><InlineText text={pointOf(it.b)} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <Refs refs={page.references} />}
             </Fold>
           </section>
-        ))}
-        {page.conclusion && <section id={END_ID} className={"flex flex-col gap-3 rounded-2xl bg-(--hero) px-6 py-7 sm:px-10 " + anchor}>
-          <h2 className="font-heading text-[1.6em] font-semibold">{t("结论", "Conclusion")}</h2>
-          <p className="text-[1.12em]"><InlineText text={page.conclusion} /></p>
-        </section>}
+        </Fragment>)}
+        {end === secs.length && conclusion}
       </SectionGrid>
 
       {page.references.length > 0 && !secs.some(s => s.appendix) && <section className="flex flex-col gap-3 border-t pt-8">

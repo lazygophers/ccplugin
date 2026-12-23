@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { lang, t } from "@/lang"
 import { motionOn } from "@/motion"
+import { mdSegments } from "@/layout"
+import { zoomLevel } from "@/zoom"
 import { STYLE, type ChartBlock, type TreeNode } from "@/types"
 
 /* ECharts 图表块：运行时读 window.echarts + window.showmeOption（CLI 按需内联 lib-echarts 包，未装时降级数据表）。
@@ -9,11 +11,11 @@ import { STYLE, type ChartBlock, type TreeNode } from "@/types"
 declare global {
   interface Window {
     echarts?: { init: (el: HTMLElement, t: unknown, o: { renderer: string }) => EChartsInst }
-    showmeOption?: (b: ChartBlock) => object
+    showmeOption?: (b: ChartBlock, width: number) => object
     svg2roughjs?: { OutputType: { SVG: number }; Svg2Roughjs: new (t: HTMLElement, o?: number, c?: object) => RoughInst }
   }
 }
-type EChartsInst = { setOption: (o: object) => void; dispose: () => void; getDom: () => HTMLElement }
+type EChartsInst = { setOption: (o: object) => void; dispose: () => void; resize: () => void; getDom: () => HTMLElement }
 type RoughInst = { svg: SVGSVGElement; backgroundColor: string | null; roughConfig: object; sketch: () => Promise<unknown> }
 
 export { cssColor } from "./css-color"
@@ -55,14 +57,14 @@ function FallbackTable({ b }: { b: ChartBlock }) {
 // ECharts 图表；sketch 风且 svg2roughjs 可用时把 ECharts 的 SVG 转成手绘线条
 export function EChartsView({ block }: { block: ChartBlock }) {
   const ref = useRef<HTMLDivElement>(null)
-  const tick = useThemeTick(), l = lang(), motion = motionOn()
+  const tick = useThemeTick(), l = lang(), motion = motionOn(), zoom = zoomLevel(), [width, setWidth] = useState(0)
   useEffect(() => {
     const el = ref.current
     if (!el || !window.echarts) return
     el.innerHTML = ""
     const draw = (extra = {}) => {
       const c = window.echarts!.init(el, null, { renderer: "svg" })
-      c.setOption({ ...window.showmeOption?.(block), ...extra })
+      c.setOption({ ...window.showmeOption?.(block, el.clientWidth), ...extra })
       return c
     }
     // 阅读风：先画好静态图，图进入屏幕时再从零长出来一次；动效关闭时保持静态
@@ -85,9 +87,13 @@ export function EChartsView({ block }: { block: ChartBlock }) {
       // svg2roughjs v3 的转绘入口是 sketch()（v2 时代叫 render()）
       if (src) { s2r.svg = src; void s2r.sketch().then(() => { if (src.parentElement) src.parentElement.style.display = "none" }) }
     }
-    return () => { if (io) io.disconnect(); chart.dispose() }
-    // tick 变化（深浅切换）、切换语言或开关动效时重渲
-  }, [block, tick, l, motion])
+    // 栏宽变化（收起目录、转屏、拉窗口）时重新适应；手绘风的线条是转绘出来的，只能整张重画
+    const at = el.clientWidth
+    const ro = new ResizeObserver(() => { if (el.clientWidth === at && STYLE === "sketch") return; if (STYLE === "sketch") setWidth(el.clientWidth); else chart.resize() })
+    ro.observe(el)
+    return () => { ro.disconnect(); if (io) io.disconnect(); chart.dispose() }
+    // tick 变化（深浅切换）、切换语言、字号或开关动效时重渲
+  }, [block, tick, l, motion, zoom, width])
   if (!window.echarts) return <FallbackTable b={block} />
-    return <div ref={ref} data-echarts="on" className="h-72 w-full" />
+    return <div ref={ref} data-echarts="on" role="img" aria-label={mdSegments(block.caption).map(s => s.v).join("")} className="h-72 w-full" />
 }

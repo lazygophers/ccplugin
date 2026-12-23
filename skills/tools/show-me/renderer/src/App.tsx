@@ -187,14 +187,13 @@ export default function App({ page: raw }: { page: Page }) {
       <PatternMark page={page} />
       <Watermark page={page} />
       <div data-content className="relative z-10">
-        <TocLayout page={page}>
+        <TocLayout page={page} tools={<Toolbar onChange={redraw} />}>
           {STYLE === "paper" && <PaperPage page={page} />}
           {STYLE === "sketch" && <SketchPage page={page} />}
           {STYLE === "reader" && <ReaderPage page={page} />}
           {STYLE === "terminal" && <DevPage page={page} />}
         </TocLayout>
         <PageFooter page={page} />
-        <Toolbar onChange={redraw} />
       </div>
     </div>
   )

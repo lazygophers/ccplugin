@@ -29,11 +29,11 @@ async function png({ src, width, height }: ReturnType<typeof svgImage>, backgrou
   return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法生成 PNG")), "image/png"))
 }
 
-// 打开时的位置：宽屏整张图放进画布（小图可放大到 2 倍）；手机上页内已是整张图，这里至少用原始大小，从图的顶部（横图从左侧）看起
+// 打开时的位置：宽屏尽量整张放进画布（小图可放大到 2 倍），但不比页面里小，超出的部分从顶部（横图从左侧）看起、拖动查看；手机先看整张图，再由读者放大
 function startView(svg: SVGSVGElement, box: HTMLElement) {
   const { width: w, height: h } = svg.viewBox.baseVal, W = box.clientWidth, H = box.clientHeight
   const fit = Math.min(W / w, H / h, 2) * 0.96
-  const scale = innerWidth < 640 ? Math.max(fit, 1) : fit
+  const scale = innerWidth < 640 ? fit : Math.max(fit, svg.getBoundingClientRect().width / w)
   return { x: w > h ? Math.max(0, (w * scale - W) / 2) : 0, y: Math.max(0, (h * scale - H) / 2), scale }
 }
 
@@ -96,7 +96,7 @@ export function DiagramTools({ svg: getSvg, caption, background }: { svg: () => 
         <output className="min-w-[4ch] tabular-nums">{Math.round(view.scale * 100)}%</output>
         <button className={button} type="button" onClick={() => zoom(1.25)}>{t("放大", "Zoom in")}</button>
         <button className={button} type="button" onClick={() => setView(start.current)}>{t("重置", "Reset")}</button>
-        <span className="text-xs text-muted-foreground">{t("滚轮或双指缩放，拖动平移", "Scroll or pinch to zoom, drag to move")}</span>
+        <span className="text-xs text-muted-foreground">{matchMedia("(pointer: coarse)").matches ? t("双指缩放，拖动平移", "Pinch to zoom, drag to move") : t("滚轮缩放，拖动平移", "Scroll to zoom, drag to move")}</span>
         <button className={`${button} ml-auto`} type="button" ref={close} onClick={() => dialog.current?.close()}>{t("关闭", "Close")}</button>
       </div>
       <div ref={viewport} tabIndex={0} role="region" aria-label={t("图形画布，方向键平移，加号和减号缩放", "Diagram canvas: arrow keys to move, plus and minus to zoom")} className="relative h-[min(72vh,70dvh)] touch-none cursor-grab select-none overflow-hidden bg-card active:cursor-grabbing"

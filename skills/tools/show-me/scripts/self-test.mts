@@ -1909,7 +1909,7 @@ const HTML_FN = String(() => {
   const h = document.querySelector("[data-html]")
   const body = (document.querySelector("[data-content]") as HTMLElement).cloneNode(true) as HTMLElement
   body.querySelectorAll("script, style").forEach(e => e.remove())
-  const lead = [...document.querySelectorAll("p[data-lead]")].find(p => p.querySelector("[data-evidence]"))
+  const lead = document.querySelector("p:has(> [data-evidence])")
   return {
     n: document.querySelectorAll("[data-html]").length,
     script: h ? h.querySelectorAll("script").length : -1,
@@ -2107,7 +2107,7 @@ test("页面细节：图线看得清、标题大于结论、表格无第二圈�
       ok(x.today === 1, at + "日期出现 " + x.today + " 次")
       ok(x.mermaid === 0, at + "Mermaid 字样 " + x.mermaid + " 次")
       ok(x.dots === 0, at + "窗口标题栏有装饰圆点 " + x.dots)
-      if (size.startsWith("500")) ok(x.pos === "absolute" && x.clear, at + "工具栏盖住正文")
+      if (size.startsWith("500")) ok(x.pos === "fixed" && x.clear, at + "工具栏盖住正文")
       else ok(x.pos === "fixed", at + "宽屏工具栏固定在目录栏底部")
     }
   }
@@ -2138,10 +2138,12 @@ const REVIEW_FN = String(async () => {
   }
   const zoom = all("button").filter(b => b.textContent === "放大查看" && b.checkVisibility())
   out.zooms = zoom.length
+  const page = zoom[0]!.closest("[data-block]")!.querySelector("[data-mermaid] svg, svg") as SVGSVGElement | null
+  const inline = page ? page.getBoundingClientRect().width / page.viewBox.baseVal.width : 0
   zoom[0]!.click(); await wait()
   const dlg = q("dialog[open]")!, box = dlg.querySelector("[role=region]")!.getBoundingClientRect(), pic = dlg.querySelector("svg, img")!.getBoundingClientRect()
   out.fit = [box.top - pic.top, pic.bottom - box.bottom, box.left - pic.left, pic.right - box.right].map(Math.round)
-  out.scale = parseFloat(dlg.querySelector("output")!.textContent!); out.focus = document.activeElement!.textContent
+  out.scale = parseFloat(dlg.querySelector("output")!.textContent!); out.inline = Math.round(inline * 100); out.focus = document.activeElement!.textContent
   ;(dlg as HTMLDialogElement).close()
   q("[data-long] > button")?.click(); await wait(); out.longAll = rows.filter(r => r.checkVisibility()).length
   Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.resolve() }, configurable: true })
@@ -2179,9 +2181,9 @@ test("设计评审修复：目录高亮跟随点击与回滚、手机图可放�
     if (phone) {
       ok(x.stuck[0] === 0 && x.stuck[1], at + "目录未固定在顶端或没有当前节名 " + x.stuck)
       ok(x.first === "none", at + "首列仍带字段名 " + x.first); ok(!x.small.length, at + "按钮小于 44px " + x.small)
-      ok(x.zooms === 2, at + "两张图都应能放大 " + x.zooms); ok(x.scale >= 100, at + "手机放大后仍小于原始大小 " + x.scale)
+      ok(x.zooms === 2, at + "两张图都应能放大 " + x.zooms); if (real) ok(x.fit.every((d: number) => d <= 0), at + "手机打开放大窗口应先看到整张图 " + x.fit)
       if (real) ok(x.mermaid <= 1, at + "mermaid 图右侧被裁 " + x.mermaid)
-    } else if (real) ok(x.fit.every((d: number) => d <= 0), at + "放大窗口裁掉了图 " + x.fit)
+    } else if (real) ok(x.scale >= x.inline - 1 && x.fit[0] <= 0, at + "放大窗口比页面里小，或没有从图的顶部看起 " + [x.scale, x.inline, x.fit])
     ok(x.focus === "关闭", at + "放大窗口焦点在 " + x.focus)
     ok(x.copied === "已复制", at + "复制源数据没有反馈 " + x.copied)
     ok(x.lang === "zh" && x.en.join() === "Contents,en,en", at + "语言切换 " + x.lang + " / " + x.en); ok(!x.zhLeft.length, at + "英文界面残留中文 " + x.zhLeft)
@@ -2280,6 +2282,64 @@ test("阅读风：文字对比度 ≥4.5、图表五色互不相同且 ≥3；�
     assert.deepEqual([still.wait, still.seen, still.toggled[0]], [0, 0, "off"], theme + "：减少动态效果时不写动效标记")
     assert.ok(still.toggled[1] === "on" && still.toggled[2] > 0, theme + "：读者可在工具栏打开动效 " + still.toggled)
     assert.deepEqual([x.toggled[0], x.toggled[1], x.toggled[2]], ["on", "off", 0], theme + "：读者可在工具栏关掉动效")
+  }
+})
+
+// ---------- 阅读风评审修复：改动对比、打印、带 #节 的地址、工具栏、图内字号、长表表头 ----------
+const FIX_FN = String(async () => {
+  const q = (s: string) => document.querySelector(s) as HTMLElement | null, all = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[]
+  const wait = (ms = 300) => new Promise(r => setTimeout(r, ms)), txt = (e?: Element | null) => (e?.textContent ?? "").replace(/[\u200b-\u200d\u2060]/g, "").trim()
+  const app = q("details[data-appendix]") as HTMLDetailsElement, phone = innerWidth < 640
+  const out: Record<string, unknown> = { landed: [app.open, Math.round(app.closest("section")!.getBoundingClientRect().top), innerHeight] }
+  app.open = false
+  dispatchEvent(new Event("beforeprint")); const printing = app.open; dispatchEvent(new Event("afterprint")); out.print = [printing, app.open]
+  out.pairs = all("[data-diff-pair]").map(p => [...p.querySelectorAll("[data-diff]")].map(c => c.getAttribute("data-diff") === "empty" ? "" : txt(c.lastElementChild)))
+  out.side = (([a, b]) => Math.round(b!.left - a!.left - a!.width))(all("[data-diff-pair]")[0]!.querySelectorAll(":scope > div").length ? [...all("[data-diff-pair]")[0]!.children].map(e => e.getBoundingClientRect()) : [])
+  out.unified = all('[data-block="diff"]')[1]!.querySelectorAll('[data-diff="del"] [data-no]').length && txt(all('[data-block="diff"]')[1]!.querySelector('[data-diff="del"] [data-no]'))
+  out.order = !!(q("[data-toolbar]")!.compareDocumentPosition(q("#main")!) & Node.DOCUMENT_POSITION_FOLLOWING)
+  out.endFirst = !!(q("#sec-end")!.compareDocumentPosition(app) & Node.DOCUMENT_POSITION_FOLLOWING); out.toc = all('[data-toc="side"] a').map(txt).slice(-2)
+  out.mark = all("[data-lead]").map(txt)[0]; out.sparks = all("[data-spark] svg").length
+  out.stack = all("[data-stack-list]").map(e => e.checkVisibility())[0]
+  out.chart = q("[data-echarts]")?.getAttribute("aria-label")
+  const fs = () => parseFloat(getComputedStyle(q("[data-echarts] text") ?? document.body).fontSize), before = fs()
+  for (let i = 0; i < 5; i++) q('[data-zoom="in"]')!.click()
+  await wait(); out.zoom = [+(fs() / before).toFixed(2), (q('[data-zoom="in"]') as HTMLButtonElement).disabled, txt(q("[data-toolbar] output"))]
+  for (let i = 0; i < 5; i++) { q('[data-zoom="out"]')!.click(); await wait(20) }
+  const th = q("[data-long] thead th")!, long = q("[data-long]")!
+  scrollTo(0, scrollY + long.getBoundingClientRect().top + 300); await wait(); out.head = Math.round(th.getBoundingClientRect().top)
+  q("[data-lang-toggle]")!.click(); await wait(); out.lang = [document.documentElement.lang, q("#main")!.lang]
+  if (phone) { q("[data-tools-open]")!.click(); await wait(); out.menu = [q("[data-to-top]")!.checkVisibility(), q("[data-motion-toggle]")?.checkVisibility()]; q("[data-to-top]")!.click(); await wait(); out.top = scrollY }
+  return out
+})
+
+test("阅读风评审修复：改动对比左右配对、打印展开附录、带 #节 的地址停在该节、工具栏可达、图内字随字号放大、长表表头固定", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const body = { title: "评审修复", conclusion: "文末结论。", kpis: [{ label: "甲", value: "1", note: "有说明", spark: [1, 2], sparkLabel: "最近 2 天" }, { label: "乙", value: "0", note: "没说明", spark: [0, 1] }], blocks: [
+    { type: "heading", text: "改动" }, { type: "paragraph", text: "这是本节的第一句话。这是第二句话，不该划。" },
+    { type: "diff", caption: "并排", view: "split", patch: "--- a\n+++ b\n@@ -1,3 +1,4 @@\n-open: 9\n-close: 18\n+open: 10\n+close: 20\n+rest: 12\n same\n" },
+    { type: "diff", caption: "上下", patch: "--- a\n+++ b\n@@ -7,1 +7,1 @@\n-old\n+new\n" },
+    { type: "stack", caption: "层级", point: "上层优先", layers: [{ label: "上", detail: "优先" }, { label: "下", detail: "其次" }] },
+    { type: "chart", caption: "统计 **图**", unit: "个", kind: "line", series: [{ key: "a", label: "甲" }, { key: "b", label: "乙" }], data: [{ stage: "一", a: 1, b: 2 }, { stage: "二", a: 3, b: 4 }] },
+    { type: "heading", text: "长表" }, { type: "table", caption: "表", point: "p", columns: ["名称", "值"], rows: Array.from({ length: 40 }, (_, i) => ["行" + i, "v" + i]) },
+    { type: "heading", text: "附录：原文", appendix: true }, { type: "paragraph", text: "附录内容。" }] }
+  const real = existsSync(NM_DIR), sb = sandbox(), f = writeContent(sb, body)
+  const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", "reader", "--out", join(sb.root, "r.html")], { cwd: sb.root, encoding: "utf8", env: real ? { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR } : sb.env })
+  assert.equal(r.status, 0, r.stderr); assert.match(r.stderr, /kpis\[1\]\.sparkLabel/); assert.doesNotMatch(r.stderr, /kpis\[0\]/)
+  for (const size of ["1440,900", "500,844"]) {
+    const x = await probe(sb, join(sb.root, "r.html"), FIX_FN, size, 3000, 12000, 'location.hash="#sec-2";' + reduce(true), true), at = size + "："
+    assert.ok(x && !x.error, at + "探针失败 " + JSON.stringify(x))
+    assert.ok(x.landed[0] && x.landed[1] < x.landed[2], at + "带 #节 的地址应停在该节并展开附录 " + x.landed)
+    assert.deepEqual(x.print, [true, false], at + "打印时展开附录、打印后恢复")
+    if (real) {
+      assert.deepEqual(x.pairs.slice(1), [["open: 9", "open: 10"], ["close: 18", "close: 20"], ["", "rest: 12"], ["same", "same"]], at + "左旧右新按顺序配对")
+      assert.equal(x.unified, "7", at + "删除行显示旧行号"); assert.equal(x.zoom[0], 1.4, at + "图里的字跟随字号")
+    }
+    assert.equal(x.side, 0, at + "左右两格相邻")
+    assert.ok(x.order && x.endFirst, at + "工具栏在正文前、结论在附录前 " + [x.order, x.endFirst]); assert.deepEqual(x.toc, ["结论", "3　附录：原文"])
+    assert.equal(x.mark, "这是本节的第一句话。"); assert.equal(x.sparks, 1, "没有说明的迷你柱不画")
+    assert.equal(x.stack, size.startsWith("500")); assert.equal(x.chart, real ? "统计 图" : undefined)
+    assert.deepEqual(x.zoom.slice(1), [true, "140%"], at + "字号到上限"); assert.deepEqual(x.lang, ["en", "zh-CN"])
+    if (size.startsWith("500")) { assert.deepEqual(x.menu, [true, true], at + "工具菜单"); assert.equal(x.top, 0) }
+    else assert.equal(x.head, 0, at + "长表表头固定在顶端")
   }
 })
 

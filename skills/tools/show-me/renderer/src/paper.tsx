@@ -158,7 +158,7 @@ export function PaperPage({ page }: { page: Page }) {
           <Row main={
             <figure className="flex flex-col gap-2">
               <Caption label={t("表 ", "Table ") + n} title={<InlineText text={b.caption} />} />
-              <LongTable rows={b.rows.length}><Table data-cards>
+              <LongTable rows={b.rows.length} cols={b.columns.length}><Table data-cards>
                 <TableHeader><TableRow>{b.columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow></TableHeader>
                 <TableBody>{b.rows.map((r, j) => <TableRow key={j}>{r.map((v, k) => <TableCell key={k} data-label={b.columns[k]} className={`whitespace-normal align-top ${k ? "" : "font-semibold"}`}>{k === 0 && <Evidence v={b.evidence?.[j]} />}{mono.has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</TableCell>)}</TableRow>)}</TableBody>
               </Table></LongTable>
@@ -298,7 +298,7 @@ export function PaperPage({ page }: { page: Page }) {
             <span className="text-xs tracking-widest text-muted-foreground">{k.label}</span>
             <span className="flex items-end justify-between gap-2">
               <span className="text-4xl font-semibold tabular-nums">{k.value}<span className="ml-1 text-base font-normal text-muted-foreground">{k.unit}</span></span>
-              {k.spark && <Spark values={k.spark} className="mb-1 h-8 w-20" />}
+              {k.spark && k.sparkLabel && <span className="flex flex-col items-start text-xs text-muted-foreground"><Spark values={k.spark} className="mb-1 h-8 w-20" />{k.sparkLabel}</span>}
             </span>
             <span className="text-xs text-muted-foreground"><InlineText text={k.note} /></span>
           </div>

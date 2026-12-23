@@ -119,7 +119,8 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 :root { --toc: 15rem; }
 :root[data-rail="closed"] { --toc: 4rem; }
 @media (min-width: 1024px) {
-    [data-rail="closed"] [data-toolbar] { flex-direction: column; padding-inline: 2px; }
+    [data-rail="closed"] [data-toolbar] { padding-inline: 2px; }
+    [data-rail="closed"] [data-tools] > div { flex-direction: column; }
     [data-rail="closed"] [data-toolbar] button { width: 100%; white-space: normal; text-wrap: balance; padding-inline: 2px; }
 }
 
@@ -164,9 +165,14 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
     [data-content] button { min-width: 44px; min-height: 44px; }
 }
 
-/* 打印：隐藏工具栏与目录，保留色块背景 */
+/* 打印：隐藏工具栏、目录与全部按钮，附录全部展开，图不跨页，保留色块背景 */
 @media print {
-    [data-toolbar], [data-toc="top"], [data-toc="side"] { display: none !important; }
+    [data-toolbar], [data-toc="top"], [data-toc="side"], [data-content] button, [data-copyrow], .mermaidTooltip { display: none !important; }
+    details[data-appendix]::details-content { height: auto !important; content-visibility: visible !important; transition: none !important; }
+    [data-block]:not([data-block="table"], [data-block="kv"], [data-block="html"], [data-block="list"], [data-block="steps"], [data-block="timeline"]), tr, li, #sec-end { break-inside: avoid; }
+    [data-block] svg { max-height: 60vh; }
+    [data-mermaid] svg[data-dark="true"] { filter: invert(1) hue-rotate(180deg); }
+    :is(h2, h3, h4) { break-after: avoid; }
     /* 左栏目录隐藏后收回其栅格轨道 */
     [data-toclayout] { grid-template-columns: minmax(0, 1fr) !important; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -446,6 +452,7 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-style="terminal"] table[data-cards] th { font-weight: 700; }
 [data-style="reader"] table[data-cards] :is(th, td) { padding: 0.7em 1.25rem; border: 1px solid var(--border); }
 [data-style="reader"] table[data-cards] { font-size: 0.94em; }
+@media (max-width: 1023.98px) { [data-style="reader"] table[data-cards] :is(th, td) { padding-inline: 0.8rem; } }
 [data-style="reader"] table[data-cards] th { background: var(--muted); font-weight: 600; }
 
 /* 外层已有窗口卡片 / 手绘框的表格（data-cards="bare"）：只留单元格之间的线，不再画第二圈外框 */
@@ -454,6 +461,14 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 :root table[data-cards="bare"] tr > :last-child { border-right: 0; }
 :root table[data-cards="bare"] thead th { border-top: 0; }
 :root table[data-cards="bare"] tr:last-child > td { border-bottom: 0; }
+
+/* 长表的表头固定在屏幕顶端（见 layout.tsx::LongTable）；卡片改用 clip 裁圆角，hidden 会让 sticky 失效 */
+@media screen and (min-width: 640px) {
+    [data-long]:not([data-wide]) [data-slot="table-container"] { overflow: visible; }
+    [data-slot="card"]:has([data-long]) { overflow: clip; }
+    [data-long]:not([data-wide]) thead th { position: sticky; top: 0; z-index: 1; background: var(--muted); box-shadow: inset 0 -1px var(--border); }
+    @media (max-width: 1023.98px) { [data-long]:not([data-wide]) thead th { top: 45px; } }
+}
 
 /* 手机（<640px）：表格每行竖排成一组，表头作字段名；不放 @layer，压过组件的 whitespace-nowrap 等工具类 */
 @media (max-width: 639.98px) {
@@ -470,9 +485,9 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
     [data-style] table[data-cards] :is(th, td) { border: 0; }
 }
 
-/* 长表在手机上先只显示前 10 行（layout.tsx::LongTable）；打印时不隐藏 */
+/* 长表在手机上先只显示前几行（layout.tsx::LongTable 按列数给出 data-keep）；打印时不隐藏 */
 @media screen and (max-width: 639.98px) {
-    [data-long="short"] table[data-cards] tbody tr:nth-child(n + 11) { display: none; }
+    [data-long="short"][data-keep="10"] tbody tr:nth-child(n + 11), [data-long="short"][data-keep="5"] tbody tr:nth-child(n + 6), [data-long="short"][data-keep="3"] tbody tr:nth-child(n + 4) { display: none; }
 }
 
 /* 科研风：上一块以横线收尾、下一块又以横线开头时，只留一条 */
@@ -483,6 +498,12 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-reader], [data-style="reader"] [data-reader] p { line-height: 1.8; text-wrap: pretty; }
 [data-style="reader"] [data-reader] :is([data-headpoint], [data-lead]) { line-height: 1.7; }
 [data-reader] pre { font-size: 0.82em; }
+/* 复制按钮放进图框标题行右侧，代码上方不留空带；手机上标题短，仍放在标题下方 */
+@media (min-width: 640px) {
+    [data-reader] figure > div > [data-copyrow] { position: absolute; top: 0.6rem; right: 0.75rem; padding: 0; background: none; }
+    [data-reader] figure:has(> div > [data-copyrow]) > figcaption { padding-right: 5.5rem; }
+    [data-reader] figure:has(> div > [data-copyrow="2"]) > figcaption { padding-right: 14rem; }
+}
 
 /* ---------- 阅读风动效 ----------
    data-wait：还没进入屏幕，只收起装饰；去掉后过渡到正常样子。data-seen：已进入屏幕。均由 reader.tsx::useSeen 写入。
@@ -508,13 +529,13 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-seen] [data-pulse] { animation: reader-pulse 1.4s ease-in-out calc(0.5s + var(--i) * 0.18s) 2; }
 [data-reader] figure:hover [data-pulse] { animation: reader-pulse 1.4s ease-in-out calc(var(--i) * 0.18s) infinite; }
 @keyframes reader-pulse { 0% { stroke-dashoffset: 10; opacity: 0; } 15%, 80% { opacity: 1; } 100% { stroke-dashoffset: -100; opacity: 0; } }
-/* 打开页面：页头各行依次上移到位，只在载入时一次 */
+/* 打开页面：页头各行依次上移到位，只在载入时一次；只动位置，文字从第一帧就看得见 */
 [data-enter] > * { animation: reader-rise 0.7s var(--ease) both; }
 [data-enter] > :nth-child(2) { animation-delay: 0.07s; }
 [data-enter] > :nth-child(3) { animation-delay: 0.14s; }
 [data-enter] > :nth-child(4) { animation-delay: 0.21s; }
 [data-enter] > :nth-child(n + 5) { animation-delay: 0.28s; }
-@keyframes reader-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes reader-rise { from { transform: translateY(14px); } }
 /* 图表与数据页签：切换时淡入 */
 [data-reader] [role="tabpanel"] > * { animation: reader-fade 0.3s ease-out; }
 @keyframes reader-fade { from { opacity: 0; } }

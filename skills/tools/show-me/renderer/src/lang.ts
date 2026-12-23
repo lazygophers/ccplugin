@@ -3,14 +3,20 @@
 export type Lang = "zh" | "en"
 const KEY = "showme-lang"
 
+// lang 属性决定读屏软件的发音：<html> 用界面语言，正文与目录另标内容语言（contentLang）
+function apply(l: Lang) {
+  document.documentElement.dataset.lang = l
+  document.documentElement.lang = l === "zh" ? "zh-CN" : "en"
+}
 export function initLang() {
   const saved = localStorage.getItem(KEY)
-  document.documentElement.dataset.lang = saved === "zh" || saved === "en" ? saved : /^zh/i.test(navigator.language) ? "zh" : "en"
+  apply(saved === "zh" || saved === "en" ? saved : /^zh/i.test(navigator.language) ? "zh" : "en")
 }
+export const contentLang = (text: string) => (/[\u4e00-\u9fff]/.test(text) ? "zh-CN" : "en")
 export const lang = () => document.documentElement.dataset.lang as Lang
 export function setLang(l: Lang) {
   localStorage.setItem(KEY, l)
-  document.documentElement.dataset.lang = l
+  apply(l)
 }
 export const t = (zh: string, en: string) => (lang() === "en" ? en : zh)
 

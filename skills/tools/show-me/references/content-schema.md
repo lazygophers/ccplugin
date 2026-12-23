@@ -14,7 +14,7 @@
 | `subtitle` | string | 否 | 副标题 |
 | `meta` | object | 否 | `author`（页头作者文字：string 或 string 数组，数组用「、」连接，不带链接；缺省取配置全部作者 `name`，各带 `url` 链接与 `avatar` 头像；写了 `meta.author` 时不显示头像；作者名全页只在页头作者处出现一次）、`date`（YYYY-MM-DD，缺省当天）、`status`（如 `草稿` / `定稿`）、`commit`（代码引用基准提交；页头显示，工作区有改动时 CLI 追加 `+dirty`，`path:行号` 引用按它校验） |
 | `summary` | object | 是 | `point`：一句话结论；`text`：摘要段落；`points`：至多 3 条要点；`rootCause`（string，可选）：根因一句话，排查 / 复盘类内容建议写，渲染为结论区醒目「根因」行 |
-| `kpis` | Kpi[] | 否 | 指标卡（2–4 个），仅科研风显示；缺省或 `[]` 不显示 |
+| `kpis` | Kpi[] | 否 | 指标卡（2–4 个），仅科研风与阅读风显示；缺省或 `[]` 不显示 |
 | `blocks` | Block[] | 是 | 正文块，至少 1 个 |
 | `conclusion` | string | 否 | 文末一句话结论；不写「一句话：」前缀，手绘风渲染器会加 |
 | `changes` | string[] | 否 | 与上一版的变更；仅在 v≥2 时显示于正文前 |
@@ -22,11 +22,11 @@
 
 CLI 写入、内容不得提供的字段：`meta.generated`、`meta.version`、`meta.kind`、`meta.byline`、`meta.logo`、`watermark`、`showme`。
 
-Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: number[] }`，`spark` 为迷你柱数据。
+Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: number[], sparkLabel?: string }`。`spark` 为迷你柱数据，须同时写 `sparkLabel` 说明画的是什么（如「最近 7 天」）；缺 `sparkLabel` 时不画并警告。
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），四种风格都放在块上方作小标题。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写 `paragraph`，先给本节结论再补支撑细节。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），作这块的小标题：阅读风放在图框标题下方，其余风格放在块上方。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写 `paragraph`，先给本节结论再补支撑细节。
 
 行内 Markdown：纯文字字段支持四种行内语法——`**粗体**`（含 `__粗体__`）、`*斜体*`（含 `_斜体_`）、`` `行内码` ``、`[文字](地址)` 链接。支持范围：`summary`（point / text / points）、`paragraph.text`、`list` / `steps` 的 `text` 与 `detail`、`point`、`note`（table / kv / chart / code / diff / mermaid；stack 的 note 标在 SVG 箭头旁，按原文显示）、`kpi.note`、`conclusion`、`changes`、`caption`、wireframe `regions[].detail`、表格单元格与表头、`kv` 键值、节标题（`heading.text`，正文标题与目录同步生效）。不支持（按原文显示）：SVG 文本（flow / graph 节点标签与 detail、stack 图层 label / detail 与 stack.note）、`code` / `codes` / `diff` 的代码与补丁本体、`wireframe regions[].label`、`list` / `steps` 的 `title`、`mermaid.code`。链接安全口径：只放行 http(s) 与相对路径；其余协议（javascript: 等）、`//` 开头的协议相对地址与不成对语法一律按普通文字原样显示，宁可保持原文不可渲染错。行内码内部不嵌套解析其他语法。
 
@@ -42,7 +42,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 | `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形（含 `✓ ` / `✗ ` / `! ` 徽标单元格），用于配置项 / 术语表；缺省第 0 列等宽 |
 | `chart` | `caption`、`unit`、`series`、`data` | `point`、`note`、`total`、`kind`、`nodes`、`links` | `kind` 缺省 / `bar`：paper / sketch 为模板内风格自绘柱状图（Tufte / xkcd，行为不变），terminal 走 ECharts；其余 kind 全风格走 ECharts（SVG 渲染）：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`。`series: {key, label}[]`；`data` 每行 `stage` 为分类名，其余键与 `series[].key` 对应、值为数字；`kind` 为 `sankey` / `graph` 时改用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`），不进 `series` / `data`；`note` 为数据说明；`total` 给出时科研风附合计公式 T<sub>total</sub> = Σ 最后一个系列（仅自绘柱状图）。ECharts 未安装（缺 `renderer/node_modules/echarts/dist/echarts.min.js`，安装见 README）时该块降级为数据表、页面照常生成 |
 | `code` | `caption`、`lang`、`filename`、`code`；或 `caption`、`lang`、`src` | `point`；用 `src` 时可选 `lines`、`filename` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别。引用项目里已有的代码用 `src`（先按内容 JSON 所在目录找，找不到再按项目根目录找，必须在项目根内）+ `lines`（`"18-30"` 或 `"22"`，缺省整个文件），CLI 读出这几行填进 `code`，`filename` 缺省为 `src:lines`；`code` 与 `src` 只给其一 |
-| `diff` | `caption`、`patch` 或 `before`+`after` | `point`、`note`、`view` | 前后差异，行级增删高亮。`patch` 为 unified diff 文本（如 `git diff` 输出）或 `before` / `after` 两段文本，二选一、都写报错；`view`：`unified`（缺省，单栏）或 `split`（相邻删 / 增行并排两栏）；`note` 为差异解读；patch 头声明的行数与实际不符时整块退回逐行原文显示 |
+| `diff` | `caption`、`patch` 或 `before`+`after` | `point`、`note`、`view` | 前后差异，行级增删高亮。`patch` 为 unified diff 文本（如 `git diff` 输出）或 `before` / `after` 两段文本，二选一、都写报错；`view`：`unified`（缺省，单栏）或 `split`（左旧右新两栏，连着的删除行与新增行按顺序配对）；`note` 为差异解读；patch 头声明的行数与实际不符时整块退回逐行原文显示 |
 | `mermaid` | `caption`、`code` | `point`、`note` | mermaid 语法图（flowchart、sequenceDiagram、stateDiagram、classDiagram、erDiagram、gantt…）。`code` 为 mermaid 图源文本，页面打开时由官方 mermaid 全量包渲染（theme base + 实际色值随各风格深浅；sketch 风 `look: "handDrawn"`）；mermaid 未安装（缺 `renderer/node_modules/mermaid/dist/mermaid.min.js`）时降级显示图源、页面照常生成 |
 | `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |
 | `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`；误写 `text` 时自动改名为 `detail` 并警告，两者都缺则报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（靠前）与「需要你做的事」（靠后） |

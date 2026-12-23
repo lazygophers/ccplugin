@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useState } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import type { Block, Kpi, Page } from "@/types"
+import { STYLE, type Block, type Kpi, type Page } from "@/types"
 import { cn } from "@/lib/utils"
-import { t } from "@/lang"
+import { contentLang, t } from "@/lang"
 
 // 图、表、清单各自编号；各风格共用同一套编号
 export function numbering(blocks: Block[]) {
@@ -38,12 +38,13 @@ export function SectionGrid({ children, className }: { children: React.ReactNode
   return <div className={cn("flex flex-col gap-8", className)}>{children}</div>
 }
 
-// 附录节（heading.appendix）默认折叠：节标题放进 <summary>，点开才显示正文；非附录节原样输出标题与正文
+// 附录节（heading.appendix）默认折叠：节标题放进 <summary>，点开才显示正文；从目录或 #地址 进来时由 reveal 展开，打印时由 useReveal 全部展开
+// 标题里已写「附录」就不再重复；开合文字与箭头随 <details open> 切换，不另存状态
 export function Fold({ s, head, className, children }: { s: Section; head: React.ReactNode; className?: string; children: React.ReactNode }) {
   if (!s.appendix) return <>{head}{children}</>
   return (
-    <details data-appendix>
-      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{head}<span className="text-sm opacity-70">{t("附录 · 点击展开", "Appendix · click to open")}</span></summary>
+    <details data-appendix className="group">
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{head}<span className="inline-flex items-center gap-1 text-sm opacity-80 print:hidden"><Chevron className="group-open:rotate-90" />{!/附录|appendix/i.test(s.title ?? "") && t("附录 · ", "Appendix · ")}<span className="group-open:hidden">{t("点击展开", "Click to open")}</span><span className="hidden group-open:inline">{t("点击收起", "Click to close")}</span></span></summary>
       <div className={className}>{children}</div>
     </details>
   )
@@ -101,6 +102,24 @@ function colorChips(v: string): ReactNode[] {
   return out
 }
 
+// 大标题按词换行：在词与词之间放可断点，配合 word-break: keep-all，避免「季 / 度」这样拆开；标点前不放，不会落到行首
+const words = typeof Intl === "object" && "Segmenter" in Intl ? new Intl.Segmenter("zh", { granularity: "word" }) : null
+export function Phrase({ text }: { text: string }) {
+  if (!words) return <InlineText text={text} />
+  return <span className="break-keep [overflow-wrap:anywhere]">{mdSegments(text).map((s, i) => <Fragment key={i}>{s.t === "text"
+    ? [...words.segment(s.v)].map((w, j) => <Fragment key={j}>{j > 0 && w.isWordLike && <wbr />}{w.segment}</Fragment>)
+    : <InlineSeg s={s} />}</Fragment>)}</span>
+}
+
+// 第一句在哪里结束：跳过代码、链接与粗体里面的句号；不足 6 个字的开头（如「结论。」）并入下一句
+export function firstSentence(text: string): [string, string] {
+  for (const m of text.matchAll(/`[^`\n]*`|\[[^\]\n]*\]\([^()\s]*\)|\*\*[^*\n]+\*\*|[。！？][」』”）]*|[.!?](?=\s)/g)) {
+    const end = m.index + m[0].length, seen = text.slice(0, end).replace(/[\u200b-\u200d\u2060]/g, "").length // 隐水印字符不算字数
+    if (/^[。！？.!?]|[。！？]\*\*$/.test(m[0]) && seen >= 6) return [text.slice(0, end), text.slice(end)]
+  }
+  return [text, ""]
+}
+
 function segmentContent(s: MdSeg) {
   if (s.t === "strong") return <strong>{colorChips(s.v)}</strong>
   if (s.t === "em") return <em>{colorChips(s.v)}</em>
@@ -120,10 +139,11 @@ export function CellText({ text }: { text: string }) {
 // 正文文字载体的行内 Markdown（粗体/斜体/行内码/链接）：各风格共用；text 缺省不渲染
 export function InlineText({ text }: { text?: string }) {
   if (!text) return null
-  return <>{mdSegments(text).map((s, i) => <Fragment key={i}>{s.t === "link"
-    ? <a href={s.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{s.v}</a>
-    : segmentContent(s)}</Fragment>)}</>
+  return <>{mdSegments(text).map((s, i) => <InlineSeg key={i} s={s} />)}</>
 }
+const InlineSeg = ({ s }: { s: MdSeg }) => s.t === "link"
+  ? <a href={s.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{s.v}</a>
+  : <>{segmentContent(s)}</>
 
 // 证据状态徽标：文字由 CSS 的 attr() 画出，不进正文文本节点（复制与读屏取正文时不夹带）
 export function Evidence({ v }: { v?: string }) {
@@ -150,10 +170,13 @@ export const Heading = ({ n, className, children }: { n: number | string; classN
 // 锚点落点：窄屏给固定在顶端的目录栏让位
 export const anchor = "scroll-mt-[56px] lg:scroll-mt-[24px]"
 export type TocEntry = { id: string; num: string; label: string; depth?: number; part?: boolean }
-export const tocEntries = (page: Page): TocEntry[] => [
-  ...sections(page.blocks).flatMap((s, si) => (s.title ? [{ id: secId(si), num: s.n ? s.n + "　" : "", label: s.title, depth: depthOf(s.n), part: s.part }] : [])),
-  ...(page.conclusion ? [{ id: END_ID, num: "", label: t("结论", "Conclusion") }] : []),
-]
+// 文末结论放在第几节之前：阅读风放在末尾那几个附录之前，读者不会把附录当成结尾；其余风格放在最后
+export const endAt = (secs: Section[]) => (STYLE === "reader" ? secs.findLastIndex(s => !s.appendix) + 1 : secs.length)
+export function tocEntries(page: Page): TocEntry[] {
+  const secs = sections(page.blocks), end = page.conclusion ? [{ id: END_ID, num: "", label: t("结论", "Conclusion") }] : []
+  const list = secs.map((s, si) => (s.title ? [{ id: secId(si), num: s.n ? s.n + "　" : "", label: s.title, depth: depthOf(s.n), part: s.part }] : []))
+  return [...list.slice(0, endAt(secs)).flat(), ...end, ...list.slice(endAt(secs)).flat()]
+}
 
 // 当前节：已滚过视口顶部 LINE 像素处的最后一节；还没到第一节时为 undefined。每次滚动重算，点目录、往回滚、跳转都准确
 // 滚到页底时靠后的短节到不了顶部：刚点过的那一节优先，否则算最后一节
@@ -179,6 +202,25 @@ function useActive(ids: string[]) {
   return active
 }
 
+// 到某一节：那一节是收起的附录就展开
+const reveal = (id: string) => { const d = document.getElementById(id)?.querySelector<HTMLDetailsElement>("details[data-appendix]"); if (d) d.open = true }
+// 带 #节 的地址首次打开或刷新时，正文由脚本画出，浏览器自己跳不到：画好后补跳；上方的图随后画完会把这一节推走，3 秒内跟着重新对齐，读者一操作就停。打印前展开全部附录，打印后恢复
+function useReveal() {
+  useEffect(() => {
+    const id = () => decodeURIComponent(location.hash.slice(1)), onHash = () => reveal(id())
+    const target = id() ? document.getElementById(id()) : null, stops = ["wheel", "touchstart", "pointerdown", "keydown"]
+    const ro = new ResizeObserver(() => target?.scrollIntoView())
+    const stop = () => { ro.disconnect(); stops.forEach(k => removeEventListener(k, stop)) }
+    if (target) { onHash(); ro.observe(document.getElementById("main")!); stops.forEach(k => addEventListener(k, stop, { passive: true })); setTimeout(stop, 3000) }
+    let opened: HTMLDetailsElement[] = []
+    const before = () => { opened = [...document.querySelectorAll<HTMLDetailsElement>("details[data-appendix]:not([open])")]; opened.forEach(d => { d.open = true }) }
+    const after = () => { opened.forEach(d => { d.open = false }); opened = [] }
+    const on = { hashchange: onHash, beforeprint: before, afterprint: after }
+    Object.entries(on).forEach(([k, f]) => addEventListener(k, f))
+    return () => { stop(); Object.entries(on).forEach(([k, f]) => removeEventListener(k, f)) }
+  }, [])
+}
+
 // 目录项里的节标题可含 Markdown 链接：普通文字段锚到节，链接段直达目标（<a> 不嵌套，样式上移到 li）
 // 有下级的条目右侧带折叠按钮；当前节被收起时，高亮落在还看得见的上级条目上
 function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) {
@@ -192,8 +234,17 @@ function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) 
   })
   const at = entries.findIndex(e => e.id === active)
   const shown = at < 0 ? active : ups[at]!.find(id => shut.includes(id)) ?? active
+  // 目录比屏幕高时，跟着当前节滚动；只滚目录自己，底部避开工具栏
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const li = list.current!.querySelector("[aria-current]")?.closest("li"), nav = list.current!.closest("nav")!
+    if (!li?.offsetParent) return
+    const a = li.getBoundingClientRect(), n = nav.getBoundingClientRect()
+    if (a.top < n.top + 8) nav.scrollTop -= n.top + 8 - a.top
+    else if (a.bottom > n.bottom - 96) nav.scrollTop += a.bottom - n.bottom + 96
+  }, [shown])
   return (
-    <ol className="flex flex-col gap-1">
+    <ol ref={list} className="flex flex-col gap-1">
       {entries.map((e, i) => {
         if (ups[i]!.some(id => shut.includes(id))) return null
         const open = !shut.includes(e.id), kids = ups[i + 1]?.includes(e.id)
@@ -203,10 +254,10 @@ function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) 
         return (
           <li key={e.id} style={e.depth ? { marginLeft: e.depth * 1.25 + "rem" } : undefined} className={cn("relative rounded-sm border-l-2 border-transparent px-2 leading-5 opacity-75 lg:py-1 hover:opacity-100", kids && "pr-11 lg:pr-7", e.part && "font-bold opacity-100", e.id === shown && "border-primary font-bold text-primary opacity-100")}>
             {segs.map((sg, i) => {
-              if (sg.t === "link") return <a key={i} href={sg.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{sg.v}</a>
-              const num = numDone ? "" : e.num
+              if (sg.t === "link") return <a key={i} href={sg.href} target="_blank" rel="noreferrer" className="relative underline underline-offset-2">{sg.v}</a>
+              const num = numDone ? "" : e.num, first = !numDone
               numDone = true
-              return <a key={i} href={"#" + e.id} className="inline-block py-3 lg:inline lg:py-0" aria-current={e.id === shown ? "location" : undefined}>{num}{segmentContent(sg)}</a>
+              return <a key={i} href={"#" + e.id} onClick={() => reveal(e.id)} className={cn("inline-block py-3 lg:inline lg:py-0", first && "before:absolute before:inset-0")} aria-current={e.id === shown ? "location" : undefined}>{num}{segmentContent(sg)}</a>
             })}
             {kids && <button type="button" data-toc-branch aria-expanded={open} aria-label={t(open ? "收起下级：" : "展开下级：", open ? "Collapse: " : "Expand: ") + mdSegments(e.label).map(s => s.v).join("")} onClick={() => setShut(open ? [...shut, e.id] : shut.filter(x => x !== e.id))} className="absolute top-0 right-0 grid place-items-center hover:bg-muted lg:size-7"><Chevron className={open ? "rotate-90" : ""} /></button>}
           </li>
@@ -230,7 +281,8 @@ function useRail() {
 }
 
 // 左侧目录 + 正文（参考 GitHub Docs / mdBook）：≥1024px 目录固定在左栏、随滚动高亮当前节；窄屏收进正文顶部可展开的「目录」
-export function TocLayout({ page, children }: { page: Page; children: React.ReactNode }) {
+export function TocLayout({ page, tools, children }: { page: Page; tools: React.ReactNode; children: React.ReactNode }) {
+  useReveal()
   const entries = tocEntries(page)
   const active = useActive(entries.map(e => e.id))
   const now = entries.find(e => e.id === active)
@@ -239,7 +291,7 @@ export function TocLayout({ page, children }: { page: Page; children: React.Reac
     <div data-toclayout className="lg:grid lg:grid-cols-[var(--toc)_minmax(0,1fr)]">
       <aside className="hidden border-r border-current/15 lg:block">
         {/* 底部留白给固定在左下角的工具栏 */}
-        <nav data-toc="side" aria-label={t("目录", "Contents")} className={cn("sticky top-0 max-h-svh overflow-y-auto pt-6 pb-20 font-heading text-sm", rail ? "px-2" : "px-4")}>
+        <nav data-toc="side" aria-label={t("目录", "Contents")} className={cn("sticky top-0 max-h-svh overflow-y-auto pt-6 pb-24 font-heading text-sm", rail ? "px-2" : "px-4")}>
           <div className={cn("mb-2 flex items-center", rail ? "justify-center" : "justify-between pl-2")}>
             <p className={rail ? "sr-only" : "text-xs tracking-widest opacity-80"}>{t("目录", "Contents")}</p>
             <button type="button" data-toc-rail aria-expanded={!rail} aria-label={rail ? t("展开目录", "Show contents") : t("收起目录", "Hide contents")} title={rail ? t("展开目录", "Show contents") : t("收起目录", "Hide contents")} onClick={toggle} className="grid size-7 place-items-center rounded-sm hover:bg-muted"><Chevron className={rail ? "" : "rotate-180"} /></button>
@@ -250,30 +302,41 @@ export function TocLayout({ page, children }: { page: Page; children: React.Reac
       <div className="min-w-0">
         {/* 窄屏：固定在屏幕顶端并显示当前节名，点选后收起 */}
         <details data-toc="top" className="sticky top-0 z-40 border-b border-current/15 bg-background px-4 font-heading text-sm lg:hidden">
-          <summary className="cursor-pointer truncate py-3 leading-5">{t("目录", "Contents")}{now && <span data-toc-now className="opacity-80"> · {now.num}{mdSegments(now.label).map(s => s.v).join("")}</span>}</summary>
+          <summary className="cursor-pointer truncate py-3 pr-14 leading-5">{t("目录", "Contents")}{now && <span data-toc-now className="opacity-80"> · {now.num}{mdSegments(now.label).map(s => s.v).join("")}</span>}</summary>
           <nav aria-label={t("目录", "Contents")} className="max-h-[70svh] overflow-y-auto pb-2" onClick={e => { const a = (e.target as Element).closest("a"); if (a) a.closest("details")!.open = false }}><TocList entries={entries} active={active} /></nav>
         </details>
-        <main id="main" tabIndex={-1} className="outline-none">{children}</main>
+        {/* 工具栏在目录之后、正文之前，键盘不必先走完整页 */}
+        {tools}
+        <main id="main" tabIndex={-1} lang={contentLang(page.title + page.summary.point)} className="outline-none">{children}</main>
       </div>
     </div>
   )
 }
 
-// 手机上超过 10 行的表先显示前 10 行（隐藏规则在 index.css，只在窄屏生效；打印时全部显示）
-export function LongTable({ rows, children }: { rows: number; children: ReactNode }) {
-  const [all, setAll] = useState(false)
-  if (rows <= 10) return children
+// 长表。手机：每行竖排成一组，列越多占得越高，所以按列数决定先显示几行（隐藏规则在 index.css，打印时全部显示）
+// 宽屏：横向放得下时表头随页面固定在顶端；放不下时表格自己横向滚动，表头不固定（滚动容器里的 sticky 对页面滚动无效）
+export function LongTable({ rows, cols, children }: { rows: number; cols: number; children: ReactNode }) {
+  const [all, setAll] = useState(false), [wide, setWide] = useState(false), box = useRef<HTMLDivElement>(null)
+  const keep = cols <= 3 ? 10 : cols <= 6 ? 5 : 3
+  useLayoutEffect(() => {
+    const el = box.current, table = el?.querySelector("table")
+    if (!el || !table) return
+    const ro = new ResizeObserver(() => setWide(table.offsetWidth > el.clientWidth + 1))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  if (rows <= keep) return children
   return (
-    <div data-long={all ? "open" : "short"}>
+    <div ref={box} data-long={all ? "open" : "short"} data-keep={keep} data-wide={wide || undefined}>
       {children}
       <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="w-full border-t border-current/30 px-3 text-sm font-semibold underline underline-offset-4 sm:hidden print:hidden">
-        {all ? t("只看前 10 行", "Show the first 10 rows") : t(`展开全部 ${rows} 行（还有 ${rows - 10} 行）`, `Show all ${rows} rows (${rows - 10} more)`)}
+        {all ? t(`只看前 ${keep} 行`, `Show the first ${keep} rows`) : t(`展开全部 ${rows} 行（还有 ${rows - keep} 行）`, `Show all ${rows} rows (${rows - keep} more)`)}
       </button>
     </div>
   )
 }
 
-// 一句话要点：各风格都放在图表上方，当作这块图表的小标题
+// 一句话要点：当作这块图表的小标题；阅读风放在图框标题下，其余风格放在图表上方
 export const pointOf = (b: Block) => ("point" in b && b.point) || undefined
 
 // 正文不限宽（用户要求）：measure 保留为空串占位，调用点模板引用不需逐处删

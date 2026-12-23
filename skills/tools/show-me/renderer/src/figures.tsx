@@ -52,7 +52,10 @@ export function fitGraph(block: GraphBlock, w: number, h: number, gMain: number,
 const charW = (ch: string, fs: number) => (/[\u2e80-\uffef]/.test(ch) ? fs : fs * 0.62)
 export const textW = (s: string, fs: number) => [...s].reduce((a, ch) => a + charW(ch, fs), 0)
 
-// 按宽度折行：ASCII 词整体换行，CJK 逐字可断；单词超宽时按字符硬断
+// 自绘图的最大宽度：最多放大到 1.25 倍；高图缩到一屏能看全，但不小于 min 倍（保证图里最小的字 ≥12px）。用 rem，跟随工具栏的字号
+export const figWidth = (w: number, h: number, min: number) => `min(${w * 1.25 / 16}rem, max(${w * min / 16}rem, ${80 * w / h}svh))`
+
+// 按宽度折行：ASCII 词整体换行，CJK 逐字可断；单词超宽时先在 / . _ : - 之后断，仍超宽才按字符硬断
 export function wrap(text: string, maxW: number, fs: number): string[] {
   const lines: string[] = []
   let cur = ""
@@ -62,7 +65,10 @@ export function wrap(text: string, maxW: number, fs: number): string[] {
     if (textW(cur + tok, fs) <= maxW || /^[，。、；：！？）」』,.;:!?)]$/.test(tok)) { cur += tok; continue }
     if (/^\s+$/.test(tok)) { push(); continue }
     push()
-    for (const ch of tok) { if (textW(cur + ch, fs) > maxW) push(); cur += ch }
+    for (const part of tok.match(/[^/._:-]*[/._:-]+|[^/._:-]+/g) ?? []) {
+      if (textW(cur + part, fs) > maxW) push()
+      for (const ch of part) { if (textW(cur + ch, fs) > maxW) push(); cur += ch }
+    }
   }
   push()
   return lines.length ? lines : [""]
@@ -74,7 +80,8 @@ export type NodeBox = { w: number; h: number; label: string[][]; detail: string[
 export function nodeBox(items: { label: string; detail?: string }[], o: { minW: number; maxW: number; h: number; fs: [number, number]; lh: [number, number]; pad: number; detailCap?: number }): NodeBox {
   const cap = o.detailCap ?? o.minW * 1.25
   const need = (n: { label: string; detail?: string }) => Math.max(textW(n.label, o.fs[0]), Math.min(textW(n.detail ?? "", o.fs[1]), cap - o.pad * 2)) + o.pad * 2
-  const w = Math.min(o.maxW, Math.max(o.minW, ...items.map(need)))
+  // 取整：小数相加的误差会让刚好放得下的文字被判为超宽
+  const w = Math.min(o.maxW, Math.ceil(Math.max(o.minW, ...items.map(need))))
   const label = items.map(n => wrap(n.label, w - o.pad * 2, o.fs[0]))
   const detail = items.map(n => (n.detail ? wrap(n.detail, w - o.pad * 2, o.fs[1]) : []))
   const L = Math.max(...label.map(l => l.length)), D = Math.max(1, ...detail.map(d => d.length))
@@ -144,7 +151,7 @@ export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "r
   return (
     <Zoomable caption={block.caption}>
     <div ref={ref} className="flex w-full justify-center">
-    <svg viewBox={`0 0 ${g.width} ${g.height}`} className="w-full" style={{ maxWidth: g.width * 1.25 }} role="img" aria-label={block.edges.map(e => `${e.from} → ${e.to}`).join("，")}>
+    <svg viewBox={`0 0 ${g.width} ${g.height}`} className="w-full" style={{ maxWidth: figWidth(g.width, g.height, 1) }} role="img" aria-label={block.edges.map(e => `${e.from} → ${e.to}`).join("，")}>
       <defs>
         <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill={stroke} />
@@ -209,25 +216,29 @@ export function CopyButton({ text, label, className = "rounded border border-cur
   }
   return <button type="button" className={className} onClick={copy} aria-live="polite" {...rest}>{ok === undefined ? label : ok ? t("已复制", "Copied") : t("复制失败", "Copy failed")}</button>
 }
-const CopyRow = ({ text, label = t("复制", "Copy") }: { text: string; label?: string }) => <div className="flex justify-end bg-(--code-bg) px-2 pt-2"><CopyButton text={() => text} label={label} /></div>
+const CopyRow = ({ items }: { items: [label: string, text: string][] }) => <div data-copyrow={items.length} className="flex flex-wrap justify-end gap-2 bg-(--code-bg) px-2 pt-2">{items.map(([label, text]) => <CopyButton key={label} text={() => text} label={label} />)}</div>
 
 export function Code({ code, lang }: { code: string; lang: string }) {
   const html = lang === "text" ? code.replace(/&/g, "&amp;").replace(/</g, "&lt;")
     : hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code).value
   return (
-    <><CopyRow text={code} /><pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
+    <><CopyRow items={[[t("复制", "Copy"), code]]} /><pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       <code dangerouslySetInnerHTML={{ __html: html }} />
     </pre></>
   )
 }
 
-// 叠放图：上层压住下层，最上层（layers[0]）用强调色描边；右侧箭头标注覆盖方向
+// 叠放图：上层压住下层，最上层（layers[0]）用强调色描边；右侧箭头标注覆盖方向。手机上图会缩到看不清字，改成从上到下的竖排
 export function StackFig({ layers, note }: { layers: { label: string; detail: string }[]; note?: string }) {
   const n = layers.length, w = 460, h = 64, step = 48, dx = 28, top = 34
   const arrowX = 20 + (n - 1) * dx + w + 36, H = top + (n - 1) * step + h + 12
   return (
-    <Zoomable caption={layers.map(l => l.label).join(" > ")}>
-    <svg viewBox={`0 0 ${arrowX + 30} ${H}`} className="w-full max-w-[44rem]" role="img" aria-label={layers.map(l => l.label).join(" > ")}>
+    <>
+    <ol data-stack-list className="flex flex-col gap-2 sm:hidden">
+      {note && <li className="text-sm text-muted-foreground">↑ {note}</li>}
+      {layers.map((l, i) => <li key={i} className={"border bg-background px-4 py-2 " + (STYLE === "reader" ? "rounded-xl " : "rounded-sm ") + (i ? "border-foreground/60" : "border-2 border-primary")}><p className={"font-semibold" + (i ? "" : " text-primary")}>{l.label}</p><p className="text-sm text-muted-foreground">{l.detail}</p></li>)}
+    </ol>
+    <svg viewBox={`0 0 ${arrowX + 30} ${H}`} className="mx-auto w-full max-w-[44rem] max-sm:hidden" role="img" aria-label={layers.map(l => l.label).join(" > ")}>
       {layers.map((_, k) => n - 1 - k).map(i => {
         const x = 20 + i * dx, y = top + i * step
         return (
@@ -246,7 +257,7 @@ export function StackFig({ layers, note }: { layers: { label: string; detail: st
       <line x1={arrowX} y1={H - 14} x2={arrowX} y2={top + 4} stroke="var(--foreground)" strokeWidth={1.2} markerEnd="url(#stack-arrow)" />
       {note && <text x={arrowX} y={18} textAnchor="middle" fontSize={12} className="fill-muted-foreground">{note}</text>}
     </svg>
-    </Zoomable>
+    </>
   )
 }
 
@@ -360,40 +371,40 @@ export function diffRows(b: { patch?: string; before?: string; after?: string })
 
 const SIGN = { add: "+", del: "-", ctx: " ", gap: "" } as const
 
-function DiffCell({ r, side }: { r?: DiffRow; side: "a" | "b" }) {
+// side 缺省：单栏，旧、新行号各占一列
+function DiffCell({ r, side }: { r?: DiffRow; side?: "a" | "b" }) {
   if (!r) return <div data-diff="empty" className="px-2 py-0 [background:var(--code-bg)]" />
-  const no = side === "a" ? r.a : r.b
+  const nos = side ? [r[side]] : [r.a, r.b]
   return (
-    <div data-diff={r.t} className={`flex min-w-0 gap-2 px-2 font-mono text-[13px] leading-6 ${r.t === "add" ? "bg-(--diff-add-bg) text-(--diff-add)" : r.t === "del" ? "bg-(--diff-del-bg) text-(--diff-del)" : r.t === "gap" ? "text-muted-foreground" : ""}`}>
-      <span className="w-9 shrink-0 select-none text-right text-muted-foreground tabular-nums">{no ?? ""}</span>
+    <div data-diff={r.t} className={`flex h-full min-w-0 gap-2 px-2 font-mono text-[13px] leading-6 ${r.t === "add" ? "bg-(--diff-add-bg) text-(--diff-add)" : r.t === "del" ? "bg-(--diff-del-bg) text-(--diff-del)" : r.t === "gap" ? "text-muted-foreground" : ""}`}>
+      {nos.map((no, i) => <span key={i} data-no className="min-w-6 shrink-0 select-none text-right text-muted-foreground tabular-nums">{no ?? ""}</span>)}
       <span className="w-2 shrink-0 select-none">{SIGN[r.t]}</span>
       <span className="whitespace-pre-wrap break-all [overflow-wrap:anywhere]">{r.text || " "}</span>
     </div>
   )
 }
 
-// diff 块渲染：view 缺省 unified（单栏行序），split 把相邻删 / 增行并排两栏
+// diff 块渲染：view 缺省 unified（单栏行序），split 每行一对、左旧右新：连着的一段删除与紧随的一段新增按顺序配对
 export function DiffView({ block }: { block: DiffBlock }) {
   const rows = diffRows(block)
-  const copy = block.patch != null ? <CopyRow text={block.patch} /> : <><CopyRow text={block.before ?? ""} label={t("复制修改前", "Copy before")} /><CopyRow text={block.after ?? ""} label={t("复制修改后", "Copy after")} /></>
+  const copy = <CopyRow items={block.patch != null ? [[t("复制", "Copy"), block.patch]] : [[t("复制修改前", "Copy before"), block.before ?? ""], [t("复制修改后", "Copy after"), block.after ?? ""]]} />
   if (!rows.length) return <>{copy}<div className="bg-(--code-bg) p-4 font-mono text-[13px] text-muted-foreground">{t("（无差异）", "(No differences)")}</div></>
   if (block.view !== "split") return <>{copy}{(
     <div className="overflow-x-auto bg-(--code-bg) p-2 font-mono text-[13px] leading-6">
-      {rows.map((r, i) => <DiffCell key={i} r={r} side="b" />)}
+      {rows.map((r, i) => <DiffCell key={i} r={r} />)}
     </div>
   )}</>
   const cells: { a?: DiffRow; b?: DiffRow }[] = []
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i]
-    if (r.t === "del" && rows[i + 1]?.t === "add") cells.push({ a: r, b: rows[++i] })
-    else if (r.t === "add") cells.push({ b: r })
-    else if (r.t === "del") cells.push({ a: r })
-    else cells.push({ a: r, b: r })
+  for (let i = 0; i < rows.length;) {
+    const take = (k: DiffRow["t"]) => { const out: DiffRow[] = []; while (rows[i]?.t === k) out.push(rows[i++]!); return out }
+    const del = take("del"), add = take("add")
+    for (let k = 0; k < Math.max(del.length, add.length); k++) cells.push({ a: del[k], b: add[k] })
+    if (!del.length && !add.length) { const r = rows[i++]!; cells.push({ a: r, b: r }) }
   }
   return <>{copy}{(
     <div className="overflow-x-auto bg-(--code-bg) p-2 font-mono text-[13px] leading-6">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {cells.map((c, i) => <div key={i} className="flex min-w-0"><div className="min-w-0 flex-1 border-r border-border/40"><DiffCell r={c.a} side="a" /></div><div className="min-w-0 flex-1"><DiffCell r={c.b} side="b" /></div></div>)}
+      <div>
+        {cells.map((c, i) => <div key={i} data-diff-pair className="flex min-w-0"><div className="min-w-0 flex-1 border-r border-border/40"><DiffCell r={c.a} side="a" /></div><div className="min-w-0 flex-1"><DiffCell r={c.b} side="b" /></div></div>)}
       </div>
     </div>
   )}</>

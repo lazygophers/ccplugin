@@ -229,7 +229,7 @@ export function SketchPage({ page }: { page: Page }) {
         <figure className="flex flex-col gap-4">
           <Point text={b.point} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
-            <LongTable rows={b.rows.length}><table data-cards="bare" className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
+            <LongTable rows={b.rows.length} cols={b.columns.length}><table data-cards="bare" className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
               <thead><tr>{b.columns.map((c, k) => <th key={k} className="px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{k === 0 && <Evidence v={b.evidence?.[j]} />}{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
             </table></LongTable>

@@ -507,6 +507,7 @@ function pointWarnings(c: Content, at: (k: string) => string): string[] {
     const fig = s.items.find(([b]) => POINT_BLOCKS.includes(b.type))
     if (fig && !pts.length) w.push(at("blocks[" + fig[1] + "].point") + ": " + fig[0].type + " 块缺 point（本节没有 point；写读者看完该得出的结论），已照常渲染")
   }
+  for (const [i, k] of (Array.isArray(c.kpis) ? c.kpis : []).entries()) if (k?.spark && !k.sparkLabel) w.push(at("kpis[" + i + "].sparkLabel") + ": 有 spark 却缺 sparkLabel（说明迷你柱画的是什么，如「最近 7 天」），不画迷你柱，已照常渲染")
   return w
 }
 

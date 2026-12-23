@@ -65,7 +65,7 @@ export type Block =
   | { type: "wireframe"; point?: string; caption: string; regions: { label: string; detail: string }[] }
   // 图片：src 由 CLI 内联为 data: URI；位图在渲染时写入最低位水印
   | { type: "image"; point?: string; caption: string; src: string; alt?: string }
-export type Kpi = { label: string; value: string; unit?: string; note: string; spark?: number[] }
+export type Kpi = { label: string; value: string; unit?: string; note: string; spark?: number[]; sparkLabel?: string }  // 迷你柱有 sparkLabel（说明画的是什么）才画
 export type Page = {
   title: string; subtitle: string
   meta: {

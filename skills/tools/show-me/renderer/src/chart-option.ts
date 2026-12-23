@@ -4,6 +4,7 @@ import type { ChartBlock, TreeNode } from "./types"
 import { t } from "./lang"
 import { cssColor } from "./css-color"
 import type { Builder, Ctx } from "./ext/reg"
+import { zoomLevel } from "./zoom"
 
 type O = Record<string, unknown>
 
@@ -22,7 +23,18 @@ const round2 = (v: number) => Math.round(v * 100) / 100
 // 键表与 scripts/show-me.mts::CHART_EXT 一致
 const EXT_KEYS = ["wordcloud", "liquid", "violin", "contour", "stage", "venn", "bundle", "bar:range", "line:range", "donut:segmented"]
 
-export function buildOption(b: ChartBlock): object {
+// 图里的字跟随工具栏字号：没写 fontSize 的文字样式按 ECharts 缺省的 12px 乘倍数
+const TEXT = new Set(["textStyle", "axisLabel", "nameTextStyle", "label", "upperLabel", "axisName", "dayLabel", "monthLabel"])
+function sized(o: unknown, z: number, key = ""): unknown {
+  if (Array.isArray(o)) return o.map(x => (x && typeof x === "object" ? sized(x, z) : x))
+  if (!o || typeof o !== "object" || Object.getPrototypeOf(o) !== Object.prototype) return o
+  const out = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, sized(v, z, k)]))
+  return TEXT.has(key) ? { ...out, fontSize: ((out.fontSize as number) ?? 12) * z } : out
+}
+// width：图表容器宽度，用来估算图例会折成几行
+export const buildOption = (b: ChartBlock, width = 0) => { const z = zoomLevel(); return z === 1 ? option(b, width, z) : sized(option(b, width, z), z) as object }
+
+function option(b: ChartBlock, width: number, z: number): object {
   const vs = new Set((b.variant ?? "").split(",").map(s => s.trim()).filter(Boolean))
   const has = (v: string) => vs.has(v)
   const cs = [1, 2, 3, 4, 5].map(k => cssColor("--chart-" + k, "#888"))
@@ -40,9 +52,11 @@ export function buildOption(b: ChartBlock): object {
   const valAxis = (o: O = {}): O => ({ type: "value", name: has("percent") ? "%" : b.unit || undefined, nameTextStyle: { color: muted }, axisLabel: { color: muted }, splitLine: { lineStyle: { color: line } }, ...o })
   const base = { color: cs, textStyle: { color: fg }, tooltip: {} }
   const grid = { left: 8, right: 16, top: 24, bottom: 8, containLabel: true }
-  // 图例固定在顶部（ECharts 6 默认落在底部会压住坐标轴文字），有图例时网格上沿让出一行
-const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: muted } } : undefined
-  const gridFor = (lg: boolean) => lg ? { ...grid, top: 40 } : grid
+  // 图例固定在顶部（ECharts 6 默认落在底部会压住坐标轴文字），有图例时网格上沿让出图例的行数，再给单位文字留一行
+  const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: muted } } : undefined
+  const labelW = (s: string) => [...s].reduce((a, c) => a + (c > "\u2e80" ? 12 : 7), 0) * z + 40
+  const legendRows = width ? Math.max(1, Math.ceil((b.series ?? []).reduce((a, s) => a + labelW(s.label), 0) / width)) : 1
+  const gridFor = (lg: boolean) => ({ ...grid, top: (lg ? 32 + 20 * legendRows : 24) * z })
   // 笛卡尔坐标系；horizontal 时类目轴在纵向（首项在最上）
   const cart = (cat: string[], vo: O = {}, horizontal = false, lg = b.series.length > 1): O => ({
     ...base, grid: horizontal ? { ...gridFor(lg), right: Math.max(40, Math.ceil([...(has("percent") ? "%" : b.unit || "")].length * 12) + 8) } : gridFor(lg), legend: legend(lg),
