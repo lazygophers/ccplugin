@@ -5,7 +5,7 @@ import { BoxText, Code, CodePanes, DiffView, StackFig, Wireframe, cellMono, circ
 import { EChartsView } from "@/echarts"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
-import { Authors, MetaLine, WmImg } from "@/chrome"
+import { Authors, MetaLine, sameDay, WmImg } from "@/chrome"
 import { depthOf, END_ID, Fold, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
 
@@ -223,7 +223,7 @@ export function SketchPage({ page }: { page: Page }) {
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 1} round={false} className="px-4 py-3">
-            <table data-cards className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
+            <table data-cards="bare" className="w-full border-collapse text-left text-lg [&_td]:break-words [&_th]:break-words">
               <thead><tr>{b.columns.map((c, k) => <th key={k} className="px-3 py-2 font-heading font-semibold"><CellText text={c} /></th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} data-label={b.columns[k]} className="px-3 py-2 align-top">{k === 0 && <Evidence v={b.evidence?.[j]} />}{cellMono(b).has(k) ? <code className="font-mono text-[0.85em]"><CellText text={v} /></code> : <CellText text={v} />}</td>)}</tr>)}</tbody>
             </table>
@@ -270,7 +270,6 @@ export function SketchPage({ page }: { page: Page }) {
         <figure className="flex flex-col gap-4">
           <Point text={b.point} i={i} />
           <RoughBox seed={i + 5} className="overflow-hidden p-2">
-            <p className="px-3 pt-1 font-heading text-base opacity-70">mermaid</p>
             <MermaidView block={b} />
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">图 {n} · <InlineText text={b.caption} /></figcaption>
@@ -340,7 +339,7 @@ export function SketchPage({ page }: { page: Page }) {
         </ul>
         <p data-summary className={`${measure} rounded-xl border-2 border-dashed border-foreground/50 p-4 text-lg leading-8`}><InlineText text={page.summary.text} /></p>
         <div className="flex flex-col gap-1">
-          <p className="text-sm opacity-75"><Authors page={page} /> · {page.meta.date}</p>
+          <p className="text-sm opacity-75"><Authors page={page} />{!sameDay(page) && <> · {page.meta.date}</>}</p>
         </div>
       </header>
 

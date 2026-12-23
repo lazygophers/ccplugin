@@ -15,6 +15,9 @@ declare global {
 // 多图页并发 run 会互相丢图：全页共享一条渲染队列，initialize + run 串行执行
 let mermaidQueue: Promise<unknown> = Promise.resolve()
 
+// 程序员风的 --border 是卡片边线用的弱色，拿来画图看不清，图里的线和框改用灰字色
+const LINE = STYLE === "terminal" ? "--muted-foreground" : "--border"
+
 export function MermaidView({ block }: { block: MermaidBlock }) {
   const ref = useRef<HTMLPreElement>(null)
   const [renderedSvg, setRenderedSvg] = useState<SVGSVGElement | null>(null)
@@ -37,9 +40,10 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
         background: cssColor("--background", "#fff"),
         primaryColor: cssColor("--card", "#f5f5f5"),
         secondaryTextColor: cssColor("--muted-foreground", "#888"),
+        edgeLabelBackground: cssColor("--card", "#f5f5f5"),
         // timeline / gantt / sequence 的分区与任务配色：base 主题对这三类图的分区缺省值在深色下发黑，
         // 图是页面的一部分：分区/盒色只用主题表面色（卡片与 muted 面板交替），文字钉前景色，不用多色相糖果盘
-        ...Object.fromEntries(["primaryBorderColor", "lineColor", "sectionBorderColor", "taskBorderColor", "activeTaskBorderColor", "doneTaskBorderColor", "critBorderColor", "gridColor", "actorBorder", "actorLineColor", "activationBorderColor", "labelBoxBorderColor", "noteBorderColor"].map(k => [k, cssColor("--border", "#ccc")])),
+        ...Object.fromEntries(["primaryBorderColor", "lineColor", "sectionBorderColor", "taskBorderColor", "activeTaskBorderColor", "doneTaskBorderColor", "critBorderColor", "gridColor", "actorBorder", "actorLineColor", "activationBorderColor", "labelBoxBorderColor", "noteBorderColor"].map(k => [k, cssColor(LINE, "#888")])),
         ...Object.fromEntries(["primaryTextColor", "textColor", "taskTextColor", "taskTextDarkColor", "taskTextOutsideColor", "actorTextColor", "signalTextColor", "labelTextColor", "loopTextColor", "noteTextColor"].map(k => [k, cssColor("--foreground", "#333")])),
         ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => ["cScale" + i, cssColor(i % 2 ? "--muted" : "--card", "#f5f5f5")])),
         ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => ["cScaleLabel" + i, cssColor("--foreground", "#333")])),

@@ -75,7 +75,7 @@ const ECHARTS_STUB = `this.echarts = { /*EchartsStubMarker*/ init(el) { el.appen
 const S2R_STUB = `this.svg2roughjs = { /*S2rStubMarker*/ OutputType: { SVG: 0, CANVAS: 1 }, Svg2Roughjs: function (target) { this.svg = null; this.backgroundColor = null; this.roughConfig = {}; this.target = target; this.sketch = () => { this.target.setAttribute("data-rough", "on"); return Promise.resolve() } } }`
 // mermaid 库 stub：initialize 把 look 记到 <body data-mmd-look>；run 打 data-mermaid-run 标记并按图源造最小 DOM
 //（.edgeLabel 取 |"…"| 边标注、有 classDef smFail 时造 .smFail 节点）——自测只验内联与接线，不验 mermaid 渲染语义
-const MERMAID_STUB = `this.mermaid = { /*MermaidStubMarker*/ initialize(o) { document.body.setAttribute("data-mmd-look", (o && o.look) || "") }, run(o) { for (const el of (o && o.nodes) || []) { el.setAttribute("data-mermaid-run", "on"); const src = el.textContent || ""; const labels = [...src.matchAll(/\\|"([^"]*)"\\|/g)].map(m => m[1]); el.innerHTML = "<svg viewBox=\\"0 0 10 10\\">" + labels.map(t => "<g class=\\"edgeLabel\\"><text>" + t + "</text></g>").join("") + (src.includes("smFail") ? "<g class=\\"smFail\\"><rect/></g>" : "") + "</svg>" } return Promise.resolve() } }`
+const MERMAID_STUB = `this.mermaid = { /*MermaidStubMarker*/ initialize(o) { document.body.setAttribute("data-mmd-look", (o && o.look) || ""); document.body.setAttribute("data-mmd-line", o.themeVariables.lineColor); document.body.setAttribute("data-mmd-card", o.themeVariables.primaryColor) }, run(o) { for (const el of (o && o.nodes) || []) { el.setAttribute("data-mermaid-run", "on"); const src = el.textContent || ""; const labels = [...src.matchAll(/\\|"([^"]*)"\\|/g)].map(m => m[1]); el.innerHTML = "<svg viewBox=\\"0 0 10 10\\">" + labels.map(t => "<g class=\\"edgeLabel\\"><text>" + t + "</text></g>").join("") + (src.includes("smFail") ? "<g class=\\"smFail\\"><rect/></g>" : "") + "</svg>" } return Promise.resolve() } }`
 const run = (sb: Sandbox, args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: sb.root, env: sb.env, encoding: "utf8" })
 
 const CONTENT = {
@@ -1560,11 +1560,8 @@ test("timeline 排版组件 / 列表符 / 自卡片块无第二层边框：真�
       assert.match(x.tlText, /10:00/); assert.match(x.tlText, /副本仍未更新/)
       assert.ok(!x.markers.includes("-"), style + "：列表标记无字面连字符 " + JSON.stringify(x.markers))
       if (style === "paper") {
-        // paper 无卡片形本：保留节分隔横线（border-t），双层检查不适用
-        assert.notEqual(x.wrap.table, "0px/0px", style + "：分隔横线保留")
-      } else {
-        if (style === "terminal") assert.notEqual(x.wrap.table, "0px/0px", style + "：table 外层边框保留")
-        else assert.equal(x.wrap.table, "0px/0px", style + "：table 外层无边框（自卡片）")
+        assert.equal(x.wrap.table, "0px/0px", style + "：表格自带框线，上方不再加分隔线")      } else {
+        assert.equal(x.wrap.table, "0px/0px", style + "：table 外层无边框（自卡片）")
         assert.equal(x.wrap.code, "0px/0px", style + "：code 外层无边框（自卡片）")
         assert.equal(x.wrap.callout, "0px/0px", style + "：callout 外层无边框（自带框）")
         if (style === "terminal") assert.ok(x.card.table && x.card.code, style + "：内层窗口卡片仍在")
@@ -2067,6 +2064,52 @@ test("10：多图少字改为全页至少 1 张图或表；type=code 不检查�
   assert.equal(badEv.status, 2)
   assert.match(badEv.stderr, /blocks\[1\]\.evidence: 期望 代码事实 \| 官方契约 \| 未证实/)
   assert.match(badEv.stderr, /blocks\[2\]\.evidence: 期望与 rows 等长/)
+})
+
+const POLISH3_FN = String(() => {
+  const q = (s: string) => document.querySelector(s), fs = (s: string) => parseFloat(getComputedStyle(q(s)!).fontSize)
+  const rgb = (a: string) => document.body.getAttribute(a)!.match(/\d+/g)!.map(Number)
+  const lum = (c: number[]) => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const [hi, lo] = [lum(rgb("data-mmd-line")), lum(rgb("data-mmd-card"))].sort((a, b) => b - a)
+  const table = q("table[data-cards]")!, td = getComputedStyle(table.querySelector("td")!), bar = q("[data-toolbar]")!
+  const tr = bar.getBoundingClientRect(), title = q("h1")!.getBoundingClientRect(), text = q("[data-content]")!.textContent!
+  const box = q('[data-block="mermaid"]')!.cloneNode(true) as Element
+  box.querySelectorAll("[data-mermaid]").forEach(e => e.remove())
+  return {
+    line: (hi + 0.05) / (lo + 0.05), h1: fs("h1"), point: fs("[data-headpoint]"),
+    cell: [td.borderLeftWidth, getComputedStyle(table).borderTopWidth],
+    dates: text.split("2020-01-02").length - 1, today: text.split(q("time")?.textContent?.slice(0, 10) ?? new Date().toISOString().slice(0, 10)).length - 1,
+    mermaid: (box.textContent!.match(/mermaid/gi) ?? []).length, dots: document.querySelectorAll('[data-slot="card-header"] .rounded-full:not([data-slot="badge"])').length,
+    rule: (e => e && getComputedStyle(e).borderTopWidth)(q('[data-block="flow"] figure > .border-y')),
+    pos: getComputedStyle(bar).position, clear: tr.bottom <= title.top,
+  }
+})
+
+test("页面细节：图线看得清、标题大于结论、表格无第二圈外框、日期与 Mermaid 字样各一处、窄屏工具栏不盖正文", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const body = { blocks: [{ type: "heading", text: "节" }, { type: "table", caption: "表", point: "p", columns: ["甲", "乙"], rows: [["1", "2"], ["3", "4"]] }, { type: "mermaid", caption: "流程", code: FLOW_MMD }, { type: "flow", caption: "链路", nodes: [{ id: "a", label: "甲", detail: "a" }, { id: "b", label: "乙", detail: "b" }] }] }
+  const fails: string[] = [], ok = (pass: boolean, msg: string) => { if (!pass) fails.push(msg) }
+  for (const style of sm.STYLES) for (const theme of ["dark", "light"]) {
+    const sb = sandbox({ system: { theme } })
+    const r = run(sb, ["render", writeContent(sb, body), "--no-open", "--style", style, "--out", join(sb.root, "a.html")])
+    assert.equal(r.status, 0, r.stderr)
+    const old = run(sb, ["render", writeContent(sb, { ...body, meta: { date: "2020-01-02" } }), "--no-open", "--style", style, "--out", join(sb.root, "b.html")])
+    assert.equal(old.status, 0, old.stderr)
+    ok((await probe(sb, join(sb.root, "b.html"), POLISH3_FN)).dates === 1, style + "：发布日期与生成日不同时仍显示")
+    for (const size of ["1440,900", "500,844"]) {
+      const at = [style, theme, size].join("/") + "：", x = await probe(sb, join(sb.root, "a.html"), POLISH3_FN, size)
+      assert.ok(x, at + "未取到探针结果")
+      ok(x.line >= 3, at + "图线对比度 " + x.line.toFixed(2) + " < 3")
+      ok(x.h1 > x.point, at + "标题 " + x.h1 + " ≤ 结论 " + x.point)
+      if (style !== "paper") ok(x.cell.join() === "0px,0px", at + "表格外框与外层框重复 " + x.cell)
+      else ok(x.rule === "0px", at + "两图之间有两条横线")
+      ok(x.today === 1, at + "日期出现 " + x.today + " 次")
+      ok(x.mermaid === 1, at + "Mermaid 字样 " + x.mermaid + " 次")
+      ok(x.dots === 0, at + "窗口标题栏有装饰圆点 " + x.dots)
+      if (size.startsWith("500")) ok(x.pos === "absolute" && x.clear, at + "工具栏盖住正文")
+      else ok(x.pos === "fixed", at + "宽屏工具栏固定右下角")
+    }
+  }
+  assert.deepEqual(fails, [])
 })
 
 test("test-markdown.mjs：解析器单测全部通过", () => {

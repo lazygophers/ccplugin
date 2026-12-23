@@ -2,7 +2,7 @@ import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circle
 import { EChartsView } from "@/echarts"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
-import { Authors, MetaLine, WmImg } from "@/chrome"
+import { Authors, MetaLine, sameDay, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { depthOf, END_ID, Fold, kpis, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
 import type { ChartBlock, Page } from "@/types"
@@ -17,6 +17,9 @@ function PaperRefs({ refs }: { refs: Page["references"] }) {
     </ol>
   )
 }
+
+// 自带边框或上下细线的块：前后不再加分隔线，避免两条线挨着
+const RULED = new Set(["flow", "graph", "stack", "wireframe", "codes", "kv", "table", "chart", "image", "code", "diff", "mermaid", "callout"])
 
 /* 科研风：海报横幅 + Distill 署名块 → 看板 KPI → Nature 摘要 → Tufte 正文与旁注 → Distill 宽图 → 编号参考文献 */
 
@@ -289,10 +292,10 @@ export function PaperPage({ page }: { page: Page }) {
           <h1 className="font-heading text-4xl font-bold leading-tight min-[1440px]:text-5xl">{page.title}</h1>
           <dl className="grid grid-cols-2 gap-x-8 gap-y-3 border-t border-foreground/20 py-4 text-sm md:grid-cols-3">
             <div><dt className="text-xs tracking-widest text-muted-foreground">作者</dt><dd><Authors page={page} /></dd></div>
-            <div><dt className="text-xs tracking-widest text-muted-foreground">发布日期</dt><dd>{page.meta.date}</dd></div>
+            <div><dt className="text-xs tracking-widest text-muted-foreground">发布日期</dt><dd>{sameDay(page) ? page.meta.generated : page.meta.date}</dd></div>
             <div><dt className="text-xs tracking-widest text-muted-foreground">章节</dt><dd>{secs.filter(s => s.title && !s.part).length + (page.conclusion ? 1 : 0)} 节 · 参考文献 {page.references.length} 条</dd></div>
           </dl>
-          <MetaLine page={page} className="text-sm text-muted-foreground" />
+          <MetaLine page={page} generated={!sameDay(page)} className="text-sm text-muted-foreground" />
           {page.subtitle && <p className="text-lg italic text-muted-foreground">{page.subtitle}</p>}
           <p data-headpoint className="mt-2 text-[28px] font-semibold leading-snug"><InlineText text={page.summary.point} /></p>
           {page.summary.rootCause && <p data-rootcause className="text-[22px] font-semibold leading-snug"><span className="text-primary">根因　</span><InlineText text={page.summary.rootCause} /></p>}
@@ -329,15 +332,15 @@ export function PaperPage({ page }: { page: Page }) {
               <h2 className={`flex items-baseline gap-3 pb-1 font-heading ${s.part ? "mt-6 border-b-2 border-foreground text-3xl font-bold" : depthOf(s.n) ? "border-b border-foreground/30 text-xl font-semibold" : "border-b border-foreground/80 text-2xl font-semibold"}`}>
                 <span className="text-primary">{s.n}</span><CellText text={s.title} />
               </h2>)}>
-              {/* 本节结论（lead）不加分隔线，靠左竖线与下方内容块区分层级 */}
-              {s.items.map(it => <div key={it.i} data-block={it.b.type} className={it.lead ? "" : "border-t border-foreground/30 pt-4"}>{block(it)}</div>)}
+              {/* 分隔线只放在两个都不带线的块之间；节首块上方已有标题下划线 */}
+              {s.items.map((it, k) => <div key={it.i} data-block={it.b.type} className={k === 0 || RULED.has(it.b.type) || RULED.has(s.items[k - 1]!.b.type) ? "" : "border-t border-foreground/30 pt-4"}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <PaperRefs refs={page.references} />}
             </Fold>
           </section>
         ))}
         {page.conclusion && <section id={END_ID} className="flex scroll-mt-6 flex-col gap-7">
           <h2 className="flex items-baseline gap-3 border-b border-foreground/80 pb-1 font-heading text-2xl font-semibold"><span className="text-primary">{secs.length + 1}</span>结论</h2>
-          <p className={`border-t border-foreground/30 pt-4 indent-8 ${measure}`}><InlineText text={page.conclusion} /></p>
+          <p className={`indent-8 ${measure}`}><InlineText text={page.conclusion} /></p>
         </section>}
       </SectionGrid>
 

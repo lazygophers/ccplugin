@@ -7,7 +7,7 @@ import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circle
 import { EChartsView } from "@/echarts"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
-import { MetaLine, PageFooter, PatternMark, Toolbar, Watermark, WmImg } from "@/chrome"
+import { MetaLine, PageFooter, PatternMark, sameDay, Toolbar, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
 import { SketchPage } from "@/sketchy"
 import { END_ID, Fold, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
@@ -19,9 +19,9 @@ function withChanges(page: Page): Page {
   return { ...page, blocks: [{ type: "heading", text: "与上一版的变更", num: "Δ" }, { type: "list", items: page.changes.map(text => ({ text })) }, ...page.blocks] }
 }
 
-function DataTable({ columns, rows, caption, mono, evidence }: { columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number>; evidence?: string[] }) {
+function DataTable({ columns, rows, caption, mono, evidence, bare }: { bare?: boolean; columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number>; evidence?: string[] }) {
   return (
-    <Table data-cards>
+    <Table data-cards={bare ? "bare" : true}>
       {caption && <TableCaption><InlineText text={caption} /></TableCaption>}
       <TableHeader>
         <TableRow>{columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow>
@@ -65,15 +65,12 @@ function ChartTabs({ block, chartLabel }: { block: ChartBlock; chartLabel: strin
 
 /* ---------- 程序员风：技术文档 + 终端 / 编辑器配色 ---------- */
 // 自带卡片 / 窗口形本的块：外层不再包第二层边框盒
-const FRAMED = new Set(["flow", "graph", "kv", "stack", "wireframe", "codes", "chart", "image", "code", "diff", "mermaid", "callout"])
+const FRAMED = new Set(["table", "flow", "graph", "kv", "stack", "wireframe", "codes", "chart", "image", "code", "diff", "mermaid", "callout"])
 function Window({ title, badge, children }: { title: React.ReactNode; badge?: string; children: React.ReactNode }) {
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="flex items-center gap-2 border-b py-2">
-        <span className="size-3 rounded-full bg-destructive" />
-        <span className="size-3 rounded-full bg-muted-foreground" />
-        <span className="size-3 rounded-full bg-primary" />
-        <CardTitle className="ml-2 text-xs text-muted-foreground">{title}</CardTitle>
+        <CardTitle className="text-xs text-muted-foreground">{title}</CardTitle>
         {badge && <Badge variant="outline" className="ml-auto">{badge}</Badge>}
       </CardHeader>
       <CardContent className="p-0">{children}</CardContent>
@@ -111,7 +108,7 @@ function DevPage({ page }: { page: Page }) {
       case "kv":
       case "table": return (
         <Window title={<>{`table.${n} — `}<InlineText text={b.caption} /></>} badge={b.type === "kv" ? "config" : "compare"}>
-          <DataTable columns={b.columns} rows={b.rows} mono={b.type === "kv" || b.mono ? cellMono(b) : undefined} evidence={b.evidence} />
+          <DataTable columns={b.columns} rows={b.rows} mono={b.type === "kv" || b.mono ? cellMono(b) : undefined} evidence={b.evidence} bare />
           {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
       case "stack": return (
@@ -148,7 +145,7 @@ function DevPage({ page }: { page: Page }) {
           {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
       case "mermaid": return (
-        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>} badge="mermaid">
+        <Window title={<>{`fig.${n} — `}<InlineText text={b.caption} /></>}>
           <div className="px-4 py-3"><MermaidView block={b} /></div>
           {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
@@ -182,7 +179,7 @@ function DevPage({ page }: { page: Page }) {
       {/* 页头：标题 → TL;DR（一句话结论 → 要点 → 摘要）→ 副标题与元信息 */}
       <header className="flex flex-col gap-1">
         <p className="text-muted-foreground">~/docs/{page.topic ?? "show-me"} <span className="text-primary">v{page.meta.version ?? 1}</span> $ cat {page.topic ?? "index"}.md</p>
-        <h1 className="font-heading text-2xl font-bold">{page.title}</h1>
+        <h1 className="font-heading text-4xl font-bold leading-tight">{page.title}</h1>
         <MetaLine page={page} author className="text-xs text-muted-foreground" />
       </header>
       <Window title="TL;DR" badge="summary">
@@ -195,9 +192,7 @@ function DevPage({ page }: { page: Page }) {
           <p data-summary className="text-muted-foreground"><InlineText text={page.summary.text} /></p>
         </div>
       </Window>
-      <div className="flex flex-col gap-1">
-        <p className="text-muted-foreground">{page.subtitle && `${page.subtitle} · `}{page.meta.date}</p>
-      </div>
+      {(page.subtitle || !sameDay(page)) && <p className="text-muted-foreground">{[page.subtitle, !sameDay(page) && page.meta.date].filter(Boolean).join(" · ")}</p>}
       <SectionGrid>
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className="flex scroll-mt-6 flex-col gap-7">

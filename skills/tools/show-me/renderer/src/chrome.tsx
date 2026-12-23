@@ -17,12 +17,15 @@ export function Authors({ page }: { page: Page }) {
   return by.map((b, i) => <Fragment key={i}>{i > 0 && "、"}{b.avatar && <img src={b.avatar} alt="" data-avatar className="mr-1 inline-block size-5 rounded-full bg-white object-contain p-px align-[-0.3em] ring-1 ring-current/20" />}{b.url ? <a href={b.url} className={link}>{b.name}</a> : <span>{b.name}</span>}</Fragment>)
 }
 
+// 发布日期与生成时间是同一天：日期只显示一处
+export const sameDay = ({ meta: m }: Page) => !!m.generated?.startsWith(m.date)
+
 // author：只有 terminal 风格把作者放在元信息行，paper / sketch 各有自己的作者位
-export function MetaLine({ page, className, author = false }: { page: Page; className?: string; author?: boolean }) {
+export function MetaLine({ page, className, author = false, generated = true }: { page: Page; className?: string; author?: boolean; generated?: boolean }) {
   const m = page.meta
   const items = [
     author && <span><Authors page={page} /></span>,
-    m.generated && <span>生成于 <time>{m.generated}</time></span>,
+    generated && m.generated && <span>生成于 <time>{m.generated}</time></span>,
     m.version && <span>文档 v{m.version}</span>,
     page.showme?.prev && <a href={page.showme.prev} className={link}>上一版 {page.showme.prev}</a>,
     m.kind && <span>产物类型 {m.kind}</span>,
@@ -82,6 +85,7 @@ export function Watermark({ page }: { page: Page }) {
 }
 
 // 阅读器工具栏：字号 A−/A+（CSS 变量 --showme-zoom 缩放根字号，localStorage 持久化）与「复制源数据」
+// 窄屏（<1024px）放在顶部「目录」那一行右侧，不盖住正文；宽屏固定在右下角
 // （源数据 = CLI 内嵌在 #source-data 的完整内容 JSON，复制后可再交给 show-me render 重渲染）；打印时由 index.css @media print 隐藏
 const ZOOM_KEY = "showme-zoom", ZOOM_MIN = 0.8, ZOOM_MAX = 1.4, ZOOM_STEP = 0.15
 
@@ -111,7 +115,7 @@ export function Toolbar() {
     else fallback()
   }
   return (
-    <div data-toolbar className="fixed right-4 bottom-4 z-50 flex items-center gap-1 rounded-md border border-current/30 bg-background/90 p-1 shadow" style={{ fontSize: "12px" }}>
+    <div data-toolbar className="absolute top-1.5 right-4 z-50 flex lg:fixed lg:top-auto lg:bottom-4 items-center gap-1 rounded-md border border-current/30 bg-background/90 p-1 shadow" style={{ fontSize: "12px" }}>
       <button data-zoom="out" aria-label="缩小字号" className="px-2 py-1 hover:bg-muted" onClick={() => setZoom(z => Math.max(ZOOM_MIN, +(z - ZOOM_STEP).toFixed(2)))}>A−</button>
       <button data-zoom="in" aria-label="放大字号" className="px-2 py-1 hover:bg-muted" onClick={() => setZoom(z => Math.min(ZOOM_MAX, +(z + ZOOM_STEP).toFixed(2)))}>A+</button>
       <button data-copy-source aria-label="复制源数据" className="px-2 py-1 hover:bg-muted" onClick={copySource}>复制源数据</button>

@@ -349,23 +349,34 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-style="paper"] table[data-cards] :is(th, td) { border: 1px solid var(--foreground); }
 [data-style="paper"] table[data-cards] th { border-bottom-width: 2px; }
 [data-style="paper"] [data-slot="card"] { box-shadow: none; }
-[data-style="sketch"] table[data-cards] { border: 2px solid var(--foreground); }
 [data-style="sketch"] table[data-cards] :is(th, td) { border: 1px dashed var(--foreground); }
 [data-style="sketch"] table[data-cards] th { border-bottom-width: 2px; }
 [data-style="terminal"] table[data-cards] { border-collapse: collapse; border: 1px solid var(--border); }
 [data-style="terminal"] table[data-cards] :is(th, td) { border: 1px solid var(--border); }
 [data-style="terminal"] table[data-cards] th { font-weight: 700; }
 
-/* 手机（<640px）：表格每行转成一张卡片，表头作字段名；不放 @layer，压过组件的 whitespace-nowrap 等工具类 */
+/* 外层已有窗口卡片 / 手绘框的表格（data-cards="bare"）：只留单元格之间的线，不再画第二圈外框 */
+:root table[data-cards="bare"] { border: 0; }
+:root table[data-cards="bare"] tr > :first-child { border-left: 0; }
+:root table[data-cards="bare"] tr > :last-child { border-right: 0; }
+:root table[data-cards="bare"] thead th { border-top: 0; }
+:root table[data-cards="bare"] tr:last-child > td { border-bottom: 0; }
+
+/* 手机（<640px）：表格每行竖排成一组，表头作字段名；不放 @layer，压过组件的 whitespace-nowrap 等工具类 */
 @media (max-width: 639.98px) {
     table[data-cards], table[data-cards] tbody, table[data-cards] tr, table[data-cards] td { display: block; width: 100%; }
     table[data-cards] thead { display: none; }
-    table[data-cards] tr { border: 1px solid color-mix(in oklab, currentColor 30%, transparent); border-radius: 4px; margin-bottom: 0.75rem; padding: 0.25rem 0.75rem; }
+    /* 行与行只用一条横线隔开，外框由表格或外层卡片提供 */
+    table[data-cards] tr { border-bottom: 1px solid color-mix(in oklab, currentColor 30%, transparent); padding: 0.5rem 0.75rem; }
+    table[data-cards] tr:last-child { border-bottom: 0; }
     table[data-cards] td { padding: 0.25rem 0; white-space: normal; overflow-wrap: anywhere; }
     table[data-cards] td::before { content: attr(data-label); display: block; font-size: 0.8em; font-weight: 600; opacity: 0.7; }
     /* 卡片模式下清零网格单元格框线（选择器带 [data-style] 压过各风格规则） */
     [data-style] table[data-cards] :is(th, td) { border: 0; }
 }
+
+/* 科研风：上一块以横线收尾、下一块又以横线开头时，只留一条 */
+[data-style="paper"] [data-block]:has(figure > .border-y:last-child) + [data-block] figure > .border-y:first-child { border-top: 0; }
 
 /* 代码高亮配色随风格变量变化 */
 .hljs-keyword, .hljs-built_in, .hljs-literal { color: var(--code-kw); }
