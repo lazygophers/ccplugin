@@ -1,5 +1,5 @@
-export type Style = "paper" | "sketch" | "terminal"
-// 构建期常量：每种风格单独打包一份模板（VITE_STYLE=paper|sketch|terminal），常量分支让另外两种风格被 tree-shake 掉
+export type Style = "paper" | "reader" | "sketch" | "terminal"
+// 构建期常量：每种风格单独打包一份模板（VITE_STYLE=paper|reader|sketch|terminal），常量分支让其余风格被 tree-shake 掉
 export const STYLE = (import.meta.env.VITE_STYLE ?? "paper") as Style
 // shape：terminal = 起止（胶囊），decision = 判断（六边形）；缺省按普通步骤，标题以 ? / ？ 结尾也按判断
 export type FlowNode = { id: string; label: string; detail: string; fail?: boolean; shape?: "terminal" | "decision" }
@@ -12,7 +12,7 @@ export type GraphBlock = {
   edges: { from: string; to: string; label?: string }[]
 }
 // data 每行：stage 为分类名，其余键与 series[].key 对应；total 给出时科研风附合计公式 T_total = Σ
-// paper / sketch 的 bar 走模板内风格自绘图（Tufte / xkcd），其余 kind 与程序员风全 kind 走 ECharts（运行时 window.echarts，未装时降级数据表）
+// paper / sketch 的 bar 走模板内风格自绘图（Tufte / xkcd），其余 kind 与程序员风、阅读风全 kind 走 ECharts（运行时 window.echarts，未装时降级数据表）
 // kind 为 sankey / graph 时数据在 nodes + links，不进 series / data
 // 树形（treemap / sunburst / 多层 donut）：tree 为 {name, value?, children?}[]，叶子给 value，有子项的节点值由子项累加
 export type TreeNode = { name: string; value?: number; children?: TreeNode[] }
@@ -46,7 +46,7 @@ export type Block =
   | { type: "html"; html: string }
   | { type: "list"; ordered?: boolean; items: { title?: string; text: string }[] }
   | { type: "flow"; point?: string; caption: string; nodes: FlowNode[]; edges?: FlowEdge[] }
-  // 提示块：warn 警示 / info 中性 / ok 肯定，三风格各按自己的视觉语言着色
+  // 提示块：warn 警示 / info 中性 / ok 肯定，各风格按自己的视觉语言着色
   | { type: "callout"; point?: string; tone: "warn" | "info" | "ok"; title: string; body: string }
   | GraphBlock
   | TableBlock

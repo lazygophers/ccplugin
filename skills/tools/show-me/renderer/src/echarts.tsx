@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { lang, t } from "@/lang"
+import { motionOn } from "@/motion"
 import { STYLE, type ChartBlock, type TreeNode } from "@/types"
 
 /* ECharts 图表块：运行时读 window.echarts + window.showmeOption（CLI 按需内联 lib-echarts 包，未装时降级数据表）。
@@ -54,13 +55,26 @@ function FallbackTable({ b }: { b: ChartBlock }) {
 // ECharts 图表；sketch 风且 svg2roughjs 可用时把 ECharts 的 SVG 转成手绘线条
 export function EChartsView({ block }: { block: ChartBlock }) {
   const ref = useRef<HTMLDivElement>(null)
-  const tick = useThemeTick(), l = lang()
+  const tick = useThemeTick(), l = lang(), motion = motionOn()
   useEffect(() => {
     const el = ref.current
     if (!el || !window.echarts) return
     el.innerHTML = ""
-    const chart = window.echarts.init(el, null, { renderer: "svg" })
-    chart.setOption(window.showmeOption?.(block) ?? {})
+    const draw = (extra = {}) => {
+      const c = window.echarts!.init(el, null, { renderer: "svg" })
+      c.setOption({ ...window.showmeOption?.(block), ...extra })
+      return c
+    }
+    // 阅读风：先画好静态图，图进入屏幕时再从零长出来一次；动效关闭时保持静态
+    const grow = STYLE === "reader"
+    let chart = draw(grow ? { animation: false } : {})
+    const io = grow && motion && new IntersectionObserver(([e]) => {
+      if (!e!.isIntersecting) return
+      io && io.disconnect()
+      chart.dispose()
+      chart = draw({ animationDuration: 1100, animationEasing: "cubicOut" })
+    })
+    if (io) io.observe(el)
     if (STYLE === "sketch" && window.svg2roughjs) {
       const src = el.querySelector("svg")
       const target = document.createElement("div")
@@ -71,9 +85,9 @@ export function EChartsView({ block }: { block: ChartBlock }) {
       // svg2roughjs v3 的转绘入口是 sketch()（v2 时代叫 render()）
       if (src) { s2r.svg = src; void s2r.sketch().then(() => { if (src.parentElement) src.parentElement.style.display = "none" }) }
     }
-    return () => chart.dispose()
-    // tick 变化（深浅切换）或切换语言时重渲
-  }, [block, tick, l])
+    return () => { if (io) io.disconnect(); chart.dispose() }
+    // tick 变化（深浅切换）、切换语言或开关动效时重渲
+  }, [block, tick, l, motion])
   if (!window.echarts) return <FallbackTable b={block} />
     return <div ref={ref} data-echarts="on" className="h-72 w-full" />
 }

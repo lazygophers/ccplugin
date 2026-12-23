@@ -6,7 +6,7 @@
 
 ```bash
 pnpm -C <本目录>/renderer install --frozen-lockfile
-pnpm -C <本目录>/renderer build   # 按 paper / sketch / terminal 各构建一次，产物复制为 assets/renderer-<风格>.html
+pnpm -C <本目录>/renderer build   # 按 paper / reader / sketch / terminal 各构建一次，产物复制为 assets/renderer-<风格>.html
 node <本目录>/scripts/self-test.mjs
 ```
 

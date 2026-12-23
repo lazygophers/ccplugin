@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useState } from "react"
+import { Fragment, useEffect, useLayoutEffect, useState } from "react"
 import type { ReactNode } from "react"
 import type { Block, Kpi, Page } from "@/types"
 import { cn } from "@/lib/utils"
 import { t } from "@/lang"
 
-// 图、表、清单各自编号；三种风格共用同一套编号
+// 图、表、清单各自编号；各风格共用同一套编号
 export function numbering(blocks: Block[]) {
   const c = { fig: 0, tab: 0, lst: 0, sec: 0 }
   return blocks.map(b =>
@@ -117,7 +117,7 @@ export function CellText({ text }: { text: string }) {
   return <span data-badge={tone}><InlineText text={m[2]} /></span>
 }
 
-// 正文文字载体的行内 Markdown（粗体/斜体/行内码/链接）：三风格共用；text 缺省不渲染
+// 正文文字载体的行内 Markdown（粗体/斜体/行内码/链接）：各风格共用；text 缺省不渲染
 export function InlineText({ text }: { text?: string }) {
   if (!text) return null
   return <>{mdSegments(text).map((s, i) => <Fragment key={i}>{s.t === "link"
@@ -180,21 +180,35 @@ function useActive(ids: string[]) {
 }
 
 // 目录项里的节标题可含 Markdown 链接：普通文字段锚到节，链接段直达目标（<a> 不嵌套，样式上移到 li）
+// 有下级的条目右侧带折叠按钮；当前节被收起时，高亮落在还看得见的上级条目上
 function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) {
+  const [shut, setShut] = useState<string[]>([])
+  const level = (e: TocEntry) => (e.part ? -1 : e.depth ?? 0)
+  // 每一项的上级链：往前找层级更浅的最近一项，逐级向上
+  const ups = entries.map((e, i) => {
+    const out: string[] = []
+    for (let k = i - 1, l = level(e); k >= 0; k--) if (level(entries[k]!) < l && entries[k]!.id !== END_ID) { out.unshift(entries[k]!.id); l = level(entries[k]!) }
+    return e.id === END_ID ? [] : out
+  })
+  const at = entries.findIndex(e => e.id === active)
+  const shown = at < 0 ? active : ups[at]!.find(id => shut.includes(id)) ?? active
   return (
     <ol className="flex flex-col gap-1">
-      {entries.map(e => {
+      {entries.map((e, i) => {
+        if (ups[i]!.some(id => shut.includes(id))) return null
+        const open = !shut.includes(e.id), kids = ups[i + 1]?.includes(e.id)
         const segs = mdSegments(e.label)
         if (!segs.some(s => s.t === "text")) segs.unshift({ t: "text", v: "" })
         let numDone = false
         return (
-          <li key={e.id} style={e.depth ? { marginLeft: e.depth * 1.25 + "rem" } : undefined} className={cn("rounded-sm border-l-2 border-transparent px-2 leading-5 opacity-75 lg:py-1 hover:opacity-100", e.part && "font-bold opacity-100", e.id === active && "border-primary font-bold text-primary opacity-100")}>
+          <li key={e.id} style={e.depth ? { marginLeft: e.depth * 1.25 + "rem" } : undefined} className={cn("relative rounded-sm border-l-2 border-transparent px-2 leading-5 opacity-75 lg:py-1 hover:opacity-100", kids && "pr-11 lg:pr-7", e.part && "font-bold opacity-100", e.id === shown && "border-primary font-bold text-primary opacity-100")}>
             {segs.map((sg, i) => {
               if (sg.t === "link") return <a key={i} href={sg.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{sg.v}</a>
               const num = numDone ? "" : e.num
               numDone = true
-              return <a key={i} href={"#" + e.id} className="inline-block py-3 lg:inline lg:py-0" aria-current={e.id === active ? "location" : undefined}>{num}{segmentContent(sg)}</a>
+              return <a key={i} href={"#" + e.id} className="inline-block py-3 lg:inline lg:py-0" aria-current={e.id === shown ? "location" : undefined}>{num}{segmentContent(sg)}</a>
             })}
+            {kids && <button type="button" data-toc-branch aria-expanded={open} aria-label={t(open ? "收起下级：" : "展开下级：", open ? "Collapse: " : "Expand: ") + mdSegments(e.label).map(s => s.v).join("")} onClick={() => setShut(open ? [...shut, e.id] : shut.filter(x => x !== e.id))} className="absolute top-0 right-0 grid place-items-center hover:bg-muted lg:size-7"><Chevron className={open ? "rotate-90" : ""} /></button>}
           </li>
         )
       })}
@@ -202,18 +216,35 @@ function TocList({ entries, active }: { entries: TocEntry[]; active?: string }) 
   )
 }
 
+const Chevron = ({ className }: { className: string }) => <svg aria-hidden viewBox="0 0 16 16" className={cn("size-4 transition-transform motion-reduce:transition-none", className)}><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+
+// 宽屏左栏收起后只留一条窄边；宽度由 index.css 的 --toc 决定，目录、工具栏、页脚共用。读者的选择记在 localStorage
+const TOC_KEY = "showme-toc"
+function useRail() {
+  const [rail, setRail] = useState(() => localStorage.getItem(TOC_KEY) === "closed")
+  useLayoutEffect(() => {
+    document.documentElement.dataset.rail = rail ? "closed" : "open"
+    localStorage.setItem(TOC_KEY, rail ? "closed" : "open")
+  }, [rail])
+  return [rail, () => setRail(!rail)] as const
+}
+
 // 左侧目录 + 正文（参考 GitHub Docs / mdBook）：≥1024px 目录固定在左栏、随滚动高亮当前节；窄屏收进正文顶部可展开的「目录」
 export function TocLayout({ page, children }: { page: Page; children: React.ReactNode }) {
   const entries = tocEntries(page)
   const active = useActive(entries.map(e => e.id))
   const now = entries.find(e => e.id === active)
+  const [rail, toggle] = useRail()
   return (
-    <div data-toclayout className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div data-toclayout className="lg:grid lg:grid-cols-[var(--toc)_minmax(0,1fr)]">
       <aside className="hidden border-r border-current/15 lg:block">
         {/* 底部留白给固定在左下角的工具栏 */}
-        <nav data-toc="side" aria-label={t("目录", "Contents")} className="sticky top-0 max-h-svh overflow-y-auto px-4 pt-8 pb-20 font-heading text-sm">
-          <p className="mb-3 px-2 text-xs tracking-widest opacity-80">{t("目录", "Contents")}</p>
-          <TocList entries={entries} active={active ?? entries[0]?.id} />
+        <nav data-toc="side" aria-label={t("目录", "Contents")} className={cn("sticky top-0 max-h-svh overflow-y-auto pt-6 pb-20 font-heading text-sm", rail ? "px-2" : "px-4")}>
+          <div className={cn("mb-2 flex items-center", rail ? "justify-center" : "justify-between pl-2")}>
+            <p className={rail ? "sr-only" : "text-xs tracking-widest opacity-80"}>{t("目录", "Contents")}</p>
+            <button type="button" data-toc-rail aria-expanded={!rail} aria-label={rail ? t("展开目录", "Show contents") : t("收起目录", "Hide contents")} title={rail ? t("展开目录", "Show contents") : t("收起目录", "Hide contents")} onClick={toggle} className="grid size-7 place-items-center rounded-sm hover:bg-muted"><Chevron className={rail ? "" : "rotate-180"} /></button>
+          </div>
+          <div hidden={rail}><TocList entries={entries} active={active ?? entries[0]?.id} /></div>
         </nav>
       </aside>
       <div className="min-w-0">
@@ -242,7 +273,7 @@ export function LongTable({ rows, children }: { rows: number; children: ReactNod
   )
 }
 
-// 一句话要点：三种风格都放在图表上方，当作这块图表的小标题
+// 一句话要点：各风格都放在图表上方，当作这块图表的小标题
 export const pointOf = (b: Block) => ("point" in b && b.point) || undefined
 
 // 正文不限宽（用户要求）：measure 保留为空串占位，调用点模板引用不需逐处删

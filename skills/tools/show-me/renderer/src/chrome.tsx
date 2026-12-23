@@ -3,9 +3,10 @@ import { patternUrl, watermarkImage } from "@/watermark"
 import { CopyButton } from "@/figures"
 import { kindName, lang, setLang, t } from "@/lang"
 import { cn } from "@/lib/utils"
-import type { Page } from "@/types"
+import { motionOn, setMotion } from "@/motion"
+import { STYLE, type Page } from "@/types"
 
-/* 三种风格共用的页面外壳：页头元信息行、固定页脚、显性水印；作者名只在页头作者处出现一次 */
+/* 各风格共用的页面外壳：页头元信息行、固定页脚、显性水印；作者名只在页头作者处出现一次 */
 
 // 页脚左段锁定：名称与仓库地址写死，版本取 CLI 注入的 SKILL.md version；配置无对应键，无法移除
 const SKILL = { name: "show-me", repo: "github.com/lazygophers/ccplugin", url: "https://github.com/lazygophers/ccplugin/blob/master/skills/tools/show-me/README.md" }
@@ -22,7 +23,7 @@ export function Authors({ page }: { page: Page }) {
 // 发布日期与生成时间是同一天：日期只显示一处
 export const sameDay = ({ meta: m }: Page) => !!m.generated?.startsWith(m.date)
 
-// author：只有 terminal 风格把作者放在元信息行，paper / sketch 各有自己的作者位
+// author：terminal 与 reader 把作者放在元信息行，paper / sketch 各有自己的作者位
 export function MetaLine({ page, className, author = false, generated = true, kind = true }: { page: Page; className?: string; author?: boolean; generated?: boolean; kind?: boolean }) {
   const m = page.meta
   const items = [
@@ -45,7 +46,7 @@ export function MetaLine({ page, className, author = false, generated = true, ki
 export function PageFooter({ page }: { page: Page }) {
   const m = page.meta
   return (
-    <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-2 lg:pl-[17rem]">
+    <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-2 lg:pl-[calc(var(--toc)+2rem)]">
       <span>{SKILL.name} v{page.showme?.version ?? "0.0.0"} · <a href={SKILL.url} className={link}>{SKILL.repo}</a></span>
       <span className="sm:text-right">{t("文档", "Document")} v{m.version ?? 1}</span>
     </footer>
@@ -86,12 +87,12 @@ export function Watermark({ page }: { page: Page }) {
   )
 }
 
-// 阅读器工具栏：字号 A−/A+（CSS 变量 --showme-zoom 缩放根字号，localStorage 持久化）、「复制源数据」与界面语言切换
+// 阅读器工具栏：字号 A−/A+（CSS 变量 --showme-zoom 缩放根字号，localStorage 持久化）、「复制源数据」、界面语言切换，阅读风另有动效开关
 // 窄屏（<1024px）放在顶部「目录」那一行右侧，随页面滚走；宽屏固定在左侧目录栏底部，两处都不盖住正文与页脚
 // （源数据 = CLI 内嵌在 #source-data 的完整内容 JSON，复制后可再交给 show-me render 重渲染）；打印时由 index.css @media print 隐藏
 const ZOOM_KEY = "showme-zoom", ZOOM_MIN = 0.8, ZOOM_MAX = 1.4, ZOOM_STEP = 0.15
 
-export function Toolbar({ onLang }: { onLang: () => void }) {
+export function Toolbar({ onChange }: { onChange: () => void }) {
   const [zoom, setZoom] = useState(() => {
     const v = parseFloat(localStorage.getItem(ZOOM_KEY) ?? "")
     return v >= ZOOM_MIN && v <= ZOOM_MAX ? v : 1
@@ -102,13 +103,14 @@ export function Toolbar({ onLang }: { onLang: () => void }) {
   }, [zoom])
   // 优先复制内嵌的完整内容 JSON；旧产物无 #source-data 时回落 #page-data（处理后的页面数据）
   const source = () => document.getElementById("source-data")?.textContent ?? document.getElementById("page-data")?.textContent ?? ""
-  const item = "px-2 py-1 whitespace-nowrap hover:bg-muted"
+  const item = (STYLE === "reader" ? "px-1.5" : "px-2") + " py-1 whitespace-nowrap hover:bg-muted"
   return (
-    <div data-toolbar className="absolute top-0 right-2 z-50 flex items-center gap-1 bg-background lg:fixed lg:top-auto lg:right-auto lg:bottom-0 lg:left-0 lg:w-[calc(15rem-1px)] lg:justify-center lg:border-t lg:border-current/15 lg:p-2" style={{ fontSize: "12px" }}>
+    <div data-toolbar className="absolute top-0 right-2 z-50 flex items-center gap-1 bg-background lg:gap-0 lg:fixed lg:top-auto lg:right-auto lg:bottom-0 lg:left-0 lg:w-[calc(var(--toc)-1px)] lg:justify-center lg:border-t lg:border-current/15 lg:p-2" style={{ fontSize: "12px" }}>
       <button data-zoom="out" aria-label={t("缩小字号", "Smaller text")} className={item} onClick={() => setZoom(z => Math.max(ZOOM_MIN, +(z - ZOOM_STEP).toFixed(2)))}>A−</button>
       <button data-zoom="in" aria-label={t("放大字号", "Larger text")} className={item} onClick={() => setZoom(z => Math.min(ZOOM_MAX, +(z + ZOOM_STEP).toFixed(2)))}>A+</button>
       <CopyButton data-copy-source text={source} label={t("复制源数据", "Copy source")} className={item} />
-      <button data-lang-toggle aria-label={t("Switch to English", "切换到中文")} lang={lang() === "zh" ? "en" : "zh-CN"} className={item} onClick={() => { setLang(lang() === "zh" ? "en" : "zh"); onLang() }}>{t("EN", "中文")}</button>
+      <button data-lang-toggle aria-label={t("Switch to English", "切换到中文")} lang={lang() === "zh" ? "en" : "zh-CN"} className={item} onClick={() => { setLang(lang() === "zh" ? "en" : "zh"); onChange() }}>{t("EN", "中文")}</button>
+      {STYLE === "reader" && <button data-motion-toggle aria-pressed={motionOn()} aria-label={t("动态效果", "Animations")} className={cn(item, "max-[359px]:hidden")} onClick={() => { setMotion(!motionOn()); onChange() }}>{motionOn() ? t("动效开", "Motion on") : t("动效关", "Motion off")}</button>}
     </div>
   )
 }

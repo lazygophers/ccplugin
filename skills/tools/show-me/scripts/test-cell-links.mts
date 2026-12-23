@@ -62,7 +62,7 @@ const probe = (dir: string, html: string): Promise<any> => new Promise((ok, no) 
 import { readFileSync } from "node:fs"
 const readHtml = (p: string) => readFileSync(p, "utf8")
 
-const STYLES = ["paper", "sketch", "terminal"]
+const STYLES = ["paper", "reader", "sketch", "terminal"]
 
 test("table/kv 单元格与表头的 [文字](地址)：三风格生成链接、相对地址落真实文件、危险协议与无效写法保持普通文字", async () => {
   const dir = join(TMP, "case"), out = join(dir, "out")

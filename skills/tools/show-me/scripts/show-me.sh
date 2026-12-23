@@ -27,7 +27,7 @@ case "$1" in
       [ -f "$out" ] || need_build=1
       [ "$need_build" -eq 0 ] && [ "$src" -nt "$out" ] && need_build=1
     done
-    for style in paper sketch terminal; do
+    for style in paper reader sketch terminal; do
       out="$SKILL_DIR/assets/renderer-$style.html"
       if [ ! -f "$out" ] || [ -n "$(find "$SKILL_DIR/renderer/src" "$SKILL_DIR/renderer/index.html" "$SKILL_DIR/renderer/vite.config.ts" "$SKILL_DIR/renderer/vite.lib.config.ts" -type f -newer "$out" -print -quit 2>/dev/null)" ]; then
         need_vite=1

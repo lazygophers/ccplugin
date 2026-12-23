@@ -115,6 +115,14 @@
 /* 阅读器字号缩放：工具栏写 --showme-zoom，根字号随之缩放（工具栏自身用 px 不随动） */
 html { font-size: calc(16px * var(--showme-zoom, 1)); }
 
+/* 左侧目录栏宽度；收起后只留展开按钮与竖排的工具栏 */
+:root { --toc: 15rem; }
+:root[data-rail="closed"] { --toc: 4rem; }
+@media (min-width: 1024px) {
+    [data-rail="closed"] [data-toolbar] { flex-direction: column; padding-inline: 2px; }
+    [data-rail="closed"] [data-toolbar] button { width: 100%; white-space: normal; text-wrap: balance; padding-inline: 2px; }
+}
+
 /* 正文行距 1.65（宽栏决策不变，只调行距） */
 [data-content] p { line-height: 1.65; }
 
@@ -164,7 +172,7 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-/* 三种风格：只覆盖 shadcn 语义变量与少量风格变量，内容 JSON 不变；每种风格浅色为基础值、@variant dark 内为深色值，正文对比度均 ≥ 4.5:1（WCAG 2.2 1.4.3）。不打包字体：font-family 只用浏览器默认或 CSS 通用族（serif / monospace）；"monospace, monospace" 写两次以避开浏览器对单独 monospace 缩小默认字号的处理 */
+/* 四种风格：只覆盖 shadcn 语义变量与少量风格变量，内容 JSON 不变；每种风格浅色为基础值、@variant dark 内为深色值，正文对比度均 ≥ 4.5:1（WCAG 2.2 1.4.3）。不打包字体：font-family 只用浏览器默认或 CSS 通用族（serif / system-ui / monospace）；"monospace, monospace" 写两次以避开浏览器对单独 monospace 缩小默认字号的处理 */
 :root[data-style="paper"] {
     --font-body: serif;
     --font-head: var(--font-body);
@@ -356,6 +364,76 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
     }
 }
 
+:root[data-style="reader"] {
+    --font-body: system-ui, sans-serif;
+    --font-head: var(--font-body);
+    --font-code: ui-monospace, monospace;
+    /* 浅色：极淡的蓝灰底、墨蓝字；强调色只有一种深海蓝，荧光笔黄只用于结论与节首句 */
+    --background: oklch(0.99 0.003 230);
+    --foreground: oklch(0.27 0.03 245);
+    --card: oklch(0.97 0.007 230);
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --muted: oklch(0.94 0.011 230);
+    --muted-foreground: oklch(0.47 0.03 245);
+    --primary: oklch(0.46 0.1 235);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: var(--muted);
+    --secondary-foreground: var(--foreground);
+    --accent: var(--muted);
+    --accent-foreground: var(--foreground);
+    --border: oklch(0.88 0.014 235);
+    --input: var(--border);
+    --ring: var(--primary);
+    --radius: 0.75rem;
+    --hero: oklch(0.95 0.022 225);
+    --mark: oklch(0.9 0.13 95);
+    /* 提示块底色：取语义色的色相，亮度与彩度固定 */
+    --tint: 0.95 0.035;
+    /* 图表五色：色相互相拉开，相邻两组不会混淆 */
+    --chart-1: oklch(0.52 0.12 240);
+    --chart-2: oklch(0.65 0.15 55);
+    --chart-3: oklch(0.6 0.11 175);
+    --chart-4: oklch(0.56 0.17 15);
+    --chart-5: oklch(0.6 0.11 110);
+    --code-bg: oklch(0.955 0.009 230);
+    --code-kw: oklch(0.45 0.13 250);
+    --code-str: oklch(0.44 0.1 155);
+    --code-com: oklch(0.5 0.02 245);
+    --code-fn: oklch(0.46 0.14 20);
+    --code-num: oklch(0.47 0.1 60);
+    /* 深色：墨蓝底、柔白字，避免纯黑配纯白 */
+    @variant dark {
+        --background: oklch(0.21 0.016 245);
+        --foreground: oklch(0.92 0.01 230);
+        --card: oklch(0.25 0.018 245);
+        --muted: oklch(0.3 0.02 245);
+        --muted-foreground: oklch(0.76 0.02 235);
+        --primary: oklch(0.8 0.09 225);
+        --primary-foreground: oklch(0.2 0.02 245);
+        --border: oklch(0.37 0.02 245);
+        --hero: oklch(0.275 0.032 240);
+        --mark: oklch(0.5 0.09 90);
+        --tint: 0.29 0.035;
+        --chart-1: oklch(0.75 0.11 235);
+        --chart-2: oklch(0.78 0.13 65);
+        --chart-3: oklch(0.78 0.1 175);
+        --chart-4: oklch(0.72 0.14 15);
+        --chart-5: oklch(0.82 0.11 110);
+        --code-bg: oklch(0.18 0.014 245);
+        --code-kw: oklch(0.78 0.1 250);
+        --code-str: oklch(0.8 0.1 155);
+        --code-com: oklch(0.68 0.02 245);
+        --code-fn: oklch(0.78 0.11 20);
+        --code-num: oklch(0.82 0.1 75);
+        --diff-add: oklch(0.8 0.12 155);
+        --diff-add-bg: oklch(0.6 0.13 155 / 0.2);
+        --diff-del: oklch(0.77 0.13 25);
+        --diff-del-bg: oklch(0.55 0.19 25 / 0.2);
+    }
+}
+
 /* 各风格表格均保留完整网格，线型随风格变化 */
 [data-style="paper"] table[data-cards] { border-collapse: collapse; border: 1px solid var(--foreground); }
 [data-style="paper"] table[data-cards] :is(th, td) { border: 1px solid var(--foreground); }
@@ -366,6 +444,9 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 [data-style="terminal"] table[data-cards] { border-collapse: collapse; border: 1px solid var(--border); }
 [data-style="terminal"] table[data-cards] :is(th, td) { border: 1px solid var(--border); }
 [data-style="terminal"] table[data-cards] th { font-weight: 700; }
+[data-style="reader"] table[data-cards] :is(th, td) { padding: 0.7em 1.25rem; border: 1px solid var(--border); }
+[data-style="reader"] table[data-cards] { font-size: 0.94em; }
+[data-style="reader"] table[data-cards] th { background: var(--muted); font-weight: 600; }
 
 /* 外层已有窗口卡片 / 手绘框的表格（data-cards="bare"）：只留单元格之间的线，不再画第二圈外框 */
 :root table[data-cards="bare"] { border: 0; }
@@ -396,6 +477,73 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
 
 /* 科研风：上一块以横线收尾、下一块又以横线开头时，只留一条 */
 [data-style="paper"] [data-block]:has(figure > .border-y:last-child) + [data-block] figure > .border-y:first-child { border-top: 0; }
+
+/* 阅读风正文：字号随屏幕变宽而变大，行仍铺满宽栏 */
+[data-reader] { font-size: clamp(1.0625rem, 0.8rem + 0.42vw, 1.3rem); }
+[data-reader], [data-style="reader"] [data-reader] p { line-height: 1.8; text-wrap: pretty; }
+[data-style="reader"] [data-reader] :is([data-headpoint], [data-lead]) { line-height: 1.7; }
+[data-reader] pre { font-size: 0.82em; }
+
+/* ---------- 阅读风动效 ----------
+   data-wait：还没进入屏幕，只收起装饰；去掉后过渡到正常样子。data-seen：已进入屏幕。均由 reader.tsx::useSeen 写入。
+   <html data-motion> 为 off 时（系统设了「减少动态效果」，或读者在工具栏关掉）不写这两个标记，末尾的规则再关掉其余过渡。 */
+[data-reader] { --ease: cubic-bezier(0.22, 1, 0.36, 1); }
+/* 荧光笔：从左到右划过，多行时逐行划 */
+[data-mark] { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 96% / 100% 34%; transition: background-size 1.1s var(--ease) 0.15s; }
+[data-mark][data-wait] { background-size: 0% 34%; }
+/* 大节标题后的横线向右伸展 */
+[data-rule] { flex: 1; align-self: center; height: 1px; background: var(--border); transform-origin: left; transition: transform 0.9s var(--ease); }
+[data-rule][data-wait] { transform: scaleX(0); }
+/* 步骤与时间线：圆点弹出，连线向下伸展 */
+[data-reader] li:has(> [data-dot]):not(:last-child)::before { content: ""; position: absolute; top: 2.1em; bottom: 0.1em; left: calc(0.85em - 1px); width: 2px; border-radius: 1px; background: var(--border); transform-origin: top; transition: transform 0.7s var(--ease) 0.2s; }
+[data-reader] [data-timeline] > li:not(:last-child)::before { top: 1.6em; bottom: -0.3em; left: calc(0.4em - 1px); }
+[data-reader] li[data-wait]::before { transform: scaleY(0); }
+[data-dot] { transition: scale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+[data-wait] > [data-dot] { scale: 0.4; }
+/* 指标卡迷你柱：从底部长高 */
+[data-spark] svg { transform-origin: bottom; transition: transform 0.8s var(--ease) 0.1s; }
+[data-spark][data-wait] svg { transform: scaleY(0); }
+/* 流程图、关系图：光点沿连线走两遍；鼠标停在图上时继续走 */
+[data-pulse] { stroke-dasharray: 10 200; stroke-dashoffset: 10; opacity: 0; pointer-events: none; }
+[data-seen] [data-pulse] { animation: reader-pulse 1.4s ease-in-out calc(0.5s + var(--i) * 0.18s) 2; }
+[data-reader] figure:hover [data-pulse] { animation: reader-pulse 1.4s ease-in-out calc(var(--i) * 0.18s) infinite; }
+@keyframes reader-pulse { 0% { stroke-dashoffset: 10; opacity: 0; } 15%, 80% { opacity: 1; } 100% { stroke-dashoffset: -100; opacity: 0; } }
+/* 打开页面：页头各行依次上移到位，只在载入时一次 */
+[data-enter] > * { animation: reader-rise 0.7s var(--ease) both; }
+[data-enter] > :nth-child(2) { animation-delay: 0.07s; }
+[data-enter] > :nth-child(3) { animation-delay: 0.14s; }
+[data-enter] > :nth-child(4) { animation-delay: 0.21s; }
+[data-enter] > :nth-child(n + 5) { animation-delay: 0.28s; }
+@keyframes reader-rise { from { opacity: 0; transform: translateY(14px); } }
+/* 图表与数据页签：切换时淡入 */
+[data-reader] [role="tabpanel"] > * { animation: reader-fade 0.3s ease-out; }
+@keyframes reader-fade { from { opacity: 0; } }
+/* 指针与按压反馈 */
+[data-style="reader"] :is(button, a, summary, tbody tr, [data-toc] li) { transition: background-color 0.2s, color 0.2s, border-color 0.2s, text-decoration-color 0.2s, opacity 0.2s, scale 0.12s; }
+[data-style="reader"] button { border-radius: 0.5rem; }
+[data-style="reader"] button:active { scale: 0.96; }
+[data-reader] tbody tr:hover { background: color-mix(in oklab, var(--primary) 7%, transparent); }
+[data-style="reader"] [data-toc] li { border-radius: 0 0.5rem 0.5rem 0; }
+[data-style="reader"] [data-toc] li:has([aria-current]) { background: var(--hero); }
+/* 附录展开与放大窗口 */
+[data-style="reader"] { interpolate-size: allow-keywords; }
+[data-reader] details::details-content { height: 0; overflow: clip; transition: height 0.4s var(--ease), content-visibility 0.4s allow-discrete; }
+[data-reader] details[open]::details-content { height: auto; }
+[data-reader] dialog { border-radius: 1rem; border-color: var(--border); }
+[data-reader] dialog[open] { animation: reader-zoom 0.28s var(--ease); }
+@keyframes reader-zoom { from { opacity: 0; transform: scale(0.96); } }
+/* 阅读进度：屏幕顶端一条细线，随滚动变长（由读者的滚动直接驱动，动效关闭时也保留） */
+@supports (animation-timeline: scroll()) {
+    [data-style="reader"] [data-content]::before { content: ""; position: fixed; z-index: 60; inset: 0 0 auto; height: 3px; background: var(--primary); transform-origin: left; animation: reader-progress linear both; animation-timeline: scroll(root); }
+    @keyframes reader-progress { from { transform: scaleX(0); } }
+}
+[data-motion="off"][data-style="reader"] :is([data-reader], [data-toc], [data-toolbar]) :is(*, ::before),
+[data-motion="off"] [data-reader] details::details-content { animation: none !important; transition: none !important; }
+@media print {
+    [data-style="reader"] [data-content]::before { display: none; }
+    [data-mark][data-wait] { background-size: 100% 34%; }
+    [data-wait], [data-wait] *, [data-wait]::before { transform: none !important; scale: none !important; }
+}
 
 /* 代码高亮配色随风格变量变化 */
 .hljs-keyword, .hljs-built_in, .hljs-literal { color: var(--code-kw); }

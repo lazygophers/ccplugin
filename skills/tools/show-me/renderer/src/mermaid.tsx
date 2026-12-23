@@ -5,7 +5,7 @@ import { t } from "@/lang"
 import { STYLE, type MermaidBlock } from "@/types"
 
 /* mermaid 图块：运行时读 window.mermaid（CLI 按需内联官方 dist，未装时降级显示源码）。
-   theme base + themeVariables 实际色值跟随三风格深浅；sketch 用 look: "handDrawn"。 */
+   theme base + themeVariables 实际色值跟随各风格深浅；sketch 用 look: "handDrawn"。 */
 
 declare global {
   interface Window {
@@ -16,8 +16,8 @@ declare global {
 // 多图页并发 run 会互相丢图：全页共享一条渲染队列，initialize + run 串行执行
 let mermaidQueue: Promise<unknown> = Promise.resolve()
 
-// 程序员风的 --border 是卡片边线用的弱色，拿来画图看不清，图里的线和框改用灰字色
-const LINE = STYLE === "terminal" ? "--muted-foreground" : "--border"
+// 程序员风与阅读风的 --border 是卡片边线用的弱色，拿来画图看不清，图里的线和框改用灰字色
+const LINE = STYLE === "terminal" || STYLE === "reader" ? "--muted-foreground" : "--border"
 
 export function MermaidView({ block }: { block: MermaidBlock }) {
   const ref = useRef<HTMLPreElement>(null)

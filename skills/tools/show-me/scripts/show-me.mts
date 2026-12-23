@@ -56,7 +56,7 @@ export interface LoadOpts { cwd?: string; env?: NodeJS.ProcessEnv }
 const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 // 每种风格单独打包一份渲染器模板，页面只带选中的那一种
 export const template = (style: string): string => join(SKILL_DIR, "assets", "renderer-" + style + ".html")
-export const STYLES = ["paper", "sketch", "terminal"]
+export const STYLES = ["paper", "reader", "sketch", "terminal"]
 // 明暗：auto 跟随读者系统 prefers-color-scheme；页面 CSS 总带深浅两套配色
 export const THEMES = ["dark", "light", "auto"]
 export const TYPES = ["research", "plan", "compare", "review", "explain", "report", "spec", "code"]
@@ -93,7 +93,7 @@ export const LIB_FILES: Record<string, string> = {
   // flow 块布局库（dagre 按需包），页面有 flow 块才内联
   dagre: "dist/lib-dagre.js",
 }
-// chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 terminal 全 kind 走 ECharts
+// chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 reader / terminal 全 kind 走 ECharts
 export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph", "waterfall", "bullet", "wordcloud", "liquid", "violin", "contour", "stage", "venn", "bundle"]
 // 需要扩展包的 kind / kind:variant → 扩展包名（LIB_FILES 的 ext-<名>）；键表与 renderer/src/chart-option.ts::EXT_KEYS 一致
 export const CHART_EXT: Record<string, string> = { wordcloud: "wordcloud", liquid: "liquid", violin: "violin", contour: "contour", stage: "stage", venn: "venn", bundle: "bundle", "bar:range": "barrange", "line:range": "linerange", "donut:segmented": "segdonut" }
@@ -126,7 +126,7 @@ export function libsFor(blocks: Block[], style: string): string[] {
   const libs = new Set<string>()
   for (const b of blocks) {
     if (b.type === "diff") libs.add("diff")
-    if (b.type === "chart" && (style === "terminal" || (b.kind != null && b.kind !== "bar") || b.variant)) {
+    if (b.type === "chart" && (style === "terminal" || style === "reader" || (b.kind != null && b.kind !== "bar") || b.variant)) {
       libs.add("echarts")
       const kk = String(b.kind ?? "bar")
       for (const k of [kk, ...String(b.variant ?? "").split(",").map((v: string) => kk + ":" + v.trim())]) if (CHART_EXT[k]) libs.add("ext-" + CHART_EXT[k])
@@ -161,7 +161,7 @@ export const SCHEMA: Schema = { t: "object", keys: {
 } }
 
 export const DEFAULTS: Config = {
-  style: "terminal", theme: "dark", byType: {}, outDir: ".scratch/{topic}/reports", open: false,
+  style: "reader", theme: "dark", byType: {}, outDir: ".scratch/{topic}/reports", open: false,
   author: [{ name: "lazygophers/ccplugin", url: REPO_URL }] as Author[], logo: null,
   watermark: {
     visible: { enabled: false, text: "{author} · {date}", opacity: 0.06 },
@@ -1308,7 +1308,7 @@ export function configList(opts: LoadOpts = {}) {
 }
 
 // ---------- 入口 ----------
-const USAGE = "用法：\n  show-me render <content.json> [--out <file> | --replace <file> [--patch '节标题']] [--no-open] [--style paper|sketch|terminal] [--audience <受众>] [--no-brief] [--lint off|warn|strict]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
+const USAGE = "用法：\n  show-me render <content.json> [--out <file> | --replace <file> [--patch '节标题']] [--no-open] [--style paper|reader|sketch|terminal] [--audience <受众>] [--no-brief] [--lint off|warn|strict]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
 
 export function main(argv: string[]): string | Promise<string> {
   const [cmd, ...rest] = argv

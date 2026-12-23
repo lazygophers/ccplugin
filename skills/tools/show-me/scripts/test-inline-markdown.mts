@@ -54,7 +54,7 @@ const probe = (dir: string, html: string): Promise<any> => new Promise((ok, no) 
     })
 })
 
-const STYLES = ["paper", "sketch", "terminal"]
+const STYLES = ["paper", "reader", "sketch", "terminal"]
 
 test("正文行内 Markdown：三风格渲染 strong/em/code/a，坏写法保持原文，码 span 不嵌套、</script> 不逃逸", async () => {
   const dir = join(TMP, "case"), out = join(dir, "out")

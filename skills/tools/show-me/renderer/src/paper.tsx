@@ -1,4 +1,4 @@
-import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
+import { Code, CodePanes, DiffView, Graph, Spark, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { EChartsView } from "@/echarts"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
@@ -24,18 +24,6 @@ function PaperRefs({ refs }: { refs: Page["references"] }) {
 const RULED = new Set(["flow", "graph", "stack", "wireframe", "codes", "kv", "table", "chart", "image", "code", "diff", "mermaid", "callout"])
 
 /* 科研风：海报横幅 + Distill 署名块 → 看板 KPI → Nature 摘要 → Tufte 正文与旁注 → Distill 宽图 → 编号参考文献 */
-
-function Spark({ values, className }: { values: number[]; className?: string }) {
-  const max = Math.max(...values), w = 6, g = 3
-  return (
-    <svg viewBox={`0 0 ${values.length * (w + g)} 24`} className={className} aria-hidden>
-      {values.map((v, i) => {
-        const h = Math.max(1, (v / max) * 22)
-        return <rect key={i} x={i * (w + g)} y={24 - h} width={w} height={h} className={v === max ? "fill-primary" : "fill-foreground/70"} />
-      })}
-    </svg>
-  )
-}
 
 // Tufte 式极简图：每个阶段一行，各系列为点，点间连线表示区间，数值直接标注，无网格、无图例框
 function RangeChart({ block }: { block: ChartBlock }) {

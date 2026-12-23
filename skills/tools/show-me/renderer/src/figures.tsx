@@ -18,7 +18,7 @@ import shell from "highlight.js/lib/languages/shell"
 import { useLayoutEffect, useRef, useState } from "react"
 import { Zoomable } from "@/diagram-tools"
 import { t } from "@/lang"
-import type { DiffBlock, GraphBlock } from "@/types"
+import { STYLE, type DiffBlock, type GraphBlock } from "@/types"
 
 hljs.registerLanguage("typescript", typescript)
 hljs.registerLanguage("bash", bash)
@@ -131,12 +131,15 @@ export function graphLayout(block: GraphBlock, w: number, h: number, gMain: numb
   return { pos, lane, layer, edges, width, height }
 }
 
-// 科研风 / 程序员风有向图：科研风细线框，程序员风绿色框线、卡片底色
-export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "terminal" }) {
+// 沿连线移动的光点，提示走向；只有阅读风画，静止时不可见（index.css「阅读风动效」）
+export const Pulses = ({ paths }: { paths: string[] }) => STYLE === "reader" && paths.map((d, i) => <path key={i} d={d} data-pulse aria-hidden pathLength={100} fill="none" stroke="var(--primary)" strokeWidth={3.5} strokeLinecap="round" style={{ "--i": i } as React.CSSProperties} />)
+
+// 科研风 / 程序员风 / 阅读风有向图：科研风细线框，程序员风绿色框线、卡片底色
+export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "reader" | "terminal" }) {
   const box = nodeBox(block.nodes, { minW: 120, maxW: 260, h: H, fs: [15, 12], lh: [19, 16], pad: 12 })
   const [ref, cw] = useWidth<HTMLDivElement>()
   const g = fitGraph(block, box.w, box.h, 64, 28, cw, 1)
-  const stroke = style === "terminal" ? "var(--primary)" : "var(--foreground)"
+  const stroke = { paper: "var(--foreground)", reader: "var(--muted-foreground)", terminal: "var(--primary)" }[style]
   const id = `garrow-${style}`
   return (
     <Zoomable caption={block.caption}>
@@ -148,15 +151,16 @@ export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "t
         </marker>
       </defs>
       {g.edges.map((e, i) => <path key={i} d={e.d} fill="none" stroke={stroke} strokeWidth={1.2} markerEnd={`url(#${id})`} />)}
+      <Pulses paths={g.edges.map(e => e.d)} />
       {g.edges.map((e, i) => e.label && (
         <text key={i} x={e.mx} y={e.bend || e.tb ? e.my + 4 : e.my - 6} dx={e.bend || e.tb ? 8 : 0} textAnchor={e.bend || e.tb ? "start" : "middle"} fontSize={12} className="fill-muted-foreground">{e.label}</text>
       ))}
       {block.nodes.map((n, i) => (
         <g key={n.id}>
-          <rect x={g.pos[i].x} y={g.pos[i].y} width={box.w} height={box.h} rx={style === "terminal" ? 0 : 2}
+          <rect x={g.pos[i].x} y={g.pos[i].y} width={box.w} height={box.h} rx={{ paper: 2, reader: 12, terminal: 0 }[style]}
             fill={style === "terminal" ? "var(--card)" : "var(--background)"} stroke={stroke} strokeWidth={1} />
           <BoxText b={box} i={i} cx={g.pos[i].x + box.w / 2} y={g.pos[i].y} y0={box.detail[i].length ? 28 : box.h / 2 + 5 - (box.label[i].length - 1) * box.lh[0] / 2} gap={20} fs={[15, 12]}
-            labelProps={{ className: "fill-foreground", fontWeight: style === "terminal" ? 600 : 500 }} detailProps={{ className: "fill-muted-foreground" }} />
+            labelProps={{ className: "fill-foreground", fontWeight: style === "paper" ? 500 : 600 }} detailProps={{ className: "fill-muted-foreground" }} />
         </g>
       ))}
     </svg>
@@ -228,7 +232,7 @@ export function StackFig({ layers, note }: { layers: { label: string; detail: st
         const x = 20 + i * dx, y = top + i * step
         return (
           <g key={i}>
-            <rect x={x} y={y} width={w} height={h} rx={3} className="fill-background" stroke={i ? "var(--foreground)" : "var(--primary)"} strokeWidth={i ? 1 : 2} />
+            <rect x={x} y={y} width={w} height={h} rx={STYLE === "reader" ? 12 : 3} className="fill-background" stroke={i ? "var(--foreground)" : "var(--primary)"} strokeWidth={i ? 1 : 2} />
             <text x={x + 14} y={y + 36} fontSize={15} fontWeight={600} className={i ? "fill-foreground" : "fill-primary"}>{layers[i].label}</text>
             <text x={x + 14} y={y + 55} fontSize={12} className="fill-muted-foreground">{layers[i].detail}</text>
           </g>
@@ -243,6 +247,19 @@ export function StackFig({ layers, note }: { layers: { label: string; detail: st
       {note && <text x={arrowX} y={18} textAnchor="middle" fontSize={12} className="fill-muted-foreground">{note}</text>}
     </svg>
     </Zoomable>
+  )
+}
+
+// 指标卡里的迷你柱：最大值用强调色
+export function Spark({ values, className }: { values: number[]; className?: string }) {
+  const max = Math.max(...values), w = 6, g = 3
+  return (
+    <svg viewBox={`0 0 ${values.length * (w + g)} 24`} className={className} aria-hidden>
+      {values.map((v, i) => {
+        const h = Math.max(1, (v / max) * 22)
+        return <rect key={i} x={i * (w + g)} y={24 - h} width={w} height={h} className={v === max ? "fill-primary" : "fill-foreground/70"} />
+      })}
+    </svg>
   )
 }
 

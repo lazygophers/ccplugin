@@ -102,7 +102,7 @@
 
 ## timeline 块
 
-时间经过、排查 / 复盘事件序列用 `timeline` 块（页面排版组件：纵向轴线 + 时间点圆点 + 事件条目，三风格各按自己的视觉语言着色；`tone` 取 `ok` / `warn` / `bad` 给事件语义色，缺省为主题强调色）。阅读页时间线优先用本块，mermaid 的 `timeline` 语法不再用于阅读页；`mermaid` 留给 gantt 等其余图（时序用 `sequence` 块，状态用 `state` 块，流程用 `flow` 块）。事件的 `time` 与 `text` 必须来自材料，缺证据时不编造。
+时间经过、排查 / 复盘事件序列用 `timeline` 块（页面排版组件：纵向轴线 + 时间点圆点 + 事件条目，各风格按自己的视觉语言着色；`tone` 取 `ok` / `warn` / `bad` 给事件语义色，缺省为主题强调色）。阅读页时间线优先用本块，mermaid 的 `timeline` 语法不再用于阅读页；`mermaid` 留给 gantt 等其余图（时序用 `sequence` 块，状态用 `state` 块，流程用 `flow` 块）。事件的 `time` 与 `text` 必须来自材料，缺证据时不编造。
 
 ```json
 {

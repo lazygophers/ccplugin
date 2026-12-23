@@ -1,6 +1,6 @@
 import { useId } from "react"
 import { Zoomable } from "@/diagram-tools"
-import { BoxText, nodeBox, textW } from "@/figures"
+import { BoxText, Pulses, nodeBox, textW } from "@/figures"
 import { STYLE, type FlowEdge, type FlowNode } from "@/types"
 
 /* flow 块：渲染器内自绘 SVG，布局交给 dagre（按需包 lib-dagre，运行时读 window.showmeDagre）。
@@ -66,7 +66,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
   const { width: W, height: H } = g.graph()
   const rankY = chain ? "x" : "y"
 
-  const stroke = sketch ? "var(--foreground)" : STYLE === "terminal" ? "var(--primary)" : "var(--foreground)"
+  const stroke = STYLE === "terminal" ? "var(--primary)" : STYLE === "reader" ? "var(--muted-foreground)" : "var(--foreground)"
   const sw = sketch ? 2 : 1.2
   const mk = (fail: boolean) => uid + (fail ? "-f" : "-n")
   return (
@@ -88,14 +88,15 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
             strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${mk(!!e.fail)})`}
             data-flow-edge data-i={i} data-from={e.from} data-to={e.to} data-fail={e.fail || undefined} data-neg={neg || undefined} data-back={back || undefined} />
         })}
+        <Pulses paths={edges.map((e, i) => roundedPath(g.edge(e.from, e.to, String(i)).points))} />
         {nodes.map((n, i) => {
           const p = g.node(n.id), x = p.x - w / 2, y = p.y - h / 2, dec = isDecision(n), c = n.fail ? "var(--destructive)" : stroke
           const shape = dec
             ? <polygon points={`${x + 14},${y} ${x + w - 14},${y} ${x + w},${y + h / 2} ${x + w - 14},${y + h} ${x + 14},${y + h} ${x},${y + h / 2}`} />
-            : <rect x={x} y={y} width={w} height={h} rx={n.shape === "terminal" ? h / 2 : sketch ? 14 : STYLE === "terminal" ? 0 : 2} />
+            : <rect x={x} y={y} width={w} height={h} rx={n.shape === "terminal" ? h / 2 : sketch ? 14 : STYLE === "reader" ? 12 : STYLE === "terminal" ? 0 : 2} />
           return (
             <g key={n.id} data-flow-node data-decision={dec || undefined} data-terminal={n.shape === "terminal" || undefined} data-fail={n.fail || undefined}>
-              <g fill={n.fail ? "color-mix(in oklab, var(--destructive) 12%, var(--card))" : "var(--card)"} stroke={c} strokeWidth={n.fail ? sw + 1 : sw} strokeLinejoin="round">{shape}</g>
+              <g fill={n.fail ? "color-mix(in oklab, var(--destructive) 12%, var(--card))" : STYLE === "reader" ? "var(--background)" : "var(--card)"} stroke={c} strokeWidth={n.fail ? sw + 1 : sw} strokeLinejoin="round">{shape}</g>
               <BoxText b={box} i={i} cx={p.x} y={y} y0={box.detail[i].length ? 28 : box.h / 2 + 5 - (box.label[i].length - 1) * box.lh[0] / 2} gap={20} fs={FS}
                 labelProps={{ className: n.fail ? "fill-destructive" : "fill-foreground", fontWeight: STYLE === "paper" ? 500 : 600 }} detailProps={{ className: "fill-muted-foreground" }} />
             </g>

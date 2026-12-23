@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `topic` | string | 是 | 主题短名，决定输出文件 `<topic>-v<N>.html` 与 `outDir` 的 `{topic}`。只允许字母（含中文）、数字、`. _ -`，首字符为字母或数字，≤80 字符，不含 `..` |
 | `type` | `research` \| `plan` \| `compare` \| `review` \| `explain` \| `report` \| `spec` \| `code` | 是 | 产物类型，参与风格决定（`byType`），显示在页头 |
-| `style` | `paper` \| `sketch` \| `terminal` | 否 | 仅在用户点名风格时写；优先于配置 |
+| `style` | `paper` \| `reader` \| `sketch` \| `terminal` | 否 | 仅在用户点名风格时写；优先于配置 |
 | `audience` | `architect` \| `backend` \| `bigdata` \| `frontend` \| `fullstack` \| `general` \| `investor` \| `kid-5` \| `manager` \| `ops` \| `product` \| `qa` \| `researcher` \| `student` | 否 | 目标读者，enum 14 值；用户当轮明确指定读者时按其说法写；未指定时按请求对象推断（问代码、分支、PR、架构、实现 → `backend`，涉及前后端两层 → `fullstack`，其余 `general`）并写入本字段；写作规则见 [audiences.md](audiences.md)；不进 config；渲染参数 `--audience` 优先于本字段 |
 | `title` | string | 是 | 标题 |
 | `subtitle` | string | 否 | 副标题 |
@@ -26,7 +26,7 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 
 ## 块
 
-通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），科研风放边栏旁注，手绘风放荧光笔标题，程序员风放块前 `# ` 注释行。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写 `paragraph`，先给本节结论再补支撑细节。
+通用约定：`caption` 为图 / 表 / 清单标题，自动编号（图 n、表 n、清单 n）；`point` 写读者看完本块该得出的结论（不复述 `caption`），四种风格都放在块上方作小标题。每节只给最关键的一块写 `point`，最多 1 个；本节有 `table` / `kv` / `chart` / `flow` / `graph` 却没有 `point` 时 CLI 在 stderr 打印警告（不失败）。每个 `heading` 后第一块写 `paragraph`，先给本节结论再补支撑细节。
 
 行内 Markdown：纯文字字段支持四种行内语法——`**粗体**`（含 `__粗体__`）、`*斜体*`（含 `_斜体_`）、`` `行内码` ``、`[文字](地址)` 链接。支持范围：`summary`（point / text / points）、`paragraph.text`、`list` / `steps` 的 `text` 与 `detail`、`point`、`note`（table / kv / chart / code / diff / mermaid；stack 的 note 标在 SVG 箭头旁，按原文显示）、`kpi.note`、`conclusion`、`changes`、`caption`、wireframe `regions[].detail`、表格单元格与表头、`kv` 键值、节标题（`heading.text`，正文标题与目录同步生效）。不支持（按原文显示）：SVG 文本（flow / graph 节点标签与 detail、stack 图层 label / detail 与 stack.note）、`code` / `codes` / `diff` 的代码与补丁本体、`wireframe regions[].label`、`list` / `steps` 的 `title`、`mermaid.code`。链接安全口径：只放行 http(s) 与相对路径；其余协议（javascript: 等）、`//` 开头的协议相对地址与不成对语法一律按普通文字原样显示，宁可保持原文不可渲染错。行内码内部不嵌套解析其他语法。
 
@@ -38,12 +38,12 @@ Kpi：`{ label: string, value: string, unit?: string, note: string, spark?: numb
 | `list` | `items` | `ordered` | `items: {title?, text}[]` |
 | `flow` | `caption`、`nodes` | `point`、`edges` | 纯顺序步骤。`nodes: {id, label, detail, fail?}[]`，节点可选 `fail: true`（失败节点高亮）；可选 `edges: {from, to, label?, fail?}[]`，`from` / `to` 引用节点 `id`，`label` 为边标注、`fail: true` 为警示色边（把根因标注在边上）。页内自绘 SVG（不加载 mermaid 库），横排为主，长链自动换行 |
 | `graph` | `caption`、`nodes`、`edges` | `point`、`direction` | 有向图，用于有分叉或合并的结构（git 分叉、调用树、架构依赖）。`nodes: {id, label, detail?}[]`；`edges: {from, to, label?}[]`，`from` / `to` 引用节点 `id`，不得成环；`direction`：`LR`（缺省，左→右）或 `TB`（上→下），`LR` 横排放不下（缩放后说明字号低于 12px）时自动改为 `TB`。自动分层：层号为最长前驱链长度，节点优先沿用前驱所在的行（车道），分叉出的节点另起一行 |
-| `table` | `caption`、`columns`、`rows` | `point`、`note`、`mono`、`evidence` | `evidence`：与 `rows` 等长的数组，每项为空字符串或 `代码事实` / `官方契约` / `未证实`，渲染成该行首格前的徽标；`columns: string[]`，`rows: string[][]`；单元格字符串以 `✓ ` / `✗ ` / `! ` 开头时渲染为 ok / bad / warn 状态徽标（前缀不显示，JSON 仍是纯字符串）；`mono` 指定等宽显示的列下标；`note` 为表后解读（≤80 字，写跨行比较得出的结论），三种风格都显示在表后 |
+| `table` | `caption`、`columns`、`rows` | `point`、`note`、`mono`、`evidence` | `evidence`：与 `rows` 等长的数组，每项为空字符串或 `代码事实` / `官方契约` / `未证实`，渲染成该行首格前的徽标；`columns: string[]`，`rows: string[][]`；单元格字符串以 `✓ ` / `✗ ` / `! ` 开头时渲染为 ok / bad / warn 状态徽标（前缀不显示，JSON 仍是纯字符串）；`mono` 指定等宽显示的列下标；`note` 为表后解读（≤80 字，写跨行比较得出的结论），四种风格都显示在表后 |
 | `kv` | `caption`、`columns`、`rows` | `point`、`note`、`mono` | 与 `table` 同形（含 `✓ ` / `✗ ` / `! ` 徽标单元格），用于配置项 / 术语表；缺省第 0 列等宽 |
 | `chart` | `caption`、`unit`、`series`、`data` | `point`、`note`、`total`、`kind`、`nodes`、`links` | `kind` 缺省 / `bar`：paper / sketch 为模板内风格自绘柱状图（Tufte / xkcd，行为不变），terminal 走 ECharts；其余 kind 全风格走 ECharts（SVG 渲染）：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`。`series: {key, label}[]`；`data` 每行 `stage` 为分类名，其余键与 `series[].key` 对应、值为数字；`kind` 为 `sankey` / `graph` 时改用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`），不进 `series` / `data`；`note` 为数据说明；`total` 给出时科研风附合计公式 T<sub>total</sub> = Σ 最后一个系列（仅自绘柱状图）。ECharts 未安装（缺 `renderer/node_modules/echarts/dist/echarts.min.js`，安装见 README）时该块降级为数据表、页面照常生成 |
 | `code` | `caption`、`lang`、`filename`、`code`；或 `caption`、`lang`、`src` | `point`；用 `src` 时可选 `lines`、`filename` | 高亮语言：`typescript`、`bash`、`json`、`text`，其余自动识别。引用项目里已有的代码用 `src`（先按内容 JSON 所在目录找，找不到再按项目根目录找，必须在项目根内）+ `lines`（`"18-30"` 或 `"22"`，缺省整个文件），CLI 读出这几行填进 `code`，`filename` 缺省为 `src:lines`；`code` 与 `src` 只给其一 |
 | `diff` | `caption`、`patch` 或 `before`+`after` | `point`、`note`、`view` | 前后差异，行级增删高亮。`patch` 为 unified diff 文本（如 `git diff` 输出）或 `before` / `after` 两段文本，二选一、都写报错；`view`：`unified`（缺省，单栏）或 `split`（相邻删 / 增行并排两栏）；`note` 为差异解读；patch 头声明的行数与实际不符时整块退回逐行原文显示 |
-| `mermaid` | `caption`、`code` | `point`、`note` | mermaid 语法图（flowchart、sequenceDiagram、stateDiagram、classDiagram、erDiagram、gantt…）。`code` 为 mermaid 图源文本，页面打开时由官方 mermaid 全量包渲染（theme base + 实际色值随三风格深浅；sketch 风 `look: "handDrawn"`）；mermaid 未安装（缺 `renderer/node_modules/mermaid/dist/mermaid.min.js`）时降级显示图源、页面照常生成 |
+| `mermaid` | `caption`、`code` | `point`、`note` | mermaid 语法图（flowchart、sequenceDiagram、stateDiagram、classDiagram、erDiagram、gantt…）。`code` 为 mermaid 图源文本，页面打开时由官方 mermaid 全量包渲染（theme base + 实际色值随各风格深浅；sketch 风 `look: "handDrawn"`）；mermaid 未安装（缺 `renderer/node_modules/mermaid/dist/mermaid.min.js`）时降级显示图源、页面照常生成 |
 | `codes` | `caption`、`panes` | `point` | 多栏并排代码，`panes: {title, lang, code}[]` |
 | `steps` | `items` | `point` | 编号步骤，`items: {title, detail}[]`（字段是 `detail`；误写 `text` 时自动改名为 `detail` 并警告，两者都缺则报错。`flow.nodes`、`stack.layers`、`wireframe.regions` 同样必须写 `detail`）；也用于「需要你决定的事」（靠前）与「需要你做的事」（靠后） |
 | `timeline` | `events` | `title` | 时间线排版组件（纵向轴线 + 时间点圆点 + 事件条目，不走画图库），用于时间经过 / 排查 / 复盘事件序列；`events: {time, text, tone?}[]`，`tone` 取 `ok` / `warn` / `bad` 给事件语义色、缺省主题强调色。阅读页时间线优先用本块，mermaid 的 `timeline` 语法不再用于阅读页；示例见 [blocks.md](blocks.md) timeline 块节 |

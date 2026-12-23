@@ -99,8 +99,8 @@ function writeContent(sb: { root: string }, patch: object = {}) {
 }
 const pageData = (html: string): any => JSON.parse(/<script type="application\/json" id="page-data">([\s\S]*?)<\/script>/.exec(html)![1])
 
-test("三种风格产物包含表格单元格框线", () => {
-  for (const style of ["paper", "sketch", "terminal"]) {
+test("各风格产物包含表格单元格框线", () => {
+  for (const style of sm.STYLES) {
     const html = readFileSync(sm.template(style), "utf8")
     const rule = new RegExp(`\\[data-style=["']?${style}["']?\\]\\s+table\\[data-cards\\]\\s*:is\\(th,\\s*td\\)\\s*\\{[^}]*border:\\s*1px\\s+(solid|dashed)`)
     assert.match(html, rule, `${style} 单元格框线`)
@@ -121,7 +121,7 @@ test("配置：项目级 > 系统级 > 默认，对象逐键合并，数组/字�
   assert.equal(config.open, false)
 })
 
-test("风格决定顺序：--style > 内容 style > byType[type] > style > terminal", () => {
+test("风格决定顺序：--style > 内容 style > byType[type] > style > reader", () => {
   const sb = sandbox({ system: { style: "terminal" }, project: { byType: { explain: "sketch" } } })
   const f = writeContent(sb)
   const r1 = JSON.parse(run(sb, ["render", f, "--no-open"]).stdout); assert.equal(r1.style, "sketch")
@@ -131,20 +131,20 @@ test("风格决定顺序：--style > 内容 style > byType[type] > style > termi
   assert.equal(JSON.parse(run(sb, ["render", f, "--no-open"]).stdout).style, "paper")
   assert.equal(JSON.parse(run(sb, ["render", f, "--no-open", "--style", "terminal"]).stdout).style, "terminal")
   const bare = sandbox()
-  assert.equal(JSON.parse(run(bare, ["render", writeContent(bare), "--no-open"]).stdout).style, "terminal")
+  assert.equal(JSON.parse(run(bare, ["render", writeContent(bare), "--no-open"]).stdout).style, "reader")
 })
 
-test("无任何配置：内置默认风格为程序员风 terminal，render 输出与 config get style 一致", () => {
+test("无任何配置：内置默认风格为阅读风 reader，render 输出与 config get style 一致", () => {
   const sb = sandbox()
   rmSync(join(sb.home, "config.json")); rmSync(join(sb.root, ".claude"), { recursive: true, force: true })
-  assert.equal(sm.DEFAULTS.style, "terminal")
+  assert.equal(sm.DEFAULTS.style, "reader")
   assert.equal(sm.DEFAULTS.open, false)
   const g = run(sb, ["config", "get", "style"]); assert.equal(g.status, 0, g.stderr)
-  assert.deepEqual(JSON.parse(g.stdout), { key: "style", value: "terminal", source: "default" })
+  assert.deepEqual(JSON.parse(g.stdout), { key: "style", value: "reader", source: "default" })
   const rr = run(sb, ["render", writeContent(sb), "--no-open", "--out", join(sb.root, "bare.html")]); assert.equal(rr.status, 0, rr.stderr)
   const r = JSON.parse(rr.stdout)
-  assert.equal(r.style, "terminal")
-  assert.equal(pageData(readFileSync(r.path, "utf8")).showme.style, "terminal")
+  assert.equal(r.style, "reader")
+  assert.equal(pageData(readFileSync(r.path, "utf8")).showme.style, "reader")
 })
 
 test("null 表示用下一层的值", () => {
@@ -165,7 +165,7 @@ test("未知键、类型不符：报错含文件路径、键名、期望类型�
   assert.match(r.stderr, /: byType\.blog: 未知键/)
   const s2 = sandbox({ system: { style: "neon" } })
   const r2 = run(s2, ["config"])
-  assert.equal(r2.status, 2); assert.match(r2.stderr, /config\.json: style: 期望 paper \| sketch \| terminal，实际 string "neon"/)
+  assert.equal(r2.status, 2); assert.match(r2.stderr, /config\.json: style: 期望 paper \| reader \| sketch \| terminal，实际 string "neon"/)
 })
 
 test("项目级路径越界拒绝：logo 在项目根外、outDir 指向项目根外", () => {
@@ -430,7 +430,7 @@ test("config set 非法值拒绝：退出码非 0、报错含键名与期望类�
   for (const [args, re] of [
     [["open", "yes"], /open: 期望 boolean，实际 "yes"/],
     [["watermark.visible.opacity", "2"], /watermark\.visible\.opacity: 期望 number 0–1/],
-    [["style", "neon"], /style: 期望 paper \| sketch \| terminal/],
+    [["style", "neon"], /style: 期望 paper \| reader \| sketch \| terminal/],
     [["byType.blog", "paper"], /byType\.blog: 未知键/],
     [["colour", "red"], /colour: 未知键/],
     [["author.url", "ftp://x"], /author\.url: 期望 http\(s\) URL/],
@@ -488,7 +488,7 @@ test("config list：每行生效值+来源（项目/全局/默认）+可选值�
   assert.match(line("theme"), /= light  \[项目\]/)
   assert.match(line("watermark.visible.enabled"), /= false  \[默认\]/)
   // 可选值从 SCHEMA 生成：枚举、布尔、数值范围、说明性字符串
-  assert.match(line("style"), /可选: paper \| sketch \| terminal/)
+  assert.match(line("style"), /可选: paper \| reader \| sketch \| terminal/)
   assert.match(line("open"), /= false  \[全局\].*可选: true \| false/)
   assert.match(line("watermark.visible.opacity"), /= 0.1  \[项目\].*可选: 数值 0–1/)
   assert.match(line("outDir"), /路径模板，可含 \{topic\}/)
@@ -497,7 +497,7 @@ test("config list：每行生效值+来源（项目/全局/默认）+可选值�
   assert.match(run(sb2, ["config", "list"]).stdout, /^style = terminal  \[全局\]/m)
   // byType 七个键：已设置键生效，未设置键标「未设置」
   assert.match(s, /^byType\.review = paper  \[项目\]/m)
-  assert.match(s, /^byType\.research = 未设置  \[默认\]  可选: paper \| sketch \| terminal/m)
+  assert.match(s, /^byType\.research = 未设置  \[默认\]  可选: paper \| reader \| sketch \| terminal/m)
   // author 数组与单对象两种形态，数组整体替换来源标在 author 上
   assert.match(s, /^author = \[\{"name":"甲"\}\]  \[全局\]/m)
   const sb3 = sandbox({ system: { author: { name: "乙" } } })
@@ -507,8 +507,8 @@ test("config list：每行生效值+来源（项目/全局/默认）+可选值�
   assert.equal(run(sb, ["config", "list", "--project"]).status, 2)
 })
 
-// 各风格专有组件的文案标记：paper::PaperPage「深红 = 最大值」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」
-const STYLE_MARK = { paper: "深红 = 最大值", sketch: "一句话：", terminal: "~/docs/" }
+// 各风格专有组件的文案标记：paper::PaperPage「深红 = 最大值」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」、reader.tsx::ReaderPage 的 data-reader 属性
+const STYLE_MARK = { paper: "深红 = 最大值", reader: "data-reader\":", sketch: "一句话：", terminal: "~/docs/" }
 test("单风格打包：每份模板只含本风格组件、无风格切换控件；老配置里的 switcher 忽略并提示", () => {
   for (const style of sm.STYLES) {
     const tpl = readFileSync(sm.template(style), "utf8")
@@ -1156,9 +1156,9 @@ test("chart 块：kind 与 sankey/graph 数据校验、ECharts 按需内联、sk
     assert.ok(!dom.includes("data-chart-fallback"), style + "：装库时不降级")
   })
 
-  // kind 缺省（bar）：paper / sketch 走模板内风格自绘（Tufte / xkcd）不内联；terminal 全 kind 走 ECharts
+  // kind 缺省（bar）：paper / sketch 走模板内风格自绘（Tufte / xkcd）不内联；terminal / reader 全 kind 走 ECharts
   const f2 = writeContent(sb, { blocks: [{ type: "chart", caption: "柱状", unit: "ms", series: [{ key: "p50", label: "P50" }], data: [{ stage: "x", p50: 1 }] }] })
-  for (const [style, want] of [["paper", false], ["sketch", false], ["terminal", true]] as [string, boolean][]) {
+  for (const [style, want] of [["paper", false], ["sketch", false], ["terminal", true], ["reader", true]] as [string, boolean][]) {
     const r2 = run(sb, ["render", f2, "--no-open", "--style", style, "--out", join(sb.root, "bar-" + style + ".html")])
     assert.equal(r2.status, 0, r2.stderr)
     const h2 = readFileSync(join(sb.root, "bar-" + style + ".html"), "utf8")
@@ -1788,7 +1788,7 @@ test("chart 样例：真实 echarts 包下三风格每个 kind × variant 都出
     const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", join(sb.root, "real-" + style + ".html")], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
     assert.equal(r.status, 0, style + "：" + r.stderr.slice(-600))
     // paper / sketch 无 variant 的 bar 由风格自绘，不挂 ECharts 容器
-    const shown = CHART_SAMPLES.filter(b => style === "terminal" || b.kind !== "bar" || b.variant)
+    const shown = CHART_SAMPLES.filter(b => style === "terminal" || style === "reader" || b.kind !== "bar" || b.variant)
     let x: { errs: string[]; charts: { n: number }[]; fallback: number } | null = null
     // Chrome 偶发 CVDisplayLink 崩溃属环境问题：命令崩溃串行重跑，断言失败不重跑
     for (let t = 0; t < 3 && !x; t++) x = await probe(sb, JSON.parse(r.stdout).path, CHART_FN, "1280,900", 20000, 120000, CHART_PRE).catch(() => null)
@@ -2192,6 +2192,95 @@ test("设计评审修复：目录高亮跟随点击与回滚、手机图可放�
   assert.equal(r.status, 0, r.stderr)
   const en = await probe(sb, join(sb.root, "en.html"), String(() => document.documentElement.dataset.lang), "1280,900", 1500, 4000, 'Object.defineProperty(navigator,"language",{value:"en-US"})', true)
   assert.equal(en, "en")
+})
+
+// ---------- 目录折叠：整栏收起、单个条目收起下级 ----------
+const FOLD_FN = String(async () => {
+  const q = (s: string) => document.querySelector(s) as HTMLElement | null
+  const wait = () => new Promise(r => setTimeout(r, 200)), phone = innerWidth < 1024
+  const box = phone ? '[data-toc="top"]' : '[data-toc="side"]'
+  if (phone) { (q(box) as HTMLDetailsElement).open = true; await wait() }
+  const links = () => [...document.querySelectorAll(box + " a")].filter(a => a.checkVisibility()).map(a => a.textContent!.trim())
+  const out: Record<string, unknown> = { all: links(), branches: document.querySelectorAll(box + " [data-toc-branch]").length }
+  const b = q(box + " [data-toc-branch]")!
+  b.click(); await wait()
+  out.shut = links(); out.expanded = b.getAttribute("aria-expanded"); out.stillOpen = !phone || (q(box) as HTMLDetailsElement).open
+  if (!phone) {
+    location.hash = "#sec-1"; dispatchEvent(new Event("scroll")); await wait()
+    out.active = q(box + " [aria-current]")?.textContent!.trim()
+  }
+  b.click(); await wait(); out.back = links()
+  if (!phone) {
+    const width = () => q("#main")!.getBoundingClientRect().width, w0 = width(), rail = q("[data-toc-rail]")!
+    rail.click(); await wait()
+    const bar = q("[data-toolbar]")!.getBoundingClientRect()
+    out.rail = [links().length, width() - w0 > 150, bar.right <= q("#main")!.getBoundingClientRect().left, document.activeElement === rail || rail.checkVisibility(), localStorage.getItem("showme-toc")]
+    rail.click(); await wait(); out.railBack = [links().length, width() === w0]
+  }
+  return out
+})
+
+test("目录可折叠：有下级的条目可收起，收起后高亮落在上级；宽屏整栏可收起让出宽度，各风格一致", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const text = "正文内容。".repeat(80)
+  const blocks = [["1", "甲"], ["1.1", "甲一"], ["1.2", "甲二"], ["2", "乙"]].flatMap(([num, x]) => [{ type: "heading", text: x, num }, { type: "paragraph", text }])
+  for (const style of sm.STYLES) for (const size of ["1440,900", "500,844"]) {
+    const sb = sandbox(), at = style + "/" + size + "："
+    const r = run(sb, ["render", writeContent(sb, { blocks }), "--no-open", "--style", style, "--out", join(sb.root, "f.html")])
+    assert.equal(r.status, 0, r.stderr)
+    const x = await probe(sb, join(sb.root, "f.html"), FOLD_FN, size, 1500, 8000)
+    assert.ok(x && !x.error, at + "探针失败 " + JSON.stringify(x))
+    assert.deepEqual(x.all.slice(0, 4).map((s: string) => s.replace(/\s/g, "")), ["1甲", "1.1甲一", "1.2甲二", "2乙"], at + "默认全部展开")
+    assert.equal(x.branches, 1, at + "只有带下级的条目有折叠按钮")
+    assert.deepEqual([x.shut.length, x.back.length, x.expanded, x.stillOpen], [x.all.length - 2, x.all.length, "false", true], at + "收起与展开")
+    if (size.startsWith("500")) continue
+    assert.match(x.active, /^1\s*甲$/, at + "当前节被收起时高亮上级")
+    assert.deepEqual([x.rail, x.railBack], [[0, true, true, true, "closed"], [x.all.length, true]], at + "整栏收起与展开")
+  }
+})
+
+// ---------- 阅读风：文字对比度、动效不藏内容、减少动态效果时关闭 ----------
+const READER_FN = String(async () => {
+  const all = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[]
+  // 无界面浏览器在虚拟时间下不推进动画：直接快进到结束，再看最终样子
+  document.getAnimations().forEach(a => { try { a.finish() } catch { /* 随滚动的进度条没有终点 */ } })
+  const cv = document.createElement("canvas"); cv.width = cv.height = 1
+  const c2 = cv.getContext("2d", { willReadFrequently: true })!
+  const px = (name: string) => { const e = document.createElement("i"); e.style.color = "var(" + name + ")"; document.body.append(e); c2.fillStyle = getComputedStyle(e).color; e.remove(); c2.fillRect(0, 0, 1, 1); return [...c2.getImageData(0, 0, 1, 1).data].slice(0, 3) }
+  const lum = (c: number[]) => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const ratio = (a: string, b: string) => { const [h, l] = [lum(px(a)), lum(px(b))].sort((p, q) => q - p); return +((h + 0.05) / (l + 0.05)).toFixed(2) }
+  const pairs = [["--foreground", "--background"], ["--foreground", "--card"], ["--foreground", "--hero"], ["--foreground", "--mark"], ["--foreground", "--muted"], ["--muted-foreground", "--background"], ["--muted-foreground", "--card"], ["--muted-foreground", "--hero"], ["--primary", "--background"], ["--primary", "--card"], ["--primary", "--hero"], ["--primary-foreground", "--primary"], ["--destructive", "--hero"], ...["kw", "str", "com", "fn", "num"].map(k => ["--code-" + k, "--code-bg"])]
+  const low = pairs.map(([a, b]) => [a, b, ratio(a!, b!)]).filter(x => (x[2] as number) < 4.5)
+  const chart = [1, 2, 3, 4, 5].map(k => ratio("--chart-" + k, "--card")).filter(r => r < 3)
+  // 每个含文字的元素沿祖先累计不透明度，页头载入动画结束后都应为 1（目录、水印等外壳不在 [data-reader] 内）
+  const hidden = all("[data-reader] :is(p, h1, h2, h3, li, td, th, figcaption)").filter(e => { if (!e.checkVisibility()) return false; for (let p: Element | null = e; p; p = p.parentElement) if (getComputedStyle(p).opacity !== "1") return true; return false }).map(e => e.textContent!.slice(0, 20))
+  const wait = all("[data-wait]").length, seen = all("[data-seen]").length, was = document.documentElement.dataset.motion
+  all("[data-motion-toggle]")[0]!.click(); await new Promise(r => setTimeout(r, 300))
+  const toggled = [was, localStorage.getItem("showme-motion"), all("[data-wait]").length]
+  return { low, chart, hidden, wait, seen, toggled, pulses: all("[data-pulse]").length, colors: new Set([1, 2, 3, 4, 5].map(k => px("--chart-" + k).join())).size }
+})
+
+// 显式指定系统的「减少动态效果」，测试结果不随本机设置变化
+const reduce = (on: boolean) => 'const mm=matchMedia.bind(window);window.matchMedia=q=>q.includes("reduced-motion")?{matches:' + on + ',addEventListener(){},removeEventListener(){}}:mm(q)'
+
+test("阅读风：文字对比度 ≥4.5、图表五色互不相同且 ≥3；没读到的部分文字也可见；系统要求减少动态效果时不加动效", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const blocks = [{ type: "heading", text: "节一" }, { type: "paragraph", text: "本节结论。" }, { type: "flow", caption: "流程", nodes: [{ id: "a", label: "甲", detail: "a" }, { id: "b", label: "乙", detail: "b" }] },
+    ...Array.from({ length: 12 }, (_, i) => ({ type: "paragraph", text: "很长的正文。".repeat(40) + i })),
+    { type: "heading", text: "节二" }, { type: "paragraph", text: "第二节结论。" }, { type: "steps", items: [{ title: "一", detail: "第一步" }, { title: "二", detail: "第二步" }] }]
+  for (const theme of ["dark", "light"]) {
+    const sb = sandbox({ system: { theme } })
+    const r = run(sb, ["render", writeContent(sb, { blocks }), "--no-open", "--style", "reader", "--out", join(sb.root, "r.html")])
+    assert.equal(r.status, 0, r.stderr)
+    const x = await probe(sb, join(sb.root, "r.html"), READER_FN, "1440,900", 3000, 8000, reduce(false), true)
+    assert.ok(x && !x.error, theme + "：探针失败 " + JSON.stringify(x))
+    assert.deepEqual([x.low, x.chart, x.hidden], [[], [], []], theme + "：对比度不足的配色 / 图表色 / 看不见的文字")
+    assert.equal(x.colors, 5, theme + "：图表五色互不相同")
+    assert.ok(x.wait > 0 && x.pulses > 0, theme + "：下方内容等待读到时再动 " + JSON.stringify(x))
+    const still = await probe(sb, join(sb.root, "r.html"), READER_FN, "1440,900", 3000, 8000, reduce(true), true)
+    assert.ok(still && !still.error, theme + "：探针失败 " + JSON.stringify(still))
+    assert.deepEqual([still.wait, still.seen, still.toggled[0]], [0, 0, "off"], theme + "：减少动态效果时不写动效标记")
+    assert.ok(still.toggled[1] === "on" && still.toggled[2] > 0, theme + "：读者可在工具栏打开动效 " + still.toggled)
+    assert.deepEqual([x.toggled[0], x.toggled[1], x.toggled[2]], ["on", "off", 0], theme + "：读者可在工具栏关掉动效")
+  }
 })
 
 test("test-markdown.mjs：解析器单测全部通过", () => {

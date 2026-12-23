@@ -1,5 +1,5 @@
 {
-  "style": "terminal",
+  "style": "reader",
   "theme": "dark",
   "byType": {},
   "outDir": ".scratch/{topic}/reports",

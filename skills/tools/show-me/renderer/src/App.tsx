@@ -1,71 +1,23 @@
-import { useId, useReducer, useState } from "react"
+import { useReducer } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Code, CodePanes, DiffView, Graph, StackFig, Wireframe, cellMono, circled } from "@/figures"
-import { EChartsView } from "@/echarts"
+import { ChartTabs, DataTable } from "@/data-table"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
 import { MetaLine, PageFooter, PatternMark, sameDay, Toolbar, Watermark, WmImg } from "@/chrome"
 import { PaperPage } from "@/paper"
+import { ReaderPage } from "@/reader"
 import { SketchPage } from "@/sketchy"
-import { END_ID, Fold, Heading, LongTable, anchor, depthOf, pointOf, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
+import { END_ID, Fold, Heading, anchor, depthOf, pointOf, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
 import { t } from "@/lang"
-import { STYLE, type ChartBlock, type Page } from "@/types"
+import { STYLE, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
 function withChanges(page: Page): Page {
   if (!page.changes?.length) return page
   return { ...page, blocks: [{ type: "heading", text: t("与上一版的变更", "Changes since the last version"), num: "Δ" }, { type: "list", items: page.changes.map(text => ({ text })) }, ...page.blocks] }
-}
-
-function DataTable({ columns, rows, caption, mono, evidence, bare }: { bare?: boolean; columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number>; evidence?: string[] }) {
-  return (
-    <LongTable rows={rows.length}>
-    <Table data-cards={bare ? "bare" : true}>
-      {caption && <TableCaption><InlineText text={caption} /></TableCaption>}
-      <TableHeader>
-        <TableRow>{columns.map((c, j) => <TableHead key={j}><CellText text={c} /></TableHead>)}</TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r, i) => (
-          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} data-label={columns[j]} className="whitespace-normal align-top">{j === 0 && <Evidence v={evidence?.[i]} />}{mono?.has(j) ? <code className="text-primary"><CellText text={String(v)} /></code> : <CellText text={String(v)} />}</TableCell>)}</TableRow>
-        ))}
-      </TableBody>
-    </Table>
-    </LongTable>
-  )
-}
-
-function chartRows(b: ChartBlock) {
-  // 桑基 / 关系图的数据在 links，其余在 data × series
-  if (!b.series?.length || !b.data?.length) return (b.links ?? []).map(l => [l.source, "→ " + l.target, l.value == null ? "" : String(l.value) + " " + b.unit])
-  return b.data.map(d => [String(d.stage), ...b.series.map(s => `${d[s.key]} ${b.unit}`)])
-}
-
-function chartColumns(b: ChartBlock) {
-  if (!b.series?.length || !b.data?.length) return [t("起点", "From"), t("终点", "To"), t("量", "Amount")]
-  return [t("阶段", "Stage"), ...b.series.map(s => s.label)]
-}
-
-function ChartTabs({ block }: { block: ChartBlock }) {
-  const [tab, setTab] = useState(0), id = useId()
-  const names = [t("图表", "Chart"), t("数据", "Data")]
-  return (
-    <div className="flex flex-col gap-2 text-sm">
-      {/* 左右方向键切换页签，Tab 键只停在当前页签 */}
-      <div role="tablist" className="flex w-fit rounded-md bg-muted p-[3px]" onKeyDown={e => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
-        setTab(1 - tab)
-        ;(e.currentTarget.children[1 - tab] as HTMLElement).focus()
-      }}>
-        {names.map((x, i) => <button key={i} type="button" role="tab" id={id + i} aria-selected={tab === i} aria-controls={id + "p"} tabIndex={tab === i ? 0 : -1} onClick={() => setTab(i)} className={"rounded px-2 py-0.5 " + (tab === i ? "bg-background font-semibold shadow-sm" : "")}>{x}</button>)}
-      </div>
-      {/* 全 kind 走 ECharts（未装库时组件内降级数据表） */}
-      <div role="tabpanel" id={id + "p"} aria-labelledby={id + tab}>{tab ? <DataTable columns={chartColumns(block)} rows={chartRows(block)} /> : <EChartsView block={block} />}</div>
-    </div>
-  )
 }
 
 /* ---------- 程序员风：技术文档 + 终端 / 编辑器配色 ---------- */
@@ -238,10 +190,11 @@ export default function App({ page: raw }: { page: Page }) {
         <TocLayout page={page}>
           {STYLE === "paper" && <PaperPage page={page} />}
           {STYLE === "sketch" && <SketchPage page={page} />}
+          {STYLE === "reader" && <ReaderPage page={page} />}
           {STYLE === "terminal" && <DevPage page={page} />}
         </TocLayout>
         <PageFooter page={page} />
-        <Toolbar onLang={redraw} />
+        <Toolbar onChange={redraw} />
       </div>
     </div>
   )
