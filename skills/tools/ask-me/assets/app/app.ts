@@ -465,7 +465,7 @@ function rewriteLocalLinks(host: HTMLElement): void {
     const src = image.getAttribute('src');
     let target = src ? resolveLocalTarget(src) : null;
     if (target === null) continue;
-    const wrapped = target.match(/^\/preview\?path=(.+)$/);
+    const wrapped = src!.match(/^\/preview\?path=(.+)$/);
     if (wrapped) {
       try {
         target = decodeURIComponent(wrapped[1]);

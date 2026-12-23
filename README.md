@@ -57,6 +57,7 @@ claude plugin install <插件名>@ccplugin-market
 | `cortex` | 知识库 + 记忆管理插件 - 双层 vault、5 级记忆 (遗忘曲线)、8 skill (schema/ingest/lint/extract/history-digest/context-digest/evolve/recall) | knowledge-base, memory, vault, forgetting-curve, recall |
 | `novelist` | 小说写作全流程插件 - 从爆款题材/世界观/人物/大纲到章节编写、一致性检查、校对、去AIGC、重写、批量流水线的端到端工作流 | novel, writing, fiction, worldbuilding, continuity-check |
 | `skein` | SKEIN 独立任务管理插件 (零 trellis 依赖) - 强制 task 闭环 (plan→exec→check→finish) + 动态 DAG 编排调度 + worktree 隔离 + 四namespace×类目规则记忆 (rules/product/map/external × inclusion) + 9 skill + 3 agent | task-management, dag-scheduling, worktree, rules-memory, kanban |
+| `watchtower` | watchtower — 常驻面板展示当前 session 最近 10 条 agent 返回值: pane 直读 transcript (Task/Agent 的 tool_use/tool_result 配对 + 后台异步 task-notification), 零自建存储, 每 2 秒刷新, session.start 自动打开 | agent, returns, transcript, pane, monitor, sub-agent |
 
 ## 安装示例
 

@@ -1,5 +1,5 @@
-// 前端资产回归：弹层底板配色与导航条目净化。跑不了真浏览器，断言关键代码存在——
-// 真实渲染由 agent-browser 截图验收兜底（2026-11-06 预览弹层透明 session）。
+// 前端资产回归：弹层底板配色与导航条目净化，只断言关键代码存在。
+// 新的页面行为写进 test-preview-browser.mts 用真实浏览器验证；check-agent-docs.mjs 限制这里的断言数只减不增。
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -44,14 +44,6 @@ export async function test() {
     app,
     /image\.addEventListener\('error', \(\) => reportClientError\('prose-img'/,
     '正文图片加载失败必须上报 client-error',
-  );
-  // 改写必须幂等：openPreview 克隆体重跑 rewriteLocalLinks，src 已是 /preview 形式
-  // 时要先解包，否则叠两层再次 404（先例：弹层里碎图，服务端日志 requested 是
-  // /preview?path=/preview?path=… 双层串）。
-  assert.match(
-    app,
-    /const wrapped = target\.match\(.+\);\s*if \(wrapped\) \{\s*try \{\s*target = decodeURIComponent\(wrapped\[1\]\);/,
-    '图片改写必须识别已改写的 /preview 形式并解包',
   );
   assert.match(
     app,

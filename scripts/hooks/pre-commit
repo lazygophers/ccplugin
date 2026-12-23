@@ -1,29 +1,35 @@
 #!/bin/sh
-# 暂存区碰到哪个 skill 的测试，就跑哪个的自测。自测早就在仓库里，这里只是把它们接上电源。
-# 安装（每个克隆各做一次，graphify 的 post-commit / post-checkout 不受影响）：
-#   ln -sf ../../scripts/hooks/pre-commit .git/hooks/pre-commit
-if git diff --cached --name-only | grep -q '^skills/tools/ask-me/'; then
-  echo "pre-commit: 编译 ask-me TS（=类型检查）…"
-  [ -d skills/tools/ask-me/node_modules ] || npm --prefix skills/tools/ask-me install --no-fund --no-audit || exit 1
-  npm --prefix skills/tools/ask-me run --silent build || exit 1
-  echo "pre-commit: 跑 ask-me 自测…"
-  node skills/tools/ask-me/scripts/self-test.mjs || exit 1
+# 按暂存区路径跑对应检查；任一条失败即以非 0 退出。手动跑：make check
+# 全局 core.hooksPath 指向别处时 git 不会自动执行本文件，以 make check 的退出码为准。
+set -e
+staged=$(git diff --cached --name-only)
+touched() { printf '%s\n' "$staged" | grep -q "^$1"; }
+
+echo "pre-commit: agent 文档检查…"
+node scripts/check-agent-docs.mjs
+node --test scripts/check-agent-docs.test.mjs >/dev/null || { node --test scripts/check-agent-docs.test.mjs; exit 1; }
+node scripts/sync-skills-copy.mjs --check
+
+if touched skills/tools/ask-me/; then
+  echo "pre-commit: 编译 ask-me TS（=类型检查）并跑自测…"
+  [ -d skills/tools/ask-me/node_modules ] || npm --prefix skills/tools/ask-me ci --no-fund --no-audit
+  npm --prefix skills/tools/ask-me run --silent build
+  node skills/tools/ask-me/scripts/self-test.mjs
 fi
 
-if git diff --cached --name-only | grep -q '^skills/project/tracking-progress/'; then
+if touched skills/tools/show-me/; then
+  echo "pre-commit: 编译 show-me 并跑自测（约 2 分钟）…"
+  [ -d skills/tools/show-me/renderer/node_modules ] || pnpm -C skills/tools/show-me/renderer install --frozen-lockfile
+  sh skills/tools/show-me/scripts/show-me.sh self-test.mjs
+  sh skills/tools/show-me/scripts/show-me.sh test-inline-markdown.mjs
+fi
+
+if touched skills/project/tracking-progress/; then
   echo "pre-commit: 跑 tracking-progress 测试…"
-  python3 -m pytest -q skills/project/tracking-progress/scripts/test_tracking_progress.py || exit 1
+  uv run --no-project --with pytest python -m pytest -q skills/project/tracking-progress/scripts/test_tracking_progress.py
 fi
 
-if git diff --cached --name-only | grep -q '^skills/tools/show-me/'; then
-  # show-me: scripts 类型快检查
-  /Users/luoxin/persons/lyxamour/ccplugin/skills/tools/show-me/renderer/node_modules/.bin/tsc --noEmit -p /Users/luoxin/persons/lyxamour/ccplugin/skills/tools/show-me/tsconfig.scripts.json || exit 1
-  echo "pre-commit: 跑 show-me 自测…"
-  node skills/tools/show-me/scripts/self-test.mjs || exit 1
-fi
-
-if git diff --cached --name-only | grep -q '^plugins/tools/watchtower/'; then
+if touched plugins/tools/watchtower/; then
   echo "pre-commit: 跑 watchtower 测试…"
-  node --test plugins/tools/watchtower/scripts/*.test.mjs || exit 1
+  node --test plugins/tools/watchtower/scripts/*.test.mjs
 fi
-exit 0

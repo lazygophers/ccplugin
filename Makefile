@@ -1,4 +1,8 @@
-.PHONY: integration-test integration-up integration-down
+.PHONY: check integration-test integration-up integration-down
+
+# 按暂存区内容跑对应的类型检查、自测和文档检查
+check:
+	@sh scripts/hooks/pre-commit
 
 # SKEIN 前后端 docker-compose 集成测试 (单容器真实形态: uvicorn serve + dist 前端)
 # 覆盖: API 全链路生命周期 / confirm·design-save·config-hooks 守门 / WS 热重载 / Playwright UI

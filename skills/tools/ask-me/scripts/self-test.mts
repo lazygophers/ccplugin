@@ -21,6 +21,7 @@ import { test as testWake } from './test-wake.mjs';
 import { test as testAdapters } from './test-adapters.mjs';
 import { test as testBrowser } from './test-browser.mjs';
 import { test as testAssets } from './test-assets.mjs';
+import { test as testPreviewBrowser } from './test-preview-browser.mjs';
 import { test as testCli } from './test-cli.mjs';
 import './test-node-routing.mjs';
 
@@ -37,6 +38,7 @@ const suites: [string, () => Promise<void>][] = [
   ['adapters', testAdapters],
   ['browser', testBrowser],
   ['assets', testAssets],
+  ['preview-browser', testPreviewBrowser],
   ['cli', testCli],
 ];
 // 各 suite 故意触发的错误别写进真实 /tmp/ask-me.log；子进程继承 env，一并重定向。
