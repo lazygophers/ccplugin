@@ -46,7 +46,7 @@ const FN = String(() => {
 const probe = (dir: string, html: string): Promise<any> => new Promise((ok, no) => {
   const p = html.replace(/\.html$/, "-probe.html")
   writeFileSync(p, readFileSync(html, "utf8").replace("</body>", "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + FN + ")())),1500)</script></body>"))
-  execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(dir, "chrome"), "--virtual-time-budget=4000", "--dump-dom", "file://" + p],
+  execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(dir, "chrome"), "--virtual-time-budget=4000", "--dump-dom", "file://" + p],
     { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => {
       if (e) return no(e)
       const m = /data-res="([^"]*)"/.exec(out!)

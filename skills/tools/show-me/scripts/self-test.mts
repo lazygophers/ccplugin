@@ -328,7 +328,7 @@ test("长链 flow（自绘 SVG）在 1920 宽下节点文字显示字号 ≥12px
     const p = join(sb.root, style + "-probe.html")
     const src = readFileSync(JSON.parse(r.stdout).path, "utf8"), body = src.lastIndexOf("</body>")
     writeFileSync(p, src.slice(0, body) + PROBE + src.slice(body))
-    const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + style), "--window-size=1920,1080", "--virtual-time-budget=30000", "--dump-dom", "file://" + p],
+    const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + style), "--window-size=1920,1080", "--virtual-time-budget=30000", "--dump-dom", "file://" + p],
       { timeout: 90000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
     const m = /data-probe="([^"]*)"/.exec(dom)
     assert.ok(m, style + "：未取到探针结果")
@@ -529,7 +529,7 @@ test("单风格打包：每份模板只含本风格组件、无风格切换控�
 // ---------- 多位作者；作者名全页只出现一次 ----------
 const MULTI = [{ name: "作者甲", url: "https://example.com/a" }, { name: "作者乙" }]
 const LINK = 'class="underline decoration-current/40 underline-offset-2 hover:decoration-current"'
-const dumpDom = (sb: Sandbox, html: string): Promise<string> => new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--virtual-time-budget=3000", "--dump-dom", "file://" + html],
+const dumpDom = (sb: Sandbox, html: string): Promise<string> => new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--virtual-time-budget=3000", "--dump-dom", "file://" + html],
   { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
 // 可见文字：去掉 <head>（隐水印 meta）、<script>（页面数据）与 style 属性（显性水印背景）
 const visible = (dom: string) => dom.replace(/<head>[\s\S]*?<\/head>/, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/ style="[^"]*"/g, "")
@@ -712,7 +712,7 @@ const probe = (sb: Sandbox, html: string, fn: string, size = "1280,900", delay =
   const p = html.replace(/\.html$/, "-probe.html")
   const src = readFileSync(html, "utf8"), i = src.lastIndexOf("</body>")
   writeFileSync(p, src.slice(0, i) + (pre ? "<script>" + pre + "</script>" : "") + "<script>setTimeout(()=>document.body.setAttribute('data-res',JSON.stringify((" + fn + ")()))," + delay + ")</script>" + src.slice(i))
-  return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=" + budget, "--dump-dom", "file://" + p],
+  return new Promise((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-" + ++n), "--window-size=" + size, "--virtual-time-budget=" + budget, "--dump-dom", "file://" + p],
     { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => {
       if (e) return no(e)
       const m = /data-res="([^"]*)"/.exec(out!)
@@ -1409,7 +1409,7 @@ test("工具栏：A+ 放大根字号并持久化、复制源数据写剪贴板�
     'setTimeout(()=>document.body.setAttribute("data-res",JSON.stringify({rootFs:parseFloat(getComputedStyle(document.documentElement).fontSize),zoom:document.documentElement.style.getPropertyValue("--showme-zoom"),stored:localStorage.getItem("showme-zoom"),copied:window.__copied||0,err:window.__err||null})),600)},600)}catch(e){window.__err=String(e)}},1500)</script>'
   const path = join(sb.root, "ui2.html")
   writeFileSync(path, html.replace("</body>", UI + "</body>"))
-  const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--user-data-dir=" + join(sb.base, "chrome-ui"), "--window-size=1280,900", "--virtual-time-budget=6000", "--dump-dom", "file://" + path],
+  const dom = await new Promise<string>((ok, no) => execFile(CHROME, ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--user-data-dir=" + join(sb.base, "chrome-ui"), "--window-size=1280,900", "--virtual-time-budget=6000", "--dump-dom", "file://" + path],
     { timeout: 60000, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out ?? ""))))
   const m = /data-res="([^"]*)"/.exec(dom)
   assert.ok(m, "未取到探针结果")
