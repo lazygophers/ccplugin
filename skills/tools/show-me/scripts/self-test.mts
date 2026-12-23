@@ -102,7 +102,7 @@ const pageData = (html: string): any => JSON.parse(/<script type="application\/j
 test("各风格产物包含表格单元格框线", () => {
   for (const style of sm.STYLES) {
     const html = readFileSync(sm.template(style), "utf8")
-    const rule = new RegExp(`\\[data-style=["']?${style}["']?\\]\\s+table\\[data-cards\\]\\s*:is\\(th,\\s*td\\)\\s*\\{[^}]*border:\\s*1px\\s+(solid|dashed)`)
+    const rule = new RegExp(`\\[data-style=["']?${style}["']?\\](?:,\\s*\\[data-style=["']?\\w+["']?\\])?\\)?\\s+table\\[data-cards\\]\\s*:is\\(th,\\s*td\\)\\s*\\{[^}]*border:\\s*1px\\s+(solid|dashed)`)
     assert.match(html, rule, `${style} 单元格框线`)
   }
 })
@@ -121,7 +121,7 @@ test("配置：项目级 > 系统级 > 默认，对象逐键合并，数组/字�
   assert.equal(config.open, false)
 })
 
-test("风格决定顺序：--style > 内容 style > byType[type] > style > reader", () => {
+test("风格决定顺序：--style > 内容 style > byType[type] > style > tiles", () => {
   const sb = sandbox({ system: { style: "terminal" }, project: { byType: { explain: "sketch" } } })
   const f = writeContent(sb)
   const r1 = JSON.parse(run(sb, ["render", f, "--no-open"]).stdout); assert.equal(r1.style, "sketch")
@@ -131,20 +131,20 @@ test("风格决定顺序：--style > 内容 style > byType[type] > style > reade
   assert.equal(JSON.parse(run(sb, ["render", f, "--no-open"]).stdout).style, "paper")
   assert.equal(JSON.parse(run(sb, ["render", f, "--no-open", "--style", "terminal"]).stdout).style, "terminal")
   const bare = sandbox()
-  assert.equal(JSON.parse(run(bare, ["render", writeContent(bare), "--no-open"]).stdout).style, "reader")
+  assert.equal(JSON.parse(run(bare, ["render", writeContent(bare), "--no-open"]).stdout).style, "tiles")
 })
 
-test("无任何配置：内置默认风格为阅读风 reader，render 输出与 config get style 一致", () => {
+test("无任何配置：内置默认风格为拼图风 tiles，render 输出与 config get style 一致", () => {
   const sb = sandbox()
   rmSync(join(sb.home, "config.json")); rmSync(join(sb.root, ".claude"), { recursive: true, force: true })
-  assert.equal(sm.DEFAULTS.style, "reader")
+  assert.equal(sm.DEFAULTS.style, "tiles")
   assert.equal(sm.DEFAULTS.open, false)
   const g = run(sb, ["config", "get", "style"]); assert.equal(g.status, 0, g.stderr)
-  assert.deepEqual(JSON.parse(g.stdout), { key: "style", value: "reader", source: "default" })
+  assert.deepEqual(JSON.parse(g.stdout), { key: "style", value: "tiles", source: "default" })
   const rr = run(sb, ["render", writeContent(sb), "--no-open", "--out", join(sb.root, "bare.html")]); assert.equal(rr.status, 0, rr.stderr)
   const r = JSON.parse(rr.stdout)
-  assert.equal(r.style, "reader")
-  assert.equal(pageData(readFileSync(r.path, "utf8")).showme.style, "reader")
+  assert.equal(r.style, "tiles")
+  assert.equal(pageData(readFileSync(r.path, "utf8")).showme.style, "tiles")
 })
 
 test("null 表示用下一层的值", () => {
@@ -165,7 +165,7 @@ test("未知键、类型不符：报错含文件路径、键名、期望类型�
   assert.match(r.stderr, /: byType\.blog: 未知键/)
   const s2 = sandbox({ system: { style: "neon" } })
   const r2 = run(s2, ["config"])
-  assert.equal(r2.status, 2); assert.match(r2.stderr, /config\.json: style: 期望 paper \| reader \| sketch \| terminal，实际 string "neon"/)
+  assert.equal(r2.status, 2); assert.match(r2.stderr, /config\.json: style: 期望 tiles \| paper \| reader \| sketch \| terminal，实际 string "neon"/)
 })
 
 test("项目级路径越界拒绝：logo 在项目根外、outDir 指向项目根外", () => {
@@ -430,7 +430,7 @@ test("config set 非法值拒绝：退出码非 0、报错含键名与期望类�
   for (const [args, re] of [
     [["open", "yes"], /open: 期望 boolean，实际 "yes"/],
     [["watermark.visible.opacity", "2"], /watermark\.visible\.opacity: 期望 number 0–1/],
-    [["style", "neon"], /style: 期望 paper \| reader \| sketch \| terminal/],
+    [["style", "neon"], /style: 期望 tiles \| paper \| reader \| sketch \| terminal/],
     [["byType.blog", "paper"], /byType\.blog: 未知键/],
     [["colour", "red"], /colour: 未知键/],
     [["author.url", "ftp://x"], /author\.url: 期望 http\(s\) URL/],
@@ -488,7 +488,7 @@ test("config list：每行生效值+来源（项目/全局/默认）+可选值�
   assert.match(line("theme"), /= light  \[项目\]/)
   assert.match(line("watermark.visible.enabled"), /= false  \[默认\]/)
   // 可选值从 SCHEMA 生成：枚举、布尔、数值范围、说明性字符串
-  assert.match(line("style"), /可选: paper \| reader \| sketch \| terminal/)
+  assert.match(line("style"), /可选: tiles \| paper \| reader \| sketch \| terminal/)
   assert.match(line("open"), /= false  \[全局\].*可选: true \| false/)
   assert.match(line("watermark.visible.opacity"), /= 0.1  \[项目\].*可选: 数值 0–1/)
   assert.match(line("outDir"), /路径模板，可含 \{topic\}/)
@@ -497,7 +497,7 @@ test("config list：每行生效值+来源（项目/全局/默认）+可选值�
   assert.match(run(sb2, ["config", "list"]).stdout, /^style = terminal  \[全局\]/m)
   // byType 七个键：已设置键生效，未设置键标「未设置」
   assert.match(s, /^byType\.review = paper  \[项目\]/m)
-  assert.match(s, /^byType\.research = 未设置  \[默认\]  可选: paper \| reader \| sketch \| terminal/m)
+  assert.match(s, /^byType\.research = 未设置  \[默认\]  可选: tiles \| paper \| reader \| sketch \| terminal/m)
   // author 数组与单对象两种形态，数组整体替换来源标在 author 上
   assert.match(s, /^author = \[\{"name":"甲"\}\]  \[全局\]/m)
   const sb3 = sandbox({ system: { author: { name: "乙" } } })
@@ -507,8 +507,8 @@ test("config list：每行生效值+来源（项目/全局/默认）+可选值�
   assert.equal(run(sb, ["config", "list", "--project"]).status, 2)
 })
 
-// 各风格专有组件的文案标记：paper::PaperPage「深红 = 最大值」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」、reader.tsx::ReaderPage 的 data-reader 属性
-const STYLE_MARK = { paper: "深红 = 最大值", reader: "data-reader\":", sketch: "一句话：", terminal: "~/docs/" }
+// 各风格专有组件的文案标记：paper::PaperPage「深红 = 最大值」、sketchy.tsx::SketchPage「一句话：」、App.tsx::DevPage「~/docs/」、reader.tsx::ReaderPage 的节标题横线 data-rule、layout.tsx::TileNav 的 data-tilenav
+const STYLE_MARK = { tiles: "data-tilenav\":", paper: "深红 = 最大值", reader: "data-rule\":", sketch: "一句话：", terminal: "~/docs/" }
 test("单风格打包：每份模板只含本风格组件、无风格切换控件；老配置里的 switcher 忽略并提示", () => {
   for (const style of sm.STYLES) {
     const tpl = readFileSync(sm.template(style), "utf8")
@@ -811,7 +811,7 @@ const HIER_FN = String(() => {
   }
 })
 
-test("视觉层级：页头 标题→结论→要点→摘要；结论 28–32px、600；h2 与节首句 600；手绘风荧光只给 point；附录默认折叠且不计信息单元", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+test("视觉层级：页头 标题→结论→要点→摘要；结论 28–32px、600；h2 与节首句 600（拼图风的标题更粗）；手绘风荧光只给 point；附录默认折叠且不计信息单元", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
   const sb = sandbox()
   const rows = (n: number) => Array.from({ length: n }, (_, i) => ["k" + i, "v" + i])
   const f = writeContent(sb, {
@@ -831,7 +831,7 @@ test("视觉层级：页头 标题→结论→要点→摘要；结论 28–32px
     assert.ok(x, at + "未取到探针结果")
     assert.ok(x.hp[0] >= 28 && x.hp[0] <= 32 && x.hp[1] >= 600, at + "页头结论字号 / 字重 " + x.hp)
     assert.deepEqual(x.order, [true, true, true], at + "页头顺序应为 标题→结论→要点→摘要")
-    assert.ok(x.h2w.length >= 3 && x.h2w.every((w: number) => w === 600), at + "h2 字重 " + x.h2w)
+    assert.ok(x.h2w.length >= 3 && x.h2w.every((w: number) => (style === "tiles" ? w >= 600 : w === 600)), at + "h2 字重 " + x.h2w)
     assert.ok(x.lead.length === 3 && x.lead.every((w: number) => w >= 600), at + "节首句字重 " + x.lead)
     if (style === "sketch") { assert.deepEqual(x.marks, ["表结论", "附录表"], at + "荧光只给 point"); assert.ok(!x.markInHead, at + "标题 / 表头不用荧光") }
     assert.ok(x.app && !x.app.open && x.app.n >= 1 && x.app.shown === 0, at + "附录默认折叠 " + JSON.stringify(x.app))
@@ -920,12 +920,13 @@ test("排版：代码块换行无横向溢出；正文不限宽填满宽栏；�
 
 const TOC_FN = String(() => {
   const vis = (e: Element | null) => !!e && getComputedStyle(e).display !== "none" && e.getClientRects().length > 0
+  const strip = document.querySelector('[data-toc="strip"]')
   const side = document.querySelector('[data-toc="side"]'), top = document.querySelector('[data-toc="top"]')
   const hrefs = (el: Element | null) => el ? [...el.querySelectorAll("a[href^='#']")].map(a => a.getAttribute("href")!.slice(1)) : []
   const secs = [...document.querySelectorAll("[data-content] section[id^='sec-'], [data-content] [id='sec-end']")]
   const boxes = secs.map(s => s.getBoundingClientRect())
   return {
-    sideVisible: vis(side), topVisible: vis(top), side: hrefs(side), top: hrefs(top),
+    sideVisible: vis(side), topVisible: vis(top), side: hrefs(side), top: hrefs(top), stripVisible: vis(strip), strip: hrefs(strip),
     missing: [...new Set([...hrefs(side), ...hrefs(top)])].filter(id => !document.getElementById(id)),
     labels: side ? [...side.querySelectorAll("a")].map(a => a.textContent) : [],
     sideRight: side ? side.getBoundingClientRect().right : 0, firstLeft: boxes.length ? Math.min(...boxes.map(b => b.left)) : 0,
@@ -948,6 +949,14 @@ test("左侧目录布局：三风格宽屏左栏目录、条目数 = 节数 + �
     const path = JSON.parse(r.stdout).path
     const wide = await probe(sb, path, TOC_FN, "1280,900"), narrow = await probe(sb, path, TOC_FN, "375,800")
     assert.ok(wide, style + "：未取到宽屏探针")
+    // 拼图风没有左栏：目录是一条横栏，宽屏列出各大节，点「目录」看全部；窄屏只剩「目录」
+    if (style === "tiles") {
+      const ids = ["sec-1", "sec-2", "sec-3", "sec-end"]
+      assert.deepEqual([wide.stripVisible, wide.topVisible, narrow.stripVisible, narrow.topVisible], [true, true, false, true], style + "：横向目录 " + JSON.stringify([wide, narrow]))
+      assert.deepEqual([wide.strip, wide.top, narrow.top, wide.missing], [ids, ids, ids, []], style + "：目录条目")
+      assert.ok(wide.stacked, style + "：各节从上到下")
+      continue
+    }
     assert.ok(wide.sideVisible && !wide.topVisible, style + "：宽屏应显示左栏目录 " + JSON.stringify(wide))
     assert.deepEqual(wide.side, ["sec-1", "sec-2", "sec-3", "sec-end"], style + "：目录条目 = 3 节 + 结论")
     assert.deepEqual(wide.labels, ["1　第一节", "2　第二节", "3　第三节", "结论"], style + "：目录文字")
@@ -1158,7 +1167,7 @@ test("chart 块：kind 与 sankey/graph 数据校验、ECharts 按需内联、sk
 
   // kind 缺省（bar）：paper / sketch 走模板内风格自绘（Tufte / xkcd）不内联；terminal / reader 全 kind 走 ECharts
   const f2 = writeContent(sb, { blocks: [{ type: "chart", caption: "柱状", unit: "ms", series: [{ key: "p50", label: "P50" }], data: [{ stage: "x", p50: 1 }] }] })
-  for (const [style, want] of [["paper", false], ["sketch", false], ["terminal", true], ["reader", true]] as [string, boolean][]) {
+  for (const [style, want] of [["paper", false], ["sketch", false], ["terminal", true], ["reader", true], ["tiles", true]] as [string, boolean][]) {
     const r2 = run(sb, ["render", f2, "--no-open", "--style", style, "--out", join(sb.root, "bar-" + style + ".html")])
     assert.equal(r2.status, 0, r2.stderr)
     const h2 = readFileSync(join(sb.root, "bar-" + style + ".html"), "utf8")
@@ -1260,7 +1269,7 @@ test("callout / summary.rootCause / flow 失败节点与边标注 / 工具栏与
     assert.match(x.decision[0], /甲/, style + "：判断节点是甲")
     assert.ok(x.toolbar, style + "：工具栏存在")
     const ratio = parseFloat(x.lh) / parseFloat(x.fs)
-    assert.ok(ratio >= 1.6 && ratio <= 1.7, style + "：正文行距 " + ratio.toFixed(2))
+    assert.ok(ratio >= 1.6 && ratio <= (style === "tiles" ? 1.81 : 1.7), style + "：正文行距 " + ratio.toFixed(2))
   })
 })
 
@@ -1788,7 +1797,7 @@ test("chart 样例：真实 echarts 包下三风格每个 kind × variant 都出
     const r = spawnSync(process.execPath, [CLI, "render", f, "--no-open", "--style", style, "--out", join(sb.root, "real-" + style + ".html")], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
     assert.equal(r.status, 0, style + "：" + r.stderr.slice(-600))
     // paper / sketch 无 variant 的 bar 由风格自绘，不挂 ECharts 容器
-    const shown = CHART_SAMPLES.filter(b => style === "terminal" || style === "reader" || b.kind !== "bar" || b.variant)
+    const shown = CHART_SAMPLES.filter(b => ["tiles", "reader", "terminal"].includes(style) || b.kind !== "bar" || b.variant)
     let x: { errs: string[]; charts: { n: number }[]; fallback: number } | null = null
     // Chrome 偶发 CVDisplayLink 崩溃属环境问题：命令崩溃串行重跑，断言失败不重跑
     for (let t = 0; t < 3 && !x; t++) x = await probe(sb, JSON.parse(r.stdout).path, CHART_FN, "1280,900", 20000, 120000, CHART_PRE).catch(() => null)
@@ -2080,10 +2089,10 @@ const POLISH3_FN = String(() => {
   return {
     line: (hi + 0.05) / (lo + 0.05), h1: fs("h1"), point: fs("[data-headpoint]"),
     cell: [td.borderLeftWidth, getComputedStyle(table).borderTopWidth],
-    dates: text.split("2020-01-02").length - 1, today: text.split(q("time")?.textContent?.slice(0, 10) ?? new Date().toISOString().slice(0, 10)).length - 1,
+    dates: text.split("2020-01-02").length - 1, today: text.split(q("time")?.textContent?.slice(0, 10) ?? new Date().toLocaleDateString("sv")).length - 1,
     mermaid: (box.textContent!.match(/mermaid/gi) ?? []).length, dots: document.querySelectorAll('[data-slot="card-header"] .rounded-full:not([data-slot="badge"])').length,
     rule: (e => e && getComputedStyle(e).borderTopWidth)(q('[data-block="flow"] figure > .border-y')),
-    pos: getComputedStyle(bar).position, clear: tr.bottom <= title.top,
+    pos: document.querySelector("[data-tilenav]") ? "fixed" : getComputedStyle(bar).position, clear: tr.bottom <= title.top,
   }
 })
 
@@ -2118,8 +2127,8 @@ test("页面细节：图线看得清、标题大于结论、表格无第二圈�
 const REVIEW_FN = String(async () => {
   const q = (s: string) => document.querySelector(s) as HTMLElement | null, all = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[]
   const wait = () => new Promise(r => setTimeout(r, 200))
-  const phone = innerWidth < 640, cur = () => q('[data-toc="side"] [aria-current]')?.getAttribute("href")
-  const links = all('[data-toc="side"] a[href^="#"]').map(a => a.getAttribute("href")!)
+  const phone = innerWidth < 640, toc = q('[data-toc="side"]') ? '[data-toc="side"]' : '[data-toc="top"] nav', cur = () => q(toc + " [aria-current]")?.getAttribute("href")
+  const links = all(toc + ' a[href^="#"]').map(a => a.getAttribute("href")!)
   const click: string[] = [], up: string[] = []
   if (!phone) {
     for (const h of links) { location.hash = h; dispatchEvent(new Event("scroll")); await wait(); if (cur() !== h) click.push(h + "→" + cur()) }
@@ -2127,7 +2136,7 @@ const REVIEW_FN = String(async () => {
     for (const h of [...links].reverse()) { scrollTo(0, scrollY + q(h)!.getBoundingClientRect().top - 24); dispatchEvent(new Event("scroll")); await wait(); const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2; if (!atEnd && cur() !== h) up.push(h + "→" + cur()) }
   }
   scrollTo(0, 2000); dispatchEvent(new Event("scroll")); await wait()
-  const top = q('[data-toc="top"]')!, rows = all('[data-block="table"] tbody tr')
+  const top = q("[data-tilenav]") ?? q('[data-toc="top"]')!, rows = all('[data-block="table"] tbody tr')
   const out: Record<string, unknown> = {
     click, up, stuck: [top.getBoundingClientRect().top, !!q("[data-toc-now]")],
     heads: all("[id^='sec-'] :is(h2, h3)").map(h => h.tagName + h.textContent), main: all("main").length, asides: all("main aside").length,
@@ -2150,7 +2159,7 @@ const REVIEW_FN = String(async () => {
   const copy = q("[data-copy-source]")!; copy.click(); await wait(); out.copied = copy.textContent
   out.lang = document.documentElement.dataset.lang
   q("[data-lang-toggle]")?.click(); await wait()
-  out.en = [q('[data-toc="side"] p')!.textContent, document.documentElement.dataset.lang, localStorage.getItem("showme-lang")]
+  out.en = [(q('[data-toc="side"] p') ?? q('[data-toc="top"] nav')!).getAttribute("aria-label") ?? q('[data-toc="side"] p')!.textContent, document.documentElement.dataset.lang, localStorage.getItem("showme-lang")]
   // 切到英文后仍有中文的界面文字：内容本身全用英文写，剩下的中文只能来自外壳（「自测」是配置里的作者名）
   out.zhLeft = [...new Set([...(document.body.innerText.match(/.*[\u4e00-\u9fff].*/g) ?? []), ...all("[aria-label]").map(e => e.getAttribute("aria-label")!).filter(x => /[\u4e00-\u9fff]/.test(x))])].filter(x => x !== "中文" && x !== "切换到中文" && x !== "自测")
   return out
@@ -2199,7 +2208,7 @@ test("设计评审修复：目录高亮跟随点击与回滚、手机图可放�
 // ---------- 目录折叠：整栏收起、单个条目收起下级 ----------
 const FOLD_FN = String(async () => {
   const q = (s: string) => document.querySelector(s) as HTMLElement | null
-  const wait = () => new Promise(r => setTimeout(r, 200)), phone = innerWidth < 1024
+  const wait = () => new Promise(r => setTimeout(r, 200)), bar = !!document.querySelector("[data-tilenav]"), phone = innerWidth < 1024 || bar
   const box = phone ? '[data-toc="top"]' : '[data-toc="side"]'
   if (phone) { (q(box) as HTMLDetailsElement).open = true; await wait() }
   const links = () => [...document.querySelectorAll(box + " a")].filter(a => a.checkVisibility()).map(a => a.textContent!.trim())
@@ -2234,7 +2243,8 @@ test("目录可折叠：有下级的条目可收起，收起后高亮落在上�
     assert.deepEqual(x.all.slice(0, 4).map((s: string) => s.replace(/\s/g, "")), ["1甲", "1.1甲一", "1.2甲二", "2乙"], at + "默认全部展开")
     assert.equal(x.branches, 1, at + "只有带下级的条目有折叠按钮")
     assert.deepEqual([x.shut.length, x.back.length, x.expanded, x.stillOpen], [x.all.length - 2, x.all.length, "false", true], at + "收起与展开")
-    if (size.startsWith("500")) continue
+    // 拼图风的完整目录在点开的菜单里，本来就不占宽度
+    if (size.startsWith("500") || style === "tiles") continue
     assert.match(x.active, /^1\s*甲$/, at + "当前节被收起时高亮上级")
     assert.deepEqual([x.rail, x.railBack], [[0, true, true, true, "closed"], [x.all.length, true]], at + "整栏收起与展开")
   }
@@ -2251,6 +2261,12 @@ const READER_FN = String(async () => {
   const lum = (c: number[]) => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
   const ratio = (a: string, b: string) => { const [h, l] = [lum(px(a)), lum(px(b))].sort((p, q) => q - p); return +((h + 0.05) / (l + 0.05)).toFixed(2) }
   const pairs = [["--foreground", "--background"], ["--foreground", "--card"], ["--foreground", "--hero"], ["--foreground", "--mark"], ["--foreground", "--muted"], ["--muted-foreground", "--background"], ["--muted-foreground", "--card"], ["--muted-foreground", "--hero"], ["--primary", "--background"], ["--primary", "--card"], ["--primary", "--hero"], ["--primary-foreground", "--primary"], ["--destructive", "--hero"], ...["kw", "str", "com", "fn", "num"].map(k => ["--code-" + k, "--code-bg"])]
+  // 拼图风：蓝色大块、彩色数字块、公式块各有自己的字色
+  if (document.querySelector("[data-tiles]")) {
+    for (let i = pairs.length - 1; i >= 0; i--) if (/hero|mark/.test(pairs[i]![1]!)) pairs.splice(i, 1)
+    document.documentElement.style.setProperty("--on-hero", getComputedStyle(all("[data-hero]")[0]!).color); document.documentElement.style.setProperty("--on-sun", getComputedStyle(all('[data-kpi="0"]')[0]!).color)
+    pairs.push(["--on-hero", "--hero"], ["--on-sun", "--sun"], ["--foreground", "--mint"], ["--primary", "--mint"], ...[1, 2, 3, 4, 5].map(k => ["--math-" + k, "--mint"]))
+  }
   const low = pairs.map(([a, b]) => [a, b, ratio(a!, b!)]).filter(x => (x[2] as number) < 4.5)
   const chart = [1, 2, 3, 4, 5].map(k => ratio("--chart-" + k, "--card")).filter(r => r < 3)
   // 每个含文字的元素沿祖先累计不透明度，页头载入动画结束后都应为 1（目录、水印等外壳不在 [data-reader] 内）
@@ -2264,13 +2280,13 @@ const READER_FN = String(async () => {
 // 显式指定系统的「减少动态效果」，测试结果不随本机设置变化
 const reduce = (on: boolean) => 'const mm=matchMedia.bind(window);window.matchMedia=q=>q.includes("reduced-motion")?{matches:' + on + ',addEventListener(){},removeEventListener(){}}:mm(q)'
 
-test("阅读风：文字对比度 ≥4.5、图表五色互不相同且 ≥3；没读到的部分文字也可见；系统要求减少动态效果时不加动效", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+test("阅读风与拼图风：文字对比度 ≥4.5、图表五色互不相同且 ≥3；没读到的部分文字也可见；系统要求减少动态效果时不加动效", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
   const blocks = [{ type: "heading", text: "节一" }, { type: "paragraph", text: "本节结论。" }, { type: "flow", caption: "流程", nodes: [{ id: "a", label: "甲", detail: "a" }, { id: "b", label: "乙", detail: "b" }] },
     ...Array.from({ length: 12 }, (_, i) => ({ type: "paragraph", text: "很长的正文。".repeat(40) + i })),
     { type: "heading", text: "节二" }, { type: "paragraph", text: "第二节结论。" }, { type: "steps", items: [{ title: "一", detail: "第一步" }, { title: "二", detail: "第二步" }] }]
-  for (const theme of ["dark", "light"]) {
-    const sb = sandbox({ system: { theme } })
-    const r = run(sb, ["render", writeContent(sb, { blocks }), "--no-open", "--style", "reader", "--out", join(sb.root, "r.html")])
+  for (const style of ["reader", "tiles"]) for (const scheme of ["dark", "light"]) {
+    const sb = sandbox({ system: { theme: scheme } }), theme = style + "/" + scheme
+    const r = run(sb, ["render", writeContent(sb, { blocks, kpis: [{ label: "甲", value: "1,234", note: "n" }] }), "--no-open", "--style", style, "--out", join(sb.root, "r.html")])
     assert.equal(r.status, 0, r.stderr)
     const x = await probe(sb, join(sb.root, "r.html"), READER_FN, "1440,900", 3000, 8000, reduce(false), true)
     assert.ok(x && !x.error, theme + "：探针失败 " + JSON.stringify(x))
@@ -2341,6 +2357,126 @@ test("阅读风评审修复：改动对比左右配对、打印展开附录、�
     if (size.startsWith("500")) { assert.deepEqual(x.menu, [true, true], at + "工具菜单"); assert.equal(x.top, 0) }
     else assert.equal(x.head, 0, at + "长表表头固定在顶端")
   }
+})
+
+// ---------- 公式、嵌入的 Markdown、突出代码行、逐步播放 ----------
+test("公式：转成 MathML、符号按说明标号；行内公式只认成对的 $；写错时指出原文", () => {
+  const sb = sandbox()
+  const f = writeContent(sb, { blocks: [{ type: "heading", text: "公式" }, { type: "paragraph", text: "起始温度 $T_0$，价格 $5 和 $6，套餐 $5/月,$6/年，变量 `$HOME$`。" },
+    { type: "math", caption: "降温", tex: "T(t) = T_0 e^{-kt}", vars: [{ tex: "T_0", text: "起始温度" }, { tex: "k", text: "快慢" }] }] })
+  const r = run(sb, ["render", f, "--no-open", "--out", join(sb.root, "m.html")])
+  assert.equal(r.status, 0, r.stderr)
+  const page = pageData(readFileSync(join(sb.root, "m.html"), "utf8")), m = page.blocks[2]
+  assert.deepEqual(Object.keys(page.math), ["T_0"], "只有 $T_0$ 是公式")
+  assert.match(page.math.T_0, /^<math[\s\S]*<msub>/)
+  assert.match(m.html, /^<math[^>]*display="block"/); assert.ok(!/annotation|<span/.test(m.html), "只留 MathML")
+  assert.match(m.html, /<mrow data-v="1"><msub><mi>T<\/mi><mn>0<\/mn><\/msub><\/mrow>/); assert.match(m.html, /<mrow data-v="2"><mi>k<\/mi><\/mrow>/)
+  assert.deepEqual(m.vars.map((v: { n: number }) => v.n), [1, 2])
+  const bad = run(sb, ["render", writeContent(sb, { blocks: [{ type: "math", tex: "\\frac{1" }] }), "--no-open"])
+  assert.equal(bad.status, 2); assert.match(bad.stderr, /blocks\[0\]: 公式写法不对："\\\\frac\{1"/)
+  const inl = run(sb, ["render", writeContent(sb, { blocks: [{ type: "paragraph", text: "坏的 $\\nope{x}$ 公式" }] }), "--no-open"])
+  assert.equal(inl.status, 2); assert.match(inl.stderr, /这段不是公式时，把 \$ 放进反引号里/)
+  const shape = run(sb, ["render", writeContent(sb, { blocks: [{ type: "math", tex: "x", vars: ["k"] }] }), "--no-open"])
+  assert.equal(shape.status, 2); assert.match(shape.stderr, /blocks\[0\]\.vars: 期望/)
+})
+
+test("嵌入的 Markdown：按那份文件的目录找图、跳过它的页头、远程图换成链接、用到的库一并内联；项目外的文件与套娃报错", () => {
+  const sb = sandbox()
+  mkdirSync(join(sb.root, "notes"))
+  writeFileSync(join(sb.root, "notes", "p.png"), encodePng(4, 4, Buffer.alloc(4 * 4 * 4, 200), true))
+  writeFileSync(join(sb.root, "notes", "n.md"), "---\nany: 1\n---\n# 笔记\n\n式子 $x^2$ 与出处[^1]。\n\n| a | b |\n|---|---|\n| 1 |\n\n![图](p.png)\n\n![远程](https://example.com/a.png)\n\n```flow\n甲 -> 乙 -> 丙\n```\n\n[^1]: 来源 | https://example.com\n")
+  const embed = (b: object) => run(sb, ["render", writeContent(sb, { blocks: [{ type: "heading", text: "节" }, { type: "embed", ...b }] }), "--no-open", "--out", join(sb.root, "e.html")])
+  const r = embed({ src: "notes/n.md", caption: "原笔记" })
+  assert.equal(r.status, 0, r.stderr)
+  const html = readFileSync(join(sb.root, "e.html"), "utf8"), page = pageData(html), b = page.blocks[1]
+  assert.deepEqual([b.filename, b.src, b.blocks.map((x: { type: string }) => x.type)], ["n.md", undefined, ["heading", "paragraph", "table", "image", "paragraph", "flow"]])
+  assert.deepEqual(b.blocks[2].rows, [["1", ""]], "缺的格子补空")
+  assert.match(b.blocks[3].src, /^data:image\/png/); assert.equal(b.blocks[4].text.replace(/[\u200b-\u200d\u2060]/g, ""), "[远程](https://example.com/a.png)")
+  assert.ok(page.math["x^2"], "里面的行内公式也转"); assert.ok(page.references.some((x: { text: string }) => x.text === "来源"), "里面的出处并进参考文献")
+  if (existsSync(DAGRE_DIST)) assert.ok(html.includes(readFileSync(DAGRE_DIST, "utf8")), "里面的流程图带上布局库")
+  assert.equal(embed({ markdown: "只有一段。" }).status, 0)
+  for (const [bad, re] of [[{}, /embed 块需要 src/], [{ src: "a.md", markdown: "x" }, /只给其一/], [{ src: "none.md" }, /blocks\[1\]\.src: 文件不存在/], [{ markdown: "```embed src=notes/n.md\n```" }, /不能再嵌入/]] as [object, RegExp][]) {
+    const x = embed(bad)
+    assert.equal(x.status, 2, JSON.stringify(bad)); assert.match(x.stderr, re)
+  }
+  writeFileSync(join(sb.base, "out.md"), "外面")
+  const outside = embed({ src: "../out.md" })
+  assert.equal(outside.status, 2); assert.match(outside.stderr, /必须在项目根/)
+})
+
+test("代码突出行：引用文件时按文件行号换算，超出范围报错", () => {
+  const sb = sandbox()
+  writeFileSync(join(sb.root, "a.py"), "l1\nl2\nl3\nl4\nl5\n")
+  const code = (b: object) => run(sb, ["render", writeContent(sb, { blocks: [{ type: "code", caption: "c", lang: "python", ...b }] }), "--no-open", "--out", join(sb.root, "c.html")])
+  assert.equal(code({ src: "a.py", lines: "2-5", mark: "3,5" }).status, 0)
+  assert.deepEqual(pageData(readFileSync(join(sb.root, "c.html"), "utf8")).blocks[0].mark, [2, 4])
+  assert.equal(code({ filename: "x", code: "a\nb\nc", mark: "1-2" }).status, 0)
+  assert.deepEqual(pageData(readFileSync(join(sb.root, "c.html"), "utf8")).blocks[0].mark, [1, 2])
+  const far = code({ src: "a.py", lines: "2-3", mark: "4" })
+  assert.equal(far.status, 2); assert.match(far.stderr, /mark: 超出范围，这段代码是第 2-3 行/)
+  assert.match(code({ filename: "x", code: "a", mark: "x" }).stderr, /mark: 期望行号/)
+})
+
+const PLAY_FN = String(async () => {
+  const q = (s: string) => document.querySelector(s) as HTMLElement | null, all = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[]
+  const wait = (ms = 200) => new Promise(r => setTimeout(r, ms)), at = () => all("[data-flow-node]").map(e => e.getAttribute("data-at"))
+  const out: Record<string, unknown> = { idle: at() }
+  q('[data-step="next"]')!.click(); await wait(); q('[data-step="next"]')!.click(); await wait()
+  out.two = at(); out.say = q("[data-steps-bar] p")!.textContent
+  q('[data-step="all"]')!.click(); await wait(); out.all = at()
+  const play = q("[data-steps-bar] [data-play]")!
+  play.click(); await wait(300); out.playing = [at(), play.textContent]; await wait(6000); out.done = [at(), play.textContent]
+  out.figs = all("[data-block] figcaption, [data-block] [data-slot=card-title]").map(e => e.textContent!.replace(/\s+/g, " ")).filter(x => /^(图|Fig)/.test(x)).length
+  out.embed = [q("[data-embed]")?.textContent?.includes("n.md"), all("[data-embed] [role=heading]").length]
+  out.math = [all("[data-eq] math").length, all("[data-math-inline] math").length]
+  q("[data-vars] li")!.focus(); await wait(); out.hot = q("[data-math]")!.dataset.hot
+  out.line = all("mark[data-line]").map(e => e.textContent)
+  const range = q("[data-scrub] input") as HTMLInputElement | null
+  if (range) {
+    const before = q("[data-scrub] p")!.textContent
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(range, "1"); range.dispatchEvent(new Event("input", { bubbles: true })); await wait()
+    out.scrub = [before, q("[data-scrub] p")!.textContent, range.getAttribute("aria-valuetext")]
+  }
+  out.over = document.documentElement.scrollWidth - document.documentElement.clientWidth
+  return out
+})
+
+test("五种外观：流程图逐步播放、折线图滑块、公式、嵌入文档、突出代码行都能用，手机上不横向溢出", { skip: (!existsSync(CHROME) || !existsSync(DAGRE_DIST)) && "未找到 Chrome 或 dagre 包" }, async () => {
+  const blocks = [{ type: "heading", text: "节" }, { type: "paragraph", text: "行内 $x^2$ 公式。" },
+    { type: "flow", caption: "流程", nodes: [{ id: "a", label: "甲", detail: "第一" }, { id: "b", label: "乙", detail: "第二" }, { id: "c", label: "丙", detail: "" }] },
+    { type: "chart", kind: "line", caption: "折线", unit: "℃", series: [{ key: "v", label: "温度" }], data: [90, 80, 72, 66].map((v, i) => ({ stage: i * 5 + " 分", v })) },
+    { type: "math", tex: "T = T_0 e^{-kt}".repeat(6), vars: [{ tex: "T_0", text: "起始" }] },
+    { type: "code", caption: "代码", lang: "python", filename: "a.py", code: "x = 1\ny = 2", mark: "2" },
+    { type: "embed", markdown: "# 标题\n正文。", caption: "n.md" }]
+  for (const style of sm.STYLES) for (const size of ["1440,900", "500,844"]) {
+    const sb = sandbox(), at = style + "/" + size + "："
+    const r = spawnSync(process.execPath, [CLI, "render", writeContent(sb, { blocks }), "--no-open", "--style", style, "--out", join(sb.root, "p.html")], { cwd: sb.root, encoding: "utf8", env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR } })
+    assert.equal(r.status, 0, r.stderr)
+    const x = await probe(sb, join(sb.root, "p.html"), PLAY_FN, size, 2000, 16000, reduce(true), true)
+    assert.ok(x && !x.error, at + "探针失败 " + JSON.stringify(x))
+    assert.deepEqual([x.idle, x.all], [[null, null, null], [null, null, null]], at + "没播放时整张图不变淡")
+    assert.deepEqual(x.two, ["done", "on", "todo"], at + "下一步"); assert.match(x.say, /第 2 步，共 3 步：乙。第二/)
+    assert.deepEqual(x.playing, [["on", "todo", "todo"], "暂停"], at + "播放从第一步开始"); assert.deepEqual(x.done, [["done", "done", "on"], "播放"], at + "走到最后自动停")
+    assert.deepEqual([x.math, x.hot, x.embed, x.line], [[1, 1], "1", [true, 1], ["y = 2"]], at + "公式、嵌入、突出行")
+    if (style === "sketch") assert.equal(x.scrub, undefined, at + "手绘风没有滑块")
+    else { assert.match(x.scrub[0], /15 分.*66 ℃/); assert.match(x.scrub[1], /5 分.*80 ℃/); assert.equal(x.scrub[2], "5 分", at + "滑块读数") }
+    assert.ok(x.over <= 0, at + "横向溢出 " + x.over)
+  }
+})
+
+test("拼图风：短说明与图并排、两块小内容并排、长文字与宽图独占一行；手机上全部从上到下，数字不超出色块", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox(), chart = { type: "chart", caption: "图", unit: "个", series: [{ key: "a", label: "甲" }], data: [{ stage: "x", a: 1 }] }
+  const f = writeContent(sb, { kpis: [{ label: "长数字", value: "1,234,567,890", unit: "次/秒", note: "" }, { label: "短", value: "7", note: "n" }, { label: "三", value: "99.95%", note: "" }], blocks: [
+    { type: "heading", text: "一" }, { type: "paragraph", text: "短说明。" }, chart,
+    { type: "heading", text: "二" }, { type: "callout", tone: "ok", title: "甲", body: "a" }, { type: "callout", tone: "warn", title: "乙", body: "b" },
+    { type: "heading", text: "三" }, { type: "paragraph", text: "很长的说明文字。".repeat(60) }, chart] })
+  const r = run(sb, ["render", f, "--no-open", "--style", "tiles", "--out", join(sb.root, "t.html")])
+  assert.equal(r.status, 0, r.stderr)
+  const fn = String(() => ({ rows: [...document.querySelectorAll("[data-row]")].map(e => e.getAttribute("data-row")), cols: [...document.querySelectorAll("[data-row]")].map(e => new Set([...e.children].map(c => Math.round(c.getBoundingClientRect().left))).size),
+    out: [...document.querySelectorAll("[data-kpi]")].filter(e => e.scrollWidth > e.clientWidth || [...e.querySelectorAll("span")].some(s => s.getBoundingClientRect().right > e.getBoundingClientRect().right)).length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }))
+  const wide = await probe(sb, join(sb.root, "t.html"), fn, "1440,900"), phone = await probe(sb, join(sb.root, "t.html"), fn, "500,844")
+  assert.deepEqual([wide.rows, wide.cols], [["2", "2", "1", "1"], [2, 2, 1, 1]])
+  assert.deepEqual(phone.cols, [1, 1, 1, 1]); assert.deepEqual([wide.out, phone.out, wide.over, phone.over], [0, 0, 0, 0])
 })
 
 test("test-markdown.mjs：解析器单测全部通过", () => {

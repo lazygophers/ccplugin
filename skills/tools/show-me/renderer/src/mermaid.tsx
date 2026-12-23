@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { cssColor, useThemeTick } from "@/echarts"
 import { DiagramTools } from "@/diagram-tools"
 import { t } from "@/lang"
-import { STYLE, type MermaidBlock } from "@/types"
+import { SOFT, STYLE, type MermaidBlock } from "@/types"
 import { zoomLevel } from "@/zoom"
 
 /* mermaid 图块：运行时读 window.mermaid（CLI 按需内联官方 dist，未装时降级显示源码）。
@@ -18,7 +18,7 @@ declare global {
 let mermaidQueue: Promise<unknown> = Promise.resolve()
 
 // 程序员风与阅读风的 --border 是卡片边线用的弱色，拿来画图看不清，图里的线和框改用灰字色
-const READER = STYLE === "reader"
+const READER = SOFT
 const LINE = STYLE === "terminal" || READER ? "--muted-foreground" : "--border"
 
 export function MermaidView({ block }: { block: MermaidBlock }) {

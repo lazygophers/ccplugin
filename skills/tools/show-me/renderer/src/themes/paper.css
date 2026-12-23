@@ -1,0 +1,60 @@
+@reference "../index.css";
+
+:root[data-style="paper"] {
+    --font-body: serif;
+    --font-head: var(--font-body);
+    --font-code: monospace, monospace;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.2 0 0);
+    --card: oklch(1 0 0);
+    --muted: oklch(0.975 0 0);
+    --muted-foreground: oklch(0.45 0 0);
+    /* 唯一强调色：深红 */
+    --primary: oklch(0.47 0.16 25);
+    --primary-foreground: oklch(0.99 0 0);
+    --border: oklch(0.18 0 0);
+    --radius: 0.125rem;
+    --chart-1: oklch(0.55 0 0);
+    --chart-2: oklch(0.25 0 0);
+    --code-bg: oklch(0.975 0 0);
+    --code-kw: oklch(0.38 0.14 260);
+    --code-str: oklch(0.42 0.12 145);
+    --code-com: oklch(0.55 0 0);
+    --code-fn: oklch(0.42 0.13 30);
+    --code-num: oklch(0.45 0.15 320);
+    /* 深色：炭灰底、浅灰墨，强调色提亮为浅红，表格线随前景变浅 */
+    @variant dark {
+        --background: oklch(0.19 0 0);
+        --foreground: oklch(0.92 0 0);
+        --card: oklch(0.19 0 0);
+        --card-foreground: oklch(0.92 0 0);
+        --popover: oklch(0.19 0 0);
+        --popover-foreground: oklch(0.92 0 0);
+        --muted: oklch(0.24 0 0);
+        --muted-foreground: oklch(0.72 0 0);
+        --primary: oklch(0.72 0.14 25);
+        --primary-foreground: oklch(0.19 0 0);
+        --secondary: oklch(0.26 0 0);
+        --secondary-foreground: oklch(0.92 0 0);
+        --accent: oklch(0.26 0 0);
+        --accent-foreground: oklch(0.92 0 0);
+        --border: oklch(0.85 0 0);
+        --input: oklch(0.4 0 0);
+        --ring: oklch(0.6 0 0);
+        --chart-1: oklch(0.6 0 0);
+        --chart-2: oklch(0.85 0 0);
+        --code-bg: oklch(0.23 0 0);
+        --code-kw: oklch(0.76 0.11 260);
+        --code-str: oklch(0.78 0.12 145);
+        --code-com: oklch(0.66 0 0);
+        --code-fn: oklch(0.76 0.12 30);
+        --code-num: oklch(0.76 0.13 320);
+        --diff-add: oklch(0.78 0.12 150);
+        --diff-add-bg: oklch(0.6 0.13 150 / 0.2);
+        --diff-del: oklch(0.75 0.14 25);
+        --diff-del-bg: oklch(0.55 0.19 25 / 0.18);
+    }
+}
+[data-style="paper"] [data-slot="card"] { box-shadow: none; }
+/* 科研风：上一块以横线收尾、下一块又以横线开头时，只留一条 */
+[data-style="paper"] [data-block]:has(figure > .border-y:last-child) + [data-block] figure > .border-y:first-child { border-top: 0; }

@@ -1,0 +1,75 @@
+@reference "../index.css";
+
+:root[data-style="sketch"] {
+    /* Excalidraw 白板：白底点阵、笔触 #1e1e1e。不指定正文字体（--font-body 不定义），沿用浏览器默认字体；手绘感只靠线条、色块与荧光笔 */
+    --font-code: monospace, monospace;
+    --background: oklch(1 0 0);
+    --foreground: #1e1e1e;
+    --card: oklch(1 0 0);
+    --muted-foreground: oklch(0.4 0 0);
+    --border: #1e1e1e;
+    --dot: oklch(0.82 0 0);
+    /* 实色浅填充（便利贴、节点、荧光笔）与深色档强调色（excalidraw/excalidraw:packages/common/src/colors.ts） */
+    --fill-1: #ffec99;
+    --fill-2: #a5d8ff;
+    --fill-3: #b2f2bb;
+    --fill-4: #ffc9c9;
+    --strong-1: #f08c00;
+    --strong-2: #1971c2;
+    --strong-3: #2f9e44;
+    --strong-4: #e03131;
+    --code-bg: transparent;
+    --code-kw: #1971c2;
+    --code-str: #237a34;
+    --code-com: oklch(0.55 0 0);
+    --code-fn: #c92a2a;
+    --code-num: #a35200;
+    --diff-add: #237a34;
+    --diff-add-bg: #2f9e4426;
+    --diff-del: #c92a2a;
+    --diff-del-bg: #e0313126;
+    /* 深色：Excalidraw 暗色画布 #121212、浅墨；填充换成同色相的深色块，强调色换成浅色档，浅墨压在深色块上仍可读 */
+    @variant dark {
+        --background: #121212;
+        --foreground: #e3e3e8;
+        --card: #121212;
+        --card-foreground: #e3e3e8;
+        --popover: #121212;
+        --popover-foreground: #e3e3e8;
+        --primary: #e3e3e8;
+        --primary-foreground: #121212;
+        --secondary: #232329;
+        --secondary-foreground: #e3e3e8;
+        --muted: #232329;
+        --muted-foreground: oklch(0.75 0 0);
+        --accent: #232329;
+        --accent-foreground: #e3e3e8;
+        --border: #e3e3e8;
+        --input: oklch(0.4 0 0);
+        --ring: oklch(0.6 0 0);
+        --dot: oklch(0.33 0 0);
+        --fill-1: #5c4b0f;
+        --fill-2: #123a5a;
+        --fill-3: #1d4a27;
+        --fill-4: #5a2121;
+        --strong-1: #ffa94d;
+        --strong-2: #74c0fc;
+        --strong-3: #69db7c;
+        --strong-4: #ff8787;
+        --code-kw: #74c0fc;
+        --code-str: #69db7c;
+        --code-com: oklch(0.66 0 0);
+        --code-fn: #ff8787;
+        --code-num: #ffa94d;
+        --diff-add: #69db7c;
+        --diff-add-bg: #69db7c26;
+        --diff-del: #ff8787;
+        --diff-del-bg: #ff878726;
+    }
+}
+/* 点阵只铺在页边（左侧目录栏），正文底下纯色 */
+[data-style="sketch"] aside {
+    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.3px);
+    background-size: 22px 22px;
+}
+[data-style="sketch"] #root > div { background: transparent; }

@@ -3,19 +3,20 @@ import { MetaLine, sameDay, WmImg } from "@/chrome"
 import { ChartTabs, DataTable } from "@/data-table"
 import { Code, CodePanes, DiffView, Graph, Spark, StackFig, Wireframe, cellMono, circled } from "@/figures"
 import { FlowSvg } from "@/flow"
-import { CellText, END_ID, Evidence, Fold, Heading, HtmlFragment, InlineText, Phrase, SectionGrid, SourceRef, anchor, depthOf, endAt, firstSentence, kpis, pointOf, secId, sections, type Item } from "@/layout"
+import { CellText, Embed, END_ID, Evidence, Fold, Heading, HtmlFragment, InlineText, MathView, Phrase, SectionGrid, SourceRef, anchor, depthOf, endAt, firstSentence, kpis, pointOf, secId, sections, type Item } from "@/layout"
 import { MermaidView } from "@/mermaid"
 import { t } from "@/lang"
 import { motionOn } from "@/motion"
-import type { Page } from "@/types"
+import { TILES, type Page } from "@/types"
 
-/* 阅读风：无衬线大字号、宽行距、柔和底色，一屏只有一种强调色；荧光笔只划结论与每节首句。
+/* 块的画法与动效标记由阅读风、拼图风（tiles.tsx）共用；拼图风每个图框是一块圆角色块。
+   阅读风：无衬线大字号、宽行距、柔和底色，一屏只有一种强调色；荧光笔只划结论与每节首句。
    动效都由 index.css「阅读风动效」定义：这里只负责标记「还没读到」（data-wait）与「读到了」（data-seen）。
    等待状态只收起装饰（荧光、连线、圆点、标题线），文字始终可见，因此跳读、打印、查找都不受影响。 */
 
 const WATCH = "[data-mark], [data-block], [data-steps] > li, [data-timeline] > li, [data-rule], [data-spark]"
 
-function useSeen() {
+export function useSeen() {
   const ref = useRef<HTMLElement>(null), on = motionOn()
   // 读者在工具栏打开动效时 on 变化，当前屏幕里的内容立即重放一遍
   useEffect(() => {
@@ -32,39 +33,40 @@ function useSeen() {
   return ref
 }
 
-function Figure({ label, title, point, children, note, flush }: { label?: string; title: React.ReactNode; point?: string; children: React.ReactNode; note?: string; flush?: boolean }) {
+function Figure({ label, title, point, children, note, flush }: { label?: string; title?: React.ReactNode; point?: string; children: React.ReactNode; note?: string; flush?: boolean }) {
+  const px = TILES ? "px-5 sm:px-8" : "px-5"
   return (
-    <figure className="relative overflow-clip rounded-xl border bg-card">
-      <figcaption className="flex flex-wrap items-baseline gap-x-3 px-5 py-3 text-[0.9em] font-semibold">{label && <span className="text-primary">{label}</span>}<span>{title}</span>{point && <p data-point className="w-full pt-1 text-[1.11em] font-normal"><InlineText text={point} /></p>}</figcaption>
-      <div className={flush ? "" : "px-5 pb-5"}>{children}</div>
-      {note && <p data-note className={"px-5 py-3 text-[0.9em] text-muted-foreground" + (flush ? "" : " border-t")}><InlineText text={note} /></p>}
+    <figure className={"relative overflow-clip bg-card " + (TILES ? "h-full rounded-[1.75rem]" : "rounded-xl border")}>
+      {(label || title || point) && <figcaption className={"flex flex-wrap items-baseline gap-x-3 font-semibold " + px + (TILES ? " pt-6 pb-4" : " py-3 text-[0.9em]")}>{label && <span className="text-primary">{label}</span>}<span>{title}</span>{point && <p data-point className="w-full pt-1 text-[1.11em] font-normal"><InlineText text={point} /></p>}</figcaption>}
+      <div className={flush ? "" : px + (TILES ? " pb-7" : " pb-5") + (label || title || point ? "" : " pt-5")}>{children}</div>
+      {note && <p data-note className={px + " py-3 text-[0.9em] text-muted-foreground" + (flush ? "" : " border-t")}><InlineText text={note} /></p>}
     </figure>
   )
 }
 
-const Refs = ({ refs }: { refs: Page["references"] }) => (
+export const Refs = ({ refs }: { refs: Page["references"] }) => (
   <ol className="flex flex-col gap-2 text-[0.9em] text-muted-foreground">
     {refs.map((r, i) => <li key={i} className="grid grid-cols-[2.25em_1fr]"><span className="tabular-nums">{i + 1}.</span><span className="[overflow-wrap:anywhere]"><SourceRef r={r} /></span></li>)}
   </ol>
 )
 
 // 要点写在图框标题下面的块；其余块（并排代码、步骤）没有单独的图框，要点放在块上方
-const FRAMED = new Set(["flow", "graph", "stack", "mermaid", "chart", "image", "wireframe", "table", "kv", "code", "diff"])
+export const FRAMED = new Set(["flow", "graph", "stack", "mermaid", "chart", "image", "wireframe", "table", "kv", "code", "diff", "math", "embed"])
 
 // 数字圆牌：编号步骤用
 const disc = "grid size-[2em] shrink-0 place-items-center rounded-full bg-primary text-[0.85em] font-semibold text-primary-foreground tabular-nums"
 
-export function ReaderPage({ page }: { page: Page }) {
-  const secs = sections(page.blocks), ks = kpis(page), ref = useSeen()
-  const end = page.conclusion ? endAt(secs) : -1
+// 一个块怎么画：阅读风与拼图风共用
+export function blockOf(page: Page) {
   const fig = (n: number) => t("图 ", "Fig. ") + n, cap = (b: { caption: string }) => <InlineText text={b.caption} />
 
-  const block = ({ b, n, lead }: Item) => {
+  const block = (it: Item): React.ReactNode => {
+    const { b, n, lead } = it
     switch (b.type) {
       case "heading": return null
       case "paragraph": if (lead) {
         const [first, rest] = firstSentence(b.text)
-        return <p className="text-[1.12em]"><Evidence v={b.evidence} /><span data-lead data-mark className="font-semibold"><InlineText text={first} /></span><InlineText text={rest} /></p>
+        return <p className={TILES ? "text-[1.05em]" : "text-[1.12em]"}><Evidence v={b.evidence} /><span data-lead data-mark={TILES ? undefined : ""} className={TILES ? "mb-3 block text-[1.32em] font-semibold text-balance" : "font-semibold"}><InlineText text={first} /></span><InlineText text={rest} /></p>
       }
       return <p><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
       case "html": return <HtmlFragment html={b.html} />
@@ -83,11 +85,13 @@ export function ReaderPage({ page }: { page: Page }) {
         </Figure>)
       case "kv":
       case "table": return <Figure point={pointOf(b)} flush label={t("表 ", "Table ") + n} title={cap(b)} note={b.note}><DataTable columns={b.columns} rows={b.rows} mono={cellMono(b)} evidence={b.evidence} bare /></Figure>
-      case "code": return <Figure point={pointOf(b)} flush label={b.filename} title={cap(b)}><Code code={b.code} lang={b.lang} /></Figure>
+      case "code": return <Figure point={pointOf(b)} flush label={b.filename === b.caption ? undefined : b.filename} title={cap(b)}><Code code={b.code} lang={b.lang} mark={b.mark} /></Figure>
+      case "math": return <Figure point={pointOf(b)} label={b.caption && t("式 ", "Eq. ") + n} title={b.caption && <InlineText text={b.caption} />} note={b.note}><MathView b={b} /></Figure>
+      case "embed": return TILES ? <div className="rounded-[1.75rem] bg-card px-5 py-6 sm:px-8"><Embed it={it} render={block} /></div> : <Embed it={it} render={block} />
       case "codes": return <CodePanes panes={b.panes} wrap={(title, _l, body) => <Figure flush title={title}>{body}</Figure>} />
       case "diff": return <Figure point={pointOf(b)} flush label={fig(n)} title={cap(b)} note={b.note}><DiffView block={b} /></Figure>
       case "callout": return (
-        <div data-callout={b.tone} className="flex gap-4 rounded-xl px-5 py-4" style={{ background: `oklch(from var(--tone-${b.tone}) var(--tint) h)` }}>
+        <div data-callout={b.tone} className={"flex gap-4 px-5 py-4 " + (TILES ? "h-full rounded-[1.75rem] sm:px-8 sm:py-6" : "rounded-xl")} style={{ background: `oklch(from var(--tone-${b.tone}) var(--tint) h)` }}>
           <span aria-hidden className="mt-[0.15em] grid size-[1.6em] shrink-0 place-items-center rounded-full font-bold text-background" style={{ background: `var(--tone-${b.tone})` }}>{b.tone === "ok" ? "✓" : b.tone === "warn" ? "!" : "i"}</span>
           <div className="min-w-0"><p className="font-semibold"><InlineText text={b.title} /></p><p><InlineText text={b.body} /></p></div>
         </div>)
@@ -126,6 +130,12 @@ export function ReaderPage({ page }: { page: Page }) {
         </div>)
     }
   }
+  return block
+}
+
+export function ReaderPage({ page }: { page: Page }) {
+  const secs = sections(page.blocks), ks = kpis(page), ref = useSeen(), block = blockOf(page)
+  const end = page.conclusion ? endAt(secs) : -1
 
   const conclusion = <section id={END_ID} className={"flex flex-col gap-3 rounded-2xl bg-(--hero) px-6 py-7 sm:px-10 " + anchor}>
     <h2 className="font-heading text-[1.6em] font-semibold">{t("结论", "Conclusion")}</h2>

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// show-me CLI：零依赖。render 把内容 JSON 注入预编译渲染器写出单文件 HTML；decode 读取隐水印载荷；config 展示、读取、写入、删除配置
+// show-me CLI：只依赖 node；页面里有公式时用 renderer/node_modules 里的 katex。render 把内容 JSON 注入预编译渲染器写出单文件 HTML；decode 读取隐水印载荷；config 展示、读取、写入、删除配置
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs"
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path"
+import { createRequire } from "node:module"
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path"
 import { homedir, tmpdir } from "node:os"
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
@@ -56,7 +57,7 @@ export interface LoadOpts { cwd?: string; env?: NodeJS.ProcessEnv }
 const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 // 每种风格单独打包一份渲染器模板，页面只带选中的那一种
 export const template = (style: string): string => join(SKILL_DIR, "assets", "renderer-" + style + ".html")
-export const STYLES = ["paper", "reader", "sketch", "terminal"]
+export const STYLES = ["tiles", "paper", "reader", "sketch", "terminal"]
 // 明暗：auto 跟随读者系统 prefers-color-scheme；页面 CSS 总带深浅两套配色
 export const THEMES = ["dark", "light", "auto"]
 export const TYPES = ["research", "plan", "compare", "review", "explain", "report", "spec", "code"]
@@ -93,7 +94,7 @@ export const LIB_FILES: Record<string, string> = {
   // flow 块布局库（dagre 按需包），页面有 flow 块才内联
   dagre: "dist/lib-dagre.js",
 }
-// chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 reader / terminal 全 kind 走 ECharts
+// chart 块 kind：paper / sketch 的 bar 走模板内风格自绘图；其余与 tiles / reader / terminal 全 kind 走 ECharts
 export const CHART_KINDS = ["bar", "line", "area", "pie", "donut", "radar", "sankey", "scatter", "heatmap", "funnel", "gauge", "treemap", "sunburst", "boxplot", "candlestick", "themeRiver", "graph", "waterfall", "bullet", "wordcloud", "liquid", "violin", "contour", "stage", "venn", "bundle"]
 // 需要扩展包的 kind / kind:variant → 扩展包名（LIB_FILES 的 ext-<名>）；键表与 renderer/src/chart-option.ts::EXT_KEYS 一致
 export const CHART_EXT: Record<string, string> = { wordcloud: "wordcloud", liquid: "liquid", violin: "violin", contour: "contour", stage: "stage", venn: "venn", bundle: "bundle", "bar:range": "barrange", "line:range": "linerange", "donut:segmented": "segdonut" }
@@ -124,9 +125,10 @@ export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ?
 // 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块带 mermaid（flow 带 dagre 布局包，graph 自绘 SVG 不带库）
 export function libsFor(blocks: Block[], style: string): string[] {
   const libs = new Set<string>()
-  for (const b of blocks) {
+  // 嵌入的 Markdown（embed 块）里的块也要算
+  for (const b of blocks.flatMap(b => [b, ...((b.blocks as Block[] | undefined) ?? [])])) {
     if (b.type === "diff") libs.add("diff")
-    if (b.type === "chart" && (style === "terminal" || style === "reader" || (b.kind != null && b.kind !== "bar") || b.variant)) {
+    if (b.type === "chart" && (["tiles", "reader", "terminal"].includes(style) || (b.kind != null && b.kind !== "bar") || b.variant)) {
       libs.add("echarts")
       const kk = String(b.kind ?? "bar")
       for (const k of [kk, ...String(b.variant ?? "").split(",").map((v: string) => kk + ":" + v.trim())]) if (CHART_EXT[k]) libs.add("ext-" + CHART_EXT[k])
@@ -161,7 +163,7 @@ export const SCHEMA: Schema = { t: "object", keys: {
 } }
 
 export const DEFAULTS: Config = {
-  style: "reader", theme: "dark", byType: {}, outDir: ".scratch/{topic}/reports", open: false,
+  style: "tiles", theme: "dark", byType: {}, outDir: ".scratch/{topic}/reports", open: false,
   author: [{ name: "lazygophers/ccplugin", url: REPO_URL }] as Author[], logo: null,
   watermark: {
     visible: { enabled: false, text: "{author} · {date}", opacity: 0.06 },
@@ -335,16 +337,17 @@ export const BLOCKS: Record<string, string[]> = {
   timeline: ["events"],
   diff: ["caption"],
   stack: ["caption", "layers"], wireframe: ["caption", "regions"], image: ["caption", "src"],
+  math: ["tex"], embed: [],
 }
 // 子项必须有 detail 的块：模型常把 list 的 {title, text} 写法带进来，渲染器读 detail，缺了正文会静默消失
 const DETAIL_ITEMS: Record<string, string> = { steps: "items", stack: "layers", wireframe: "regions", flow: "nodes" }
 // 表与图缺 point（读者该得出的结论）只警告不失败，旧内容 JSON 仍能渲染
 const POINT_BLOCKS = ["table", "kv", "chart", "flow", "graph", "diff", "mermaid"]
 // 多图少字检查认的「图或表」块
-const FIG_BLOCKS = [...POINT_BLOCKS, "timeline", "steps", "stack", "wireframe", "image", "code", "codes"]
+const FIG_BLOCKS = [...POINT_BLOCKS, "timeline", "steps", "stack", "wireframe", "image", "code", "codes", "embed"]
 // 套话检查：与 SKILL.md「文字友好」一条同一份词表；只扫正文文字，不扫代码与图源
 export const LINT_PHRASES = ["首先", "其次", "总之", "综上所述", "综上", "值得注意的是", "需要指出的是", "不难看出", "众所周知"]
-const LINT_SKIP = ["code", "codes", "diff", "mermaid"]
+const LINT_SKIP = ["code", "codes", "diff", "mermaid", "math", "embed"]
 // 多行 ASCII 箭头流程图：行内 -->/==> 连接，或「|（竖线）下一行 v / ▼」的竖向箭头
 const ASCII_FLOW = /(?:-->|==>|^\s*[|│]\s*\n\s*[vV▼↓]\s*$)/m
 export const LINT_LEVELS = ["off", "warn", "strict"]
@@ -354,7 +357,7 @@ export const TOPIC_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 const BLOCK_ALIASES: Record<string, string[]> = { columns: ["headers", "header", "cols"], caption: ["label", "title"] }
 const ALIAS_CAPTION_BLOCKS = ["table", "kv", "chart", "flow", "graph", "mermaid", "code"]
 // 近似键判断只排除这些已知键，其余与缺失必填键编辑距离 ≤2 的键视为拼错
-const KNOWN_KEYS = new Set([...Object.values(BLOCKS).flat(), "type", "point", "note", "mono", "kind", "variant", "ma", "tree", "view", "file", "direction", "num", "appendix", "src", "lines", "links", "depth", "tone", "title", "unit", "evidence", "html"])
+const KNOWN_KEYS = new Set([...Object.values(BLOCKS).flat(), "type", "point", "note", "mono", "kind", "variant", "ma", "tree", "view", "file", "direction", "num", "appendix", "src", "lines", "links", "depth", "tone", "title", "unit", "evidence", "html", "mark", "markdown", "vars"])
 const BLOCK_EXAMPLES: Record<string, string> = {
   table: '{"type":"table","caption":"图题","columns":["列 A","列 B"],"rows":[["a","b"]]}',
   kv: '{"type":"kv","caption":"设置项","columns":["键","值"],"rows":[["k","v"]]}',
@@ -366,6 +369,7 @@ const BLOCK_EXAMPLES: Record<string, string> = {
   wireframe: '{"type":"wireframe","caption":"设置页","regions":[{"title":"顶栏","detail":"标题"}]}',
   code: '{"type":"code","caption":"说明","lang":"go","filename":"a.go","code":"func main() {}"}',
   mermaid: '{"type":"mermaid","caption":"排期","code":"gantt\n title 排期"}',
+  math: '{"type":"math","caption":"降温公式","tex":"T = T_0 e^{-kt}","vars":[{"tex":"T_0","text":"起始温度"}]}',
 }
 function editDistance(a: string, b: string): number {
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)])
@@ -428,6 +432,12 @@ export function validateContent(c: Content, file: string): string[] {
       if (b.code != null) e.push(at(p) + ": code 与 src 只给其一")
       if (b.lines !== undefined && (typeof b.lines !== "string" || !/^\d+(-\d+)?$/.test(b.lines))) e.push(at(p + ".lines") + ": 期望 \"起-止\" 或 \"行号\"（从 1 开始），实际 " + JSON.stringify(b.lines))
     } else if (b.type === "code" && b.lines !== undefined) e.push(at(p + ".lines") + ": lines 只配合 src 使用")
+    if (b.type === "code" && b.mark !== undefined && (typeof b.mark !== "string" || !MARK_RE.test(b.mark))) e.push(at(p + ".mark") + ": 期望行号或行号范围，逗号分隔（如 \"3,5-7\"），实际 " + JSON.stringify(b.mark))
+    if (b.type === "math") {
+      if (typeof b.tex !== "string" || !b.tex.trim()) e.push(at(p + ".tex") + ": 期望非空 LaTeX 公式，实际 " + JSON.stringify(b.tex))
+      if (b.vars !== undefined && (!Array.isArray(b.vars) || b.vars.some((v: J) => !isObj(v) || typeof v.tex !== "string" || typeof v.text !== "string"))) e.push(at(p + ".vars") + ": 期望 {tex: string, text: string}[]")
+    }
+    if (b.type === "embed" && (typeof b.src === "string" && !!b.src) === (typeof b.markdown === "string" && !!b.markdown.trim())) e.push(at(p) + ": embed 块需要 src（.md 文件路径）或 markdown（Markdown 文本），只给其一")
     if (b.type === "graph") validateGraph(b, at(p), e)
     if (b.type === "diff") validateDiff(b, at(p), e)
     if (b.type === "mermaid" && typeof b.code === "string" && b.code.trim() === "") e.push(at(p + ".code") + ": mermaid 图源不能为空")
@@ -471,6 +481,54 @@ export function validateContent(c: Content, file: string): string[] {
   })
   if (e.length) throw new UserError(e.join("\n"))
   return [...renamed, ...pointWarnings(c, at)]
+}
+
+// ---------- 数学公式 ----------
+// LaTeX → 浏览器原生 MathML：生成页面时转好，页面不带公式库与字体
+type Katex = { renderToString: (tex: string, o: object) => string }
+let katex: Katex | undefined
+function mathml(tex: string, display: boolean, at: string): string {
+  const dir = join(SKILL_DIR, "renderer")
+  try { katex ??= createRequire(join(dir, "package.json"))("katex") as Katex }
+  catch { throw new UserError(at + ": 页面里有公式，但缺 katex；在 " + dir + " 里运行 pnpm / yarn / npm install 后重试") }
+  try { return /<math[\s\S]*<\/math>/.exec(katex.renderToString(tex, { output: "mathml", displayMode: display, throwOnError: true, strict: false }))![0].replace(/<annotation[\s\S]*?<\/annotation>/g, "") }
+  catch (e) { throw new UserError(at + ": 公式写法不对：" + JSON.stringify(tex) + "：" + errText(e) + (display ? "" : "（这段不是公式时，把 $ 放进反引号里）")) }
+}
+// 公式里每处出现的符号包一层 data-v="序号"：页面上与说明列表同色，指到哪个亮哪个。先换长的，T_0 不会被 T 拆开
+function mathBlock(b: Block, at: string): Block {
+  const vars = (b.vars as { tex: string; text: string }[] | undefined ?? []).map((v, i) => {
+    const html = mathml(v.tex, false, at + ".vars[" + i + "]")
+    return { ...v, html, inner: /<semantics><mrow>([\s\S]*)<\/mrow><\/semantics>/.exec(html)![1]!, n: i % 5 + 1 }
+  })
+  let html = mathml(b.tex as string, true, at)
+  const order = [...vars.keys()].sort((x, y) => vars[y]!.inner.length - vars[x]!.inner.length)
+  for (const i of order) html = html.replaceAll(vars[i]!.inner, () => "\0" + i + "\0")
+  html = html.replace(/\0(\d+)\0/g, (_m, i: string) => '<mrow data-v="' + vars[Number(i)]!.n + '">' + vars[Number(i)]!.inner + "</mrow>")
+  return { ...b, html, ...(vars.length ? { vars: vars.map(({ tex, text, html, n }) => ({ tex, text, html, n })) } : {}) }
+}
+// 行内公式 $…$：开头的 $ 后面、结尾的 $ 前面不能是空白，结尾的 $ 后面不能是字母或数字（「$5 和 $6」不算公式）；与 renderer/src/layout.tsx::mdSegments 一致
+const INLINE_MATH = /\$(?![\s$])((?:\\.|[^$\\\n`])+?)(?<![\s\\])\$(?![\w$])/g
+const MATH_SKIP = new Set(["type", "id", "src", "source", "link", "code", "patch", "before", "after", "html", "tex", "markdown", "filename", "file", "lang", "meta", "showme", "topic"])
+function inlineMath(page: J, at: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  const walk = (v: J): void => {
+    if (typeof v === "string") for (const m of v.replace(/⁠[​‌]{8,}⁠/g, "").replace(/`[^`\n]*`/g, " ").matchAll(INLINE_MATH)) out[m[1]!] ??= mathml(m[1]!, false, at)
+    if (Array.isArray(v)) v.forEach(walk)
+    else if (isObj(v)) for (const [k, x] of Object.entries(v)) if (!MATH_SKIP.has(k)) walk(x)
+  }
+  walk(page)
+  return out
+}
+
+// code 块要突出的行：「3,5-7」
+const MARK_RE = /^\d+(-\d+)?(,\d+(-\d+)?)*$/
+// first：代码首行在源文件里的行号（贴的代码为 1）；返回相对行号数组
+function markLines(mark: string, first: number, count: number, at: string): number[] {
+  return mark.split(",").flatMap(r => {
+    const [a, z = a] = r.split("-").map(Number)
+    if (a! < first || z! < a! || z! > first + count - 1) throw new UserError(at + ".mark: 超出范围，这段代码是第 " + first + "-" + (first + count - 1) + " 行，实际 " + JSON.stringify(r))
+    return Array.from({ length: z! - a! + 1 }, (_, k) => a! + k - first + 1)
+  })
 }
 
 // 文字检查：套话（禁用词表）+ 多图少字（brief 时每个正文节至少一块图或表）；返回提示列表，由调用方按 --lint 档位处理
@@ -1071,35 +1129,58 @@ export async function render(contentFile: string, { out, replace, patch, style: 
   const payload = JSON.stringify(payloadObj)
   const zw = hid.zeroWidth ? zwEncode(payload) : ""
   const baseDir = dirname(cf)
-  const blocks: Block[] = content.blocks.map((b, i) => {
+  // 先按内容文件所在目录找，找不到再按项目（git 仓库）根目录找；只读项目内的文件
+  const locate = (src: string, base: string, at: string): string => {
+    let p = resolve(base, src)
+    if (!existsSync(p)) { const alt = resolve(root, src); if (existsSync(alt)) p = alt; else throw new UserError(at + ": 文件不存在：" + p + "（也不在项目根 " + alt + "）") }
+    if (!inside(root, real(p))) throw new UserError(at + ": 路径必须在项目根 " + root + " 内，实际 " + real(p))
+    return p
+  }
+  const references = [...content.references]
+  // at：报错位置；base：相对路径的起点（嵌入的 Markdown 里按那份文件所在目录算）
+  const ready = (b: Block, at: string, base: string): Block => {
     if (b.type === "paragraph" && zw) return { ...b, text: withZw(b.text, zw) }
+    if (b.type === "math") return mathBlock(b, at)
+    if (b.type === "embed") {
+      const file = b.src ? locate(b.src as string, base, at + ".src") : undefined, from = file ?? at
+      let inner
+      try { inner = parseMarkdown(file ? readFileSync(file, "utf8") : b.markdown as string, from, true) }
+      catch (e) { if (e instanceof MarkdownError) throw new UserError(e.errors.join("\n")); throw e }
+      for (const w of inner.warnings) process.stderr.write("show-me: 警告: " + w + "\n")
+      if (!inner.content.blocks.length) throw new UserError(from + ": 嵌入的 Markdown 没有内容")
+      validateContent({ topic: "embed", type: "explain", title: "embed", summary: { point: "", text: "" }, blocks: inner.content.blocks, references: [] }, from)
+      for (const r of inner.content.references) if (!references.some(x => x.text === r.text && x.source === r.source)) references.push(r)
+      const { src: _s, markdown: _m, ...rest } = b
+      return { ...rest, ...(file ? { filename: basename(file) } : {}), blocks: inner.content.blocks.map((x, i) =>
+        // 远程图片离线打不开，换成文字链接
+        x.type === "image" && /^https?:/i.test(x.src as string) ? { type: "paragraph", text: "[" + x.caption + "](" + x.src + ")" } : ready(x, from + ": blocks[" + i + "]", file ? dirname(file) : base)) }
+    }
     if (b.type === "code" && typeof b.src === "string") {
-      // 先按内容文件所在目录找，找不到再按项目（git 仓库）根目录找
-      let sp = resolve(baseDir, b.src)
-      const at = cf + ": blocks[" + i + "].src"
-      if (!existsSync(sp)) { const alt = resolve(root, b.src); if (existsSync(alt)) sp = alt; else throw new UserError(at + ": 文件不存在：" + sp + "（也不在项目根 " + alt + "）") }
-      if (!inside(root, real(sp))) throw new UserError(at + ": 路径必须在项目根 " + root + " 内，实际 " + real(sp))
-      const all = readFileSync(sp, "utf8").replace(/\n$/, "").split("\n")
+      const all = readFileSync(locate(b.src, base, at + ".src"), "utf8").replace(/\n$/, "").split("\n")
       const [a, z] = typeof b.lines === "string" ? b.lines.split("-").map(Number) : [1, all.length]
       const end = z ?? a!
-      if (a! < 1 || end < a! || end > all.length) throw new UserError(cf + ": blocks[" + i + "].lines: 超出范围，文件共 " + all.length + " 行，实际 " + JSON.stringify(b.lines))
+      if (a! < 1 || end < a! || end > all.length) throw new UserError(at + ".lines: 超出范围，文件共 " + all.length + " 行，实际 " + JSON.stringify(b.lines))
       const { src: _s, lines: _l, ...rest } = b
-      return { ...rest, filename: (b.filename as string | undefined) ?? b.src + (b.lines ? ":" + b.lines : ""), code: all.slice(a! - 1, end).join("\n") }
+      return { ...rest, filename: (b.filename as string | undefined) ?? b.src + (b.lines ? ":" + b.lines : ""), code: all.slice(a! - 1, end).join("\n"), ...(b.mark ? { mark: markLines(b.mark as string, a!, end - a! + 1, at) } : {}) }
     }
+    if (b.type === "code" && b.mark) return { ...b, mark: markLines(b.mark as string, 1, (b.code as string).split("\n").length, at) }
     if (b.type === "image") {
       const src = b.src as string
       if (/^data:/i.test(src)) return b
-      if (/^[a-z][a-z0-9+.-]*:/i.test(src)) throw new UserError(cf + ": blocks[" + i + "].src: 页面须离线，只接受本地文件路径或 data: URI，实际 " + src)
-      return { ...b, src: inlineImage(resolve(baseDir, src), hid.images ? payload : "", cf + ": blocks[" + i + "].src") }
+      if (/^[a-z][a-z0-9+.-]*:/i.test(src)) throw new UserError(at + ".src: 页面须离线，只接受本地文件路径或 data: URI，实际 " + src)
+      return { ...b, src: inlineImage(resolve(base, src), hid.images ? payload : "", at + ".src") }
     }
     return b
-  })
+  }
+  const blocks = content.blocks.map((b, i) => ready(b, cf + ": blocks[" + i + "]", baseDir))
   const page = {
     ...content,
     audience: cliAudience ?? content.audience ?? "general",
     subtitle: content.subtitle ?? "",
     summary: { ...content.summary, points: content.summary.points ?? [], text: zw ? withZw(content.summary.text, zw) : content.summary.text },
     blocks,
+    references,
+    math: {} as Record<string, string>,
     meta: {
       ...content.meta,
       author: content.meta?.author != null ? [content.meta.author].flat().join("、") : names,
@@ -1116,6 +1197,7 @@ export async function render(contentFile: string, { out, replace, patch, style: 
     },
   }
   if (!page.changes?.length || version < 2) delete page.changes
+  page.math = inlineMath(page, cf)
 
   const tplFile = template(style)
   const tpl = readFileSync(tplFile, "utf8")
@@ -1309,7 +1391,7 @@ export function configList(opts: LoadOpts = {}) {
 }
 
 // ---------- 入口 ----------
-const USAGE = "用法：\n  show-me render <content.json> [--out <file> | --replace <file> [--patch '节标题']] [--no-open] [--style paper|reader|sketch|terminal] [--audience <受众>] [--no-brief] [--lint off|warn|strict]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
+const USAGE = "用法：\n  show-me render <content.json> [--out <file> | --replace <file> [--patch '节标题']] [--no-open] [--style tiles|paper|reader|sketch|terminal] [--audience <受众>] [--no-brief] [--lint off|warn|strict]\n  show-me decode <file | ->\n  show-me config [show | list | get <key> | set <key> <value> | unset <key>] [--project]"
 
 export function main(argv: string[]): string | Promise<string> {
   const [cmd, ...rest] = argv

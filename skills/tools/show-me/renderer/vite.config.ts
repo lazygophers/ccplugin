@@ -6,5 +6,5 @@ import { viteSingleFile } from "vite-plugin-singlefile"
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile()],
-  resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
+  resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src"), "@theme-css": path.resolve(import.meta.dirname, "./src/themes", (process.env.VITE_STYLE ?? "paper") + ".css") } },
 })

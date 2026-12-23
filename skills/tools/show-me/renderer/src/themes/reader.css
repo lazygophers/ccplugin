@@ -1,0 +1,71 @@
+@reference "../index.css";
+
+:root[data-style="reader"] {
+    --font-body: system-ui, sans-serif;
+    --font-head: var(--font-body);
+    --font-code: ui-monospace, monospace;
+    /* 浅色：极淡的蓝灰底、墨蓝字；强调色只有一种深海蓝，荧光笔黄只用于结论与节首句 */
+    --background: oklch(0.99 0.003 230);
+    --foreground: oklch(0.27 0.03 245);
+    --card: oklch(0.97 0.007 230);
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --muted: oklch(0.94 0.011 230);
+    --muted-foreground: oklch(0.47 0.03 245);
+    --primary: oklch(0.46 0.1 235);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: var(--muted);
+    --secondary-foreground: var(--foreground);
+    --accent: var(--muted);
+    --accent-foreground: var(--foreground);
+    --border: oklch(0.88 0.014 235);
+    --input: var(--border);
+    --ring: var(--primary);
+    --radius: 0.75rem;
+    --hero: oklch(0.95 0.022 225);
+    --mark: oklch(0.9 0.13 95);
+    /* 提示块底色：取语义色的色相，亮度与彩度固定 */
+    --tint: 0.95 0.035;
+    /* 图表五色：色相互相拉开，相邻两组不会混淆 */
+    --chart-1: oklch(0.52 0.12 240);
+    --chart-2: oklch(0.65 0.15 55);
+    --chart-3: oklch(0.6 0.11 175);
+    --chart-4: oklch(0.56 0.17 15);
+    --chart-5: oklch(0.6 0.11 110);
+    --code-bg: oklch(0.955 0.009 230);
+    --code-kw: oklch(0.45 0.13 250);
+    --code-str: oklch(0.44 0.1 155);
+    --code-com: oklch(0.5 0.02 245);
+    --code-fn: oklch(0.46 0.14 20);
+    --code-num: oklch(0.47 0.1 60);
+    /* 深色：墨蓝底、柔白字，避免纯黑配纯白 */
+    @variant dark {
+        --background: oklch(0.21 0.016 245);
+        --foreground: oklch(0.92 0.01 230);
+        --card: oklch(0.25 0.018 245);
+        --muted: oklch(0.3 0.02 245);
+        --muted-foreground: oklch(0.76 0.02 235);
+        --primary: oklch(0.8 0.09 225);
+        --primary-foreground: oklch(0.2 0.02 245);
+        --border: oklch(0.37 0.02 245);
+        --hero: oklch(0.275 0.032 240);
+        --mark: oklch(0.5 0.09 90);
+        --tint: 0.29 0.035;
+        --chart-1: oklch(0.75 0.11 235);
+        --chart-2: oklch(0.78 0.13 65);
+        --chart-3: oklch(0.78 0.1 175);
+        --chart-4: oklch(0.72 0.14 15);
+        --chart-5: oklch(0.82 0.11 110);
+        --code-bg: oklch(0.18 0.014 245);
+        --code-kw: oklch(0.78 0.1 250);
+        --code-str: oklch(0.8 0.1 155);
+        --code-com: oklch(0.68 0.02 245);
+        --code-fn: oklch(0.78 0.11 20);
+        --code-num: oklch(0.82 0.1 75);
+        --diff-add: oklch(0.8 0.12 155);
+        --diff-add-bg: oklch(0.6 0.13 155 / 0.2);
+        --diff-del: oklch(0.77 0.13 25);
+        --diff-del-bg: oklch(0.55 0.19 25 / 0.2);
+    }
+}

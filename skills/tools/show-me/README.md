@@ -2,7 +2,7 @@
 
 > 把给人读的产物（调研报告、技术方案、对比选型、评审结论、原理图解、进度报告、规格说明）排成一页离线 HTML 阅读页。
 
-模型只写一份内容（默认 Markdown，兼容 JSON），`show-me render` 把它注入预编译渲染器，写出单文件 HTML（离线可开；体积上限 1.5MB，不含按需内联的图形库）。排版、配色、图表、页脚与水印由渲染器负责，不在现场构建前端、不手写 HTML/CSS。四种风格版式统一：宽屏（≥1024px）左侧固定目录（按节标题生成、点击跳转、高亮当前节）+ 右侧单栏正文，目录可整栏收起（记在 localStorage），有下级的条目可单独收起；窄屏目录收进固定在屏幕顶端的「目录」一行，滚动后显示当前节名，点选后收起。阅读工具栏宽屏固定在左侧目录栏底部、窄屏收进顶部「目录」一行右侧的「工具」按钮（另有「回到开头」）：字号 A− / A+（显示当前百分比，图里的字一起缩放，localStorage 持久化）、「复制源数据」（复制内嵌的完整内容 JSON，可再交给 `show-me render` 重渲染）、界面语言切换，阅读风另有动效开关（默认跟随系统的「减少动态效果」设置）；目录、按钮、图表编号等界面文字默认跟随浏览器语言（中文显示中文，其他显示英文），读者切换后记在 localStorage，报告内容不翻译。手机上图先整张显示，点「放大查看」看细节；行数多的表先显示前几行（按列数定为 10 / 5 / 3 行），点按钮展开；宽屏上长表的表头随滚动固定在顶端。带 `#节` 的地址打开后停在该节，附录自动展开；打印（@media print）时工具栏与按钮隐藏、附录全部展开、图不跨页。
+模型只写一份内容（默认 Markdown，兼容 JSON），`show-me render` 把它注入预编译渲染器，写出单文件 HTML（离线可开；体积上限 1.5MB，不含按需内联的图形库）。排版、配色、图表、页脚与水印由渲染器负责，不在现场构建前端、不手写 HTML/CSS。拼图风（默认）把每样内容排成大圆角色块，目录是页头下方一条随滚动固定的横栏；其余四种风格版式统一：宽屏（≥1024px）左侧固定目录（按节标题生成、点击跳转、高亮当前节）+ 右侧单栏正文，目录可整栏收起（记在 localStorage），有下级的条目可单独收起；窄屏目录收进固定在屏幕顶端的「目录」一行，滚动后显示当前节名，点选后收起。阅读工具栏宽屏固定在左侧目录栏底部、窄屏收进顶部「目录」一行右侧的「工具」按钮（另有「回到开头」）：字号 A− / A+（显示当前百分比，图里的字一起缩放，localStorage 持久化）、「复制源数据」（复制内嵌的完整内容 JSON，可再交给 `show-me render` 重渲染）、界面语言切换，拼图风与阅读风另有动效开关（默认跟随系统的「减少动态效果」设置）；目录、按钮、图表编号等界面文字默认跟随浏览器语言（中文显示中文，其他显示英文），读者切换后记在 localStorage，报告内容不翻译。手机上图先整张显示，点「放大查看」看细节；行数多的表先显示前几行（按列数定为 10 / 5 / 3 行），点按钮展开；宽屏上长表的表头随滚动固定在顶端。带 `#节` 的地址打开后停在该节，附录自动展开；打印（@media print）时工具栏与按钮隐藏、附录全部展开、图不跨页。
 
 项目主页：[lazygophers/ccplugin](https://github.com/lazygophers/ccplugin/blob/master/README.md)
 
@@ -12,7 +12,7 @@
 npx skills add lazygophers/ccplugin --skill show-me -g
 ```
 
-需要 Node.js；渲染器已按风格预编译为 `assets/renderer-paper.html` / `renderer-reader.html` / `renderer-sketch.html` / `renderer-terminal.html`，安装后无需构建。
+需要 Node.js；渲染器已按风格预编译为 `assets/renderer-tiles.html` / `renderer-paper.html` / `renderer-reader.html` / `renderer-sketch.html` / `renderer-terminal.html`，安装后无需构建。
 
 ### 运行方式与包管理
 
@@ -20,6 +20,10 @@ npx skills add lazygophers/ccplugin --skill show-me -g
 
 - **Node 选路**：`mise exec node@24` → `nvm exec 24`（含 `. "$NVM_DIR/nvm.sh"` 回退）→ PATH 里的 `node` 兜底。
 - **包管理**（`sh scripts/show-me.sh pm` 打印）：`pnpm` > `yarn` > `npm`，按 PATH 里存在哪一个。
+
+### 公式、嵌入与逐步播放
+
+公式写 LaTeX（`math` 块、`$$`、行内 `$…$`），生成页面时由 `renderer/node_modules/katex` 转成浏览器自带的 MathML，页面不联网、不带字体。`embed` 块把另一份 Markdown 按当前外观排进来。流程图可逐步播放，折线与面积图可拖动滑块读数（手绘风除外），都由读者点按钮开始。
 
 ### 图表依赖（按需内联，不进 git）
 
@@ -41,16 +45,17 @@ sh scripts/show-me.sh show-me.mjs render .scratch/<topic>/reports/<topic>.md
 
 内容默认写 Markdown（`.md`，frontmatter 必填 `title`、`type`、`point`、`summary`，语法见 [references/markdown.md](references/markdown.md)），写到 `.scratch/<topic>/reports/<topic>.md`，与默认产物目录同目录；`render` 按扩展名区分，`.json` 照旧（必填 `topic`、`type`、`title`、`summary`、`blocks`、`references`，字段见 [references/content-schema.md](references/content-schema.md)）。`topic` 使用所属 feature 目录名。同一 topic 再次渲染写成 `<topic>-v2.html`…，旧版保留。
 
-### 四种风格
+### 五种风格
 
 | 风格 | 取值 | 适合 |
 |---|---|---|
-| 阅读风 | `reader` | 大部分场景（内置默认）：方案、对比、报告、讲解 |
+| 拼图风 | `tiles` | 大部分场景（内置默认）：图、代码、公式、表格多的报告 |
+| 阅读风 | `reader` | 以长段文字为主的方案、对比、讲解 |
 | 科研风 | `paper` | 调研、规格、评审 |
 | 手绘风 | `sketch` | 原理讲解、复盘 |
 | 程序员风 | `terminal` | 技术方案、代码相关进度 |
 
-决定顺序：`--style` 参数 > 内容的 `style` > 配置 `byType[type]` > 配置 `style` > `reader`（内置默认阅读风）。页面只打包选中的那一种风格，没有风格切换；换风格要重新渲染。
+决定顺序：`--style` 参数 > 内容的 `style` > 配置 `byType[type]` > 配置 `style` > `tiles`（内置默认拼图风）。页面只打包选中的那一种风格，没有风格切换；换风格要重新渲染。
 
 ## 配置
 
@@ -65,7 +70,7 @@ sh scripts/show-me.sh show-me.mjs render .scratch/<topic>/reports/<topic>.md
 
 | 命令 | 作用 |
 |---|---|
-| `render <content.md \| content.json> [--out <file> \| --replace <file> [--patch '节标题']] [--no-open] [--style paper\|reader\|sketch\|terminal] [--audience <受众>] [--no-brief] [--lint off\|warn\|strict]` | 渲染页面；`--replace` 原地覆盖不升版本，`--patch` 配合 `--replace` 只把内容文件里同名一节换进旧页，`--no-brief` 关闭多图少字检查（全页没有图或表才警告，`type: code` 不检查），`--lint` 设文字检查档位（默认 `warn`） |
+| `render <content.md \| content.json> [--out <file> \| --replace <file> [--patch '节标题']] [--no-open] [--style tiles\|paper\|reader\|sketch\|terminal] [--audience <受众>] [--no-brief] [--lint off\|warn\|strict]` | 渲染页面；`--replace` 原地覆盖不升版本，`--patch` 配合 `--replace` 只把内容文件里同名一节换进旧页，`--no-brief` 关闭多图少字检查（全页没有图或表才警告，`type: code` 不检查），`--lint` 设文字检查档位（默认 `warn`） |
 | `decode <file \| ->` | 从 HTML、粘贴文本（`-` 读 stdin）或 PNG 读出隐水印载荷 |
 | `config [show]` | 打印合并后的配置与每个键的来源 |
 | `config list` | 人读格式：每个配置项一行（生效值、来源 项目/全局/默认、全部可选值） |
@@ -92,7 +97,7 @@ show-me/
 - [SKILL.md](SKILL.md)：触发条件、主流程、写内容的规则
 - [references/content-schema.md](references/content-schema.md)：内容 JSON schema 与示例（兼容输入）
 - [references/blocks.md](references/blocks.md)：内容块清单（块 → 用途 → 必填字段）
-- [references/styles/](references/styles/)：各风格下各块的样子（`paper.md` / `reader.md` / `sketch.md` / `terminal.md`）
+- [references/styles/](references/styles/)：各风格下各块的样子（`tiles.md` / `paper.md` / `reader.md` / `sketch.md` / `terminal.md`）
 - [references/config.md](references/config.md)：配置
 - [references/watermark.md](references/watermark.md)：水印与 decode
 - [references/maintenance.md](references/maintenance.md)：重建渲染器

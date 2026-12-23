@@ -18,7 +18,7 @@ import shell from "highlight.js/lib/languages/shell"
 import { useLayoutEffect, useRef, useState } from "react"
 import { Zoomable } from "@/diagram-tools"
 import { t } from "@/lang"
-import { STYLE, type DiffBlock, type GraphBlock } from "@/types"
+import { SOFT, type DiffBlock, type GraphBlock } from "@/types"
 
 hljs.registerLanguage("typescript", typescript)
 hljs.registerLanguage("bash", bash)
@@ -138,8 +138,8 @@ export function graphLayout(block: GraphBlock, w: number, h: number, gMain: numb
   return { pos, lane, layer, edges, width, height }
 }
 
-// 沿连线移动的光点，提示走向；只有阅读风画，静止时不可见（index.css「阅读风动效」）
-export const Pulses = ({ paths }: { paths: string[] }) => STYLE === "reader" && paths.map((d, i) => <path key={i} d={d} data-pulse aria-hidden pathLength={100} fill="none" stroke="var(--primary)" strokeWidth={3.5} strokeLinecap="round" style={{ "--i": i } as React.CSSProperties} />)
+// 沿连线移动的光点，提示走向；只有阅读风与拼图风画，静止时不可见（index.css「阅读风动效」）
+export const Pulses = ({ paths }: { paths: string[] }) => SOFT && paths.map((d, i) => <path key={i} d={d} data-pulse aria-hidden pathLength={100} fill="none" stroke="var(--primary)" strokeWidth={3.5} strokeLinecap="round" style={{ "--i": i } as React.CSSProperties} />)
 
 // 科研风 / 程序员风 / 阅读风有向图：科研风细线框，程序员风绿色框线、卡片底色
 export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "reader" | "terminal" }) {
@@ -218,12 +218,23 @@ export function CopyButton({ text, label, className = "rounded border border-cur
 }
 const CopyRow = ({ items }: { items: [label: string, text: string][] }) => <div data-copyrow={items.length} className="flex flex-wrap justify-end gap-2 bg-(--code-bg) px-2 pt-2">{items.map(([label, text]) => <CopyButton key={label} text={() => text} label={label} />)}</div>
 
-export function Code({ code, lang }: { code: string; lang: string }) {
+// 高亮后的 HTML 按行拆开；跨行的标签（多行注释、字符串）在行尾补上闭合、下一行重新打开
+function htmlLines(html: string): string[] {
+  let open: string[] = []
+  return html.split("\n").map(line => {
+    const head = open.join("")
+    for (const m of line.matchAll(/<span[^>]*>|<\/span>/g)) if (m[0] === "</span>") open = open.slice(0, -1); else open = [...open, m[0]]
+    return head + line + "</span>".repeat(open.length)
+  })
+}
+
+// mark：要突出的行号（从 1 起）
+export function Code({ code, lang, mark }: { code: string; lang: string; mark?: number[] }) {
   const html = lang === "text" ? code.replace(/&/g, "&amp;").replace(/</g, "&lt;")
     : hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code).value
   return (
     <><CopyRow items={[[t("复制", "Copy"), code]]} /><pre className="overflow-x-auto whitespace-pre-wrap bg-(--code-bg) p-4 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]">
-      <code dangerouslySetInnerHTML={{ __html: html }} />
+      <code dangerouslySetInnerHTML={{ __html: mark ? htmlLines(html).map((l, i) => mark.includes(i + 1) ? `<mark data-line>${l || " "}</mark>` : l + "\n").join("") : html }} />
     </pre></>
   )
 }
@@ -236,14 +247,14 @@ export function StackFig({ layers, note }: { layers: { label: string; detail: st
     <>
     <ol data-stack-list className="flex flex-col gap-2 sm:hidden">
       {note && <li className="text-sm text-muted-foreground">↑ {note}</li>}
-      {layers.map((l, i) => <li key={i} className={"border bg-background px-4 py-2 " + (STYLE === "reader" ? "rounded-xl " : "rounded-sm ") + (i ? "border-foreground/60" : "border-2 border-primary")}><p className={"font-semibold" + (i ? "" : " text-primary")}>{l.label}</p><p className="text-sm text-muted-foreground">{l.detail}</p></li>)}
+      {layers.map((l, i) => <li key={i} className={"border bg-background px-4 py-2 " + (SOFT ? "rounded-xl " : "rounded-sm ") + (i ? "border-foreground/60" : "border-2 border-primary")}><p className={"font-semibold" + (i ? "" : " text-primary")}>{l.label}</p><p className="text-sm text-muted-foreground">{l.detail}</p></li>)}
     </ol>
     <svg viewBox={`0 0 ${arrowX + 30} ${H}`} className="mx-auto w-full max-w-[44rem] max-sm:hidden" role="img" aria-label={layers.map(l => l.label).join(" > ")}>
       {layers.map((_, k) => n - 1 - k).map(i => {
         const x = 20 + i * dx, y = top + i * step
         return (
           <g key={i}>
-            <rect x={x} y={y} width={w} height={h} rx={STYLE === "reader" ? 12 : 3} className="fill-background" stroke={i ? "var(--foreground)" : "var(--primary)"} strokeWidth={i ? 1 : 2} />
+            <rect x={x} y={y} width={w} height={h} rx={SOFT ? 12 : 3} className="fill-background" stroke={i ? "var(--foreground)" : "var(--primary)"} strokeWidth={i ? 1 : 2} />
             <text x={x + 14} y={y + 36} fontSize={15} fontWeight={600} className={i ? "fill-foreground" : "fill-primary"}>{layers[i].label}</text>
             <text x={x + 14} y={y + 55} fontSize={12} className="fill-muted-foreground">{layers[i].detail}</text>
           </g>

@@ -1,0 +1,64 @@
+@reference "../index.css";
+
+:root[data-style="terminal"] {
+    --font-body: monospace, monospace;
+    --font-head: var(--font-body);
+    --font-code: var(--font-body);
+    /* 浅色：编辑器亮色主题，近白底、深蓝灰字，绿色强调压暗到可读 */
+    --background: oklch(0.985 0.003 260);
+    --foreground: oklch(0.25 0.02 260);
+    --card: oklch(0.96 0.005 260);
+    --card-foreground: oklch(0.25 0.02 260);
+    --popover: oklch(0.96 0.005 260);
+    --popover-foreground: oklch(0.25 0.02 260);
+    --muted: oklch(0.93 0.008 260);
+    --muted-foreground: oklch(0.45 0.02 260);
+    --primary: oklch(0.5 0.13 150);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.92 0.01 260);
+    --secondary-foreground: oklch(0.25 0.02 260);
+    --accent: oklch(0.92 0.01 260);
+    --accent-foreground: oklch(0.25 0.02 260);
+    --border: oklch(0.8 0.012 260);
+    --ring: oklch(0.5 0.13 150);
+    --radius: 0.25rem;
+    --chart-1: oklch(0.55 0.12 230);
+    --chart-2: oklch(0.5 0.13 150);
+    --code-bg: oklch(0.95 0.006 260);
+    --code-kw: oklch(0.48 0.18 300);
+    --code-str: oklch(0.48 0.13 140);
+    --code-com: oklch(0.5 0.02 260);
+    --code-fn: oklch(0.48 0.13 230);
+    --code-num: oklch(0.5 0.13 60);
+    /* 深色：终端 / 编辑器暗色配色 */
+    @variant dark {
+        --background: oklch(0.2 0.01 260);
+        --foreground: oklch(0.88 0.01 260);
+        --card: oklch(0.24 0.012 260);
+        --card-foreground: oklch(0.88 0.01 260);
+        --popover: oklch(0.24 0.012 260);
+        --popover-foreground: oklch(0.88 0.01 260);
+        --muted: oklch(0.28 0.012 260);
+        --muted-foreground: oklch(0.65 0.02 260);
+        --primary: oklch(0.8 0.16 150);
+        --primary-foreground: oklch(0.2 0.01 260);
+        --secondary: oklch(0.3 0.015 260);
+        --secondary-foreground: oklch(0.88 0.01 260);
+        --accent: oklch(0.3 0.015 260);
+        --accent-foreground: oklch(0.88 0.01 260);
+        --border: oklch(0.4 0.015 260);
+        --ring: oklch(0.8 0.16 150);
+        --chart-1: oklch(0.72 0.12 230);
+        --chart-2: oklch(0.8 0.16 150);
+        --code-bg: oklch(0.17 0.01 260);
+        --code-kw: oklch(0.72 0.15 300);
+        --code-str: oklch(0.8 0.14 140);
+        --code-com: oklch(0.55 0.02 260);
+        --code-fn: oklch(0.78 0.12 230);
+        --code-num: oklch(0.8 0.13 60);
+        --diff-add: oklch(0.8 0.16 150);
+        --diff-add-bg: oklch(0.8 0.16 150 / 0.18);
+        --diff-del: oklch(0.75 0.15 25);
+        --diff-del-bg: oklch(0.65 0.19 25 / 0.18);
+    }
+}

@@ -27,7 +27,7 @@ case "$1" in
       [ -f "$out" ] || need_build=1
       [ "$need_build" -eq 0 ] && [ "$src" -nt "$out" ] && need_build=1
     done
-    for style in paper reader sketch terminal; do
+    for style in tiles paper reader sketch terminal; do
       out="$SKILL_DIR/assets/renderer-$style.html"
       if [ ! -f "$out" ] || [ -n "$(find "$SKILL_DIR/renderer/src" "$SKILL_DIR/renderer/index.html" "$SKILL_DIR/renderer/vite.config.ts" "$SKILL_DIR/renderer/vite.lib.config.ts" -type f -newer "$out" -print -quit 2>/dev/null)" ]; then
         need_vite=1
@@ -36,7 +36,7 @@ case "$1" in
     done
     [ -f "$SKILL_DIR/renderer/dist/lib-echarts.js" ] || need_vite=1
     if [ "$need_build" -eq 1 ] || [ "$need_vite" -eq 1 ]; then
-      if [ ! -x "$SKILL_DIR/renderer/node_modules/.bin/tsc" ]; then
+      if [ ! -x "$SKILL_DIR/renderer/node_modules/.bin/tsc" ] || [ ! -d "$SKILL_DIR/renderer/node_modules/katex" ]; then
         echo "show-me: 缺 renderer 依赖，自动安装…" >&2
         pm=""
         for p in pnpm yarn npm; do

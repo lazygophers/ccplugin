@@ -20,7 +20,9 @@
 | 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal、带 `variant` 的 `bar` 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`、`waterfall`、`bullet`、`wordcloud`、`liquid`、`violin`、`contour`、`stage`、`venn`、`bundle`），可选 `variant`（逗号分隔的变种，合法值见「图表选择指南」）；`kind` 为 `sankey` / `graph` / `bundle` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`）；`treemap` / `sunburst` / `donut`（`nested`）可用 `tree`（`{name, value?, children?}[]`）代替 `series` / `data` |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
 | gantt、class、ER 等其余图 | mermaid 语法图（流程、时序、状态已有专用块，不走这里） | `mermaid`：`caption` + `code`（mermaid 图源文本）；可选 `point`、`note`。页面打开时由官方 mermaid 渲染，sketch 风自动手绘 |
-| 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code`；引用项目里已有的代码写 `src` + `lines` 代替 `filename` + `code`，CLI 读真实文件行，不手抄 |
+| 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code`；引用项目里已有的代码写 `src` + `lines` 代替 `filename` + `code`，CLI 读真实文件行，不手抄；`mark` 突出关键几行 |
+| 公式 | 数学式与符号说明 | `math`：`tex`，可选 `caption`、`vars`（`{tex, text}[]`） |
+| 嵌入的 Markdown | 把另一份笔记、README 原样排进来 | `embed`：`src`（`.md` 路径）或 `markdown`，可选 `caption` |
 | 并排代码 | 多文件 / 前后对照 | `codes`：`caption`、`panes` |
 | 编号步骤 | 操作步骤、需要你决定 / 做的事 | `steps`：`items`（每项 `title` + `detail`） |
 | 时间线 | 时间经过、排查 / 复盘事件序列（页面排版组件，纵向轴线 + 时间点） | `timeline`：`events`（每项 `time` + `text`，可选 `tone`），可选 `title`；写作规则见下文 timeline 块节 |

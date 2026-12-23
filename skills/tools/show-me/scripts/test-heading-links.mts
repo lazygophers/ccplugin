@@ -59,7 +59,7 @@ const probe = (dir: string, html: string): Promise<{ res: any; stderr: string }>
     })
 })
 
-const STYLES = ["paper", "reader", "sketch", "terminal"]
+const STYLES = ["tiles", "paper", "reader", "sketch", "terminal"]
 
 test("F2/F4/F5：标题与目录链接、危险协议原文、重复条目、无嵌套 a、无孤立点号、无 React key 告警", async () => {
   const dir = join(TMP, "case"), out = join(dir, "out")

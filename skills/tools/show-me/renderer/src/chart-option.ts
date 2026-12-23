@@ -66,8 +66,9 @@ function option(b: ChartBlock, width: number, z: number): object {
   const bySeries = () => b.series.map(s => ({ name: s.label, value: Number(firstRow()[s.key]) || 0 }))
   const stacked = has("stacked") || has("percent")
   const pctMax: O = has("percent") ? { max: 100 } : {}
+  const thick = document.documentElement.dataset.style === "tiles"
   const lineSeries = (area: boolean) => vals().map((v, j) => ({
-    name: b.series[j].label, type: "line", data: v, symbolSize: 6,
+    name: b.series[j].label, type: "line", data: v, symbolSize: thick ? 8 : 6, lineStyle: thick ? { width: 3.5 } : undefined,
     smooth: has("smooth") || undefined, step: has("step") ? "middle" : undefined, stack: stacked ? "t" : undefined,
     areaStyle: area ? { opacity: 0.25 } : undefined,
   }))
@@ -81,7 +82,7 @@ function option(b: ChartBlock, width: number, z: number): object {
   switch (b.kind) {
     case "line":
     case "area":
-      return { ...cart(cats(), pctMax), series: lineSeries(b.kind === "area") }
+      return { ...cart(cats(), pctMax), tooltip: { trigger: "axis", confine: true, backgroundColor: cssColor("--popover", "#fff"), borderColor: line, textStyle: { color: fg } }, series: lineSeries(b.kind === "area") }
     case "pie":
     case "donut": {
       const donut = b.kind === "donut"

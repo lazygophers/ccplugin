@@ -1,7 +1,8 @@
 import { useId } from "react"
 import { Zoomable } from "@/diagram-tools"
 import { BoxText, Pulses, figWidth, nodeBox, textW } from "@/figures"
-import { STYLE, type FlowEdge, type FlowNode } from "@/types"
+import { Steps, usePlayback } from "@/playback"
+import { SOFT, STYLE, TILES, type FlowEdge, type FlowNode } from "@/types"
 
 /* flow 块：渲染器内自绘 SVG，布局交给 dagre（按需包 lib-dagre，运行时读 window.showmeDagre）。
    只画源里存在的边；边标签是 dagre 边 label，参与布局。
@@ -39,6 +40,9 @@ export function roundedPath(pts: Pt[]): string {
 
 export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]; edges?: FlowEdge[] } }) {
   const { nodes } = block
+  // 逐步播放按源里的节点顺序走；两步以内没有必要播放
+  const p = usePlayback(nodes.length, 1600), idx = (id: string) => nodes.findIndex(n => n.id === id)
+  const mark = (i: number) => (p.at < 0 ? undefined : i === p.at ? "on" : i < p.at ? "done" : "todo")
   // edges 缺省（旧内容 JSON）：按 nodes 顺序连成单链；写了 edges 就只画写出的边
   const given: FlowEdge[] = block.edges?.length ? block.edges : nodes.slice(1).map((n, i) => ({ from: nodes[i]!.id, to: n.id }))
   const edges = given.filter(e => nodes.some(n => n.id === e.from) && nodes.some(n => n.id === e.to))
@@ -66,10 +70,11 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
   const { width: W, height: H } = g.graph()
   const rankY = chain ? "x" : "y"
 
-  const stroke = STYLE === "terminal" ? "var(--primary)" : STYLE === "reader" ? "var(--muted-foreground)" : "var(--foreground)"
+  const stroke = STYLE === "terminal" ? "var(--primary)" : SOFT ? "var(--muted-foreground)" : "var(--foreground)"
   const sw = sketch ? 2 : 1.2
   const mk = (fail: boolean) => uid + (fail ? "-f" : "-n")
   return (
+    <div className="w-full">
     <Zoomable caption={block.caption}>
     <div data-flow className="flex w-full justify-center">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" style={{ maxWidth: figWidth(W, H, 0.93) }} role="img" aria-label={`${block.caption}：${edges.map(e => nodes.find(n => n.id === e.from)!.label + " → " + nodes.find(n => n.id === e.to)!.label + (e.label ? "（" + e.label + "）" : "")).join("；")}`}>
@@ -86,17 +91,17 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
           const dash = back ? "2 5" : neg ? "7 4" : undefined
           return <path key={i} d={roundedPath(le.points)} fill="none" stroke={e.fail ? "var(--destructive)" : stroke} strokeWidth={e.fail ? sw + 1 : sw}
             strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${mk(!!e.fail)})`}
-            data-flow-edge data-i={i} data-from={e.from} data-to={e.to} data-fail={e.fail || undefined} data-neg={neg || undefined} data-back={back || undefined} />
+            data-flow-edge data-at={mark(Math.max(idx(e.from), idx(e.to)))} data-i={i} data-from={e.from} data-to={e.to} data-fail={e.fail || undefined} data-neg={neg || undefined} data-back={back || undefined} />
         })}
         <Pulses paths={edges.map((e, i) => roundedPath(g.edge(e.from, e.to, String(i)).points))} />
         {nodes.map((n, i) => {
           const p = g.node(n.id), x = p.x - w / 2, y = p.y - h / 2, dec = isDecision(n), c = n.fail ? "var(--destructive)" : stroke
           const shape = dec
             ? <polygon points={`${x + 14},${y} ${x + w - 14},${y} ${x + w},${y + h / 2} ${x + w - 14},${y + h} ${x + 14},${y + h} ${x},${y + h / 2}`} />
-            : <rect x={x} y={y} width={w} height={h} rx={n.shape === "terminal" ? h / 2 : sketch ? 14 : STYLE === "reader" ? 12 : STYLE === "terminal" ? 0 : 2} />
+            : <rect x={x} y={y} width={w} height={h} rx={n.shape === "terminal" ? h / 2 : sketch ? 14 : TILES ? 18 : STYLE === "reader" ? 12 : STYLE === "terminal" ? 0 : 2} />
           return (
-            <g key={n.id} data-flow-node data-decision={dec || undefined} data-terminal={n.shape === "terminal" || undefined} data-fail={n.fail || undefined}>
-              <g fill={n.fail ? "color-mix(in oklab, var(--destructive) 12%, var(--card))" : STYLE === "reader" ? "var(--background)" : "var(--card)"} stroke={c} strokeWidth={n.fail ? sw + 1 : sw} strokeLinejoin="round">{shape}</g>
+            <g key={n.id} data-flow-node data-at={mark(i)} data-decision={dec || undefined} data-terminal={n.shape === "terminal" || undefined} data-fail={n.fail || undefined}>
+              <g fill={n.fail ? "color-mix(in oklab, var(--destructive) 12%, var(--card))" : SOFT ? "var(--background)" : "var(--card)"} stroke={c} strokeWidth={n.fail ? sw + 1 : sw} strokeLinejoin="round">{shape}</g>
               <BoxText b={box} i={i} cx={p.x} y={y} y0={box.detail[i].length ? 28 : box.h / 2 + 5 - (box.label[i].length - 1) * box.lh[0] / 2} gap={20} fs={FS}
                 labelProps={{ className: n.fail ? "fill-destructive" : "fill-foreground", fontWeight: STYLE === "paper" ? 500 : 600 }} detailProps={{ className: "fill-muted-foreground" }} />
             </g>
@@ -115,5 +120,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
       </svg>
     </div>
     </Zoomable>
+    {nodes.length > 2 && <Steps p={p} steps={nodes} />}
+    </div>
   )
 }

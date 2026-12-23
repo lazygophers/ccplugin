@@ -1,6 +1,9 @@
-export type Style = "paper" | "reader" | "sketch" | "terminal"
-// 构建期常量：每种风格单独打包一份模板（VITE_STYLE=paper|reader|sketch|terminal），常量分支让其余风格被 tree-shake 掉
+export type Style = "tiles" | "paper" | "reader" | "sketch" | "terminal"
+// 构建期常量：每种风格单独打包一份模板（VITE_STYLE=tiles|paper|reader|sketch|terminal），常量分支让其余风格被 tree-shake 掉
 export const STYLE = (import.meta.env.VITE_STYLE ?? "paper") as Style
+export const TILES = STYLE === "tiles"
+// 阅读风与拼图风共用圆角图形、动效与动效开关
+export const SOFT = TILES || STYLE === "reader"
 // shape：terminal = 起止（胶囊），decision = 判断（六边形）；缺省按普通步骤，标题以 ? / ？ 结尾也按判断
 export type FlowNode = { id: string; label: string; detail: string; fail?: boolean; shape?: "terminal" | "decision" }
 // flow 可选边标注：from / to 须引用 nodes 的 id；label 渲染在连接线上，fail 边用警示色
@@ -54,7 +57,11 @@ export type Block =
   | DiffBlock
   | MermaidBlock
   | TimelineBlock
-  | { type: "code"; point?: string; caption: string; lang: string; filename: string; code: string }
+  | { type: "code"; point?: string; caption: string; lang: string; filename: string; code: string; mark?: number[] }  // mark：要突出的行号，从 1 起
+  // 公式：html 是 CLI 转好的 MathML；vars 为符号说明，n 是公式里对应的 data-v
+  | { type: "math"; point?: string; note?: string; caption?: string; tex: string; html: string; vars?: { tex: string; text: string; html: string; n: number }[] }
+  // 嵌入的 Markdown：blocks 由 CLI 解析好
+  | { type: "embed"; point?: string; note?: string; caption?: string; filename?: string; blocks: Block[] }
   // 多栏并排代码块
   | { type: "codes"; point?: string; caption: string; panes: CodePane[] }
   // text 仅作兜底：CLI 校验要求 detail，渲染时 detail 缺失才退回 text
@@ -79,6 +86,7 @@ export type Page = {
   kpis?: Kpi[]                               // 缺省时由内容推导；[] 表示不显示
   watermark?: string | null                  // 缺省「署名 · 日期」；null 关闭
   blocks: Block[]; conclusion?: string
+  math?: Record<string, string>              // 行内公式：LaTeX → MathML，由 CLI 写入
   changes?: string[]                         // 与上一版的变更，v≥2 时显示在正文前
   references: { text: string; source: string; link?: string }[]
   topic?: string; type?: string; style?: Style

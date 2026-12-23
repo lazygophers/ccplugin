@@ -6,11 +6,13 @@
 
 ```bash
 pnpm -C <本目录>/renderer install --frozen-lockfile
-pnpm -C <本目录>/renderer build   # 按 paper / reader / sketch / terminal 各构建一次，产物复制为 assets/renderer-<风格>.html
+pnpm -C <本目录>/renderer build   # 按 tiles / paper / reader / sketch / terminal 各构建一次，产物复制为 assets/renderer-<风格>.html
 node <本目录>/scripts/self-test.mjs
 ```
 
-CLI 只依赖 Node 内置模块；`renderer/` 的 npm 依赖只用于构建模板，运行时不需要。
+配色在 `renderer/src/themes/<风格>.css`，模板只带当前风格那一份；共用样式在 `renderer/src/index.css`。
+
+CLI 依赖 Node 内置模块；页面里有公式时另用 `renderer/node_modules/katex` 在生成时转成 MathML，页面不带它。`renderer/` 其余 npm 依赖只用于构建模板与按需内联。
 
 ## 维护：CLI 源码（TypeScript）
 

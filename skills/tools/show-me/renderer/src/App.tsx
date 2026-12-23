@@ -10,9 +10,10 @@ import { MetaLine, PageFooter, PatternMark, sameDay, Toolbar, Watermark, WmImg }
 import { PaperPage } from "@/paper"
 import { ReaderPage } from "@/reader"
 import { SketchPage } from "@/sketchy"
-import { END_ID, Fold, Heading, anchor, depthOf, pointOf, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, TocLayout, type Item } from "@/layout"
+import { TilesPage } from "@/tiles"
+import { END_ID, Embed, Fold, Heading, anchor, depthOf, pointOf, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, MathView, setInlineMath, SourceRef, TocLayout, type Item } from "@/layout"
 import { t } from "@/lang"
-import { STYLE, type Page } from "@/types"
+import { STYLE, TILES, type Page } from "@/types"
 
 // v≥2 且内容提供 changes 时，在正文前插入「与上一版的变更」节
 function withChanges(page: Page): Page {
@@ -22,7 +23,7 @@ function withChanges(page: Page): Page {
 
 /* ---------- 程序员风：技术文档 + 终端 / 编辑器配色 ---------- */
 // 自带卡片 / 窗口形本的块：外层不再包第二层边框盒
-const FRAMED = new Set(["table", "flow", "graph", "kv", "stack", "wireframe", "codes", "chart", "image", "code", "diff", "mermaid", "callout"])
+const FRAMED = new Set(["table", "flow", "graph", "kv", "stack", "wireframe", "codes", "chart", "image", "code", "diff", "mermaid", "callout", "math", "embed"])
 function Window({ title, badge, children }: { title: React.ReactNode; badge?: string; children: React.ReactNode }) {
   return (
     <Card className="gap-0 py-0">
@@ -38,7 +39,8 @@ function Window({ title, badge, children }: { title: React.ReactNode; badge?: st
 function DevPage({ page }: { page: Page }) {
   const secs = sections(page.blocks)
   const fig = (n: number) => t("图 ", "Fig. ") + n + " — "
-  const block = ({ b, n, lead }: Item) => {
+  const block = (it: Item): React.ReactNode => {
+    const { b, n, lead } = it
     switch (b.type) {
       case "heading": return null
       case "paragraph": return <p data-lead={lead || undefined} className={lead ? "border-l-2 border-primary pl-3 font-semibold" : "text-muted-foreground"}><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
@@ -95,8 +97,14 @@ function DevPage({ page }: { page: Page }) {
         </Window>)
       case "code": return (
         <Window title={b.filename} badge={b.lang}>
-          <Code code={b.code} lang={b.lang} />
+          <Code code={b.code} lang={b.lang} mark={b.mark} />
         </Window>)
+      case "math": return (
+        <Window title={<>{t("式 ", "Eq. ") + n}{b.caption && <> — <InlineText text={b.caption} /></>}</>} badge={t("公式", "Formula")}>
+          <div className="px-4 py-3"><MathView b={b} /></div>
+          {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
+        </Window>)
+      case "embed": return <Embed it={it} render={block} />
       case "diff": return (
         <Window title={<>{fig(n)}<InlineText text={b.caption} /></>} badge={b.view === "split" ? t("前后对照", "Side by side") : t("改动", "Changes")}>
           <DiffView block={b} />
@@ -180,6 +188,7 @@ function DevPage({ page }: { page: Page }) {
 export default function App({ page: raw }: { page: Page }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0)
   const page = withChanges(raw)
+  setInlineMath(raw.math)
   return (
     <div className="min-h-svh bg-background font-sans text-foreground">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-background focus:p-3">{t("跳到正文", "Skip to content")}</a>
@@ -187,12 +196,12 @@ export default function App({ page: raw }: { page: Page }) {
       <PatternMark page={page} />
       <Watermark page={page} />
       <div data-content className="relative z-10">
-        <TocLayout page={page} tools={<Toolbar onChange={redraw} />}>
+        {TILES ? <TilesPage page={page} tools={<Toolbar onChange={redraw} />} /> : <TocLayout page={page} tools={<Toolbar onChange={redraw} />}>
           {STYLE === "paper" && <PaperPage page={page} />}
           {STYLE === "sketch" && <SketchPage page={page} />}
           {STYLE === "reader" && <ReaderPage page={page} />}
           {STYLE === "terminal" && <DevPage page={page} />}
-        </TocLayout>
+        </TocLayout>}
         <PageFooter page={page} />
       </div>
     </div>

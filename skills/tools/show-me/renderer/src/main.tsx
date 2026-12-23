@@ -5,6 +5,7 @@ import { initMotion } from "@/motion"
 import { STYLE, type Page } from "@/types"
 import { initZoom } from "@/zoom"
 import "./index.css"
+import "@theme-css"
 
 // 内容数据由 CLI 注入到 #page-data，渲染器本身不随内容重新构建
 const raw = document.getElementById("page-data")?.textContent?.trim()

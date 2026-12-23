@@ -56,7 +56,7 @@ for (const ex of EXS) {
   })
 }
 test("草案示例合起来覆盖全部块类型", () => {
-  for (const t of ["heading", "paragraph", "list", "table", "code", "image", "callout", "flow", "graph", "mermaid", "chart:bar", "timeline", "steps", "kv", "diff", "stack", "wireframe", "codes"]) assert.ok(seen.has(t), "缺 " + t + "，实际 " + [...seen].join(","))
+  for (const t of ["heading", "paragraph", "list", "table", "code", "image", "callout", "flow", "graph", "mermaid", "chart:bar", "timeline", "steps", "kv", "diff", "stack", "wireframe", "codes", "math", "embed"]) assert.ok(seen.has(t), "缺 " + t + "，实际 " + [...seen].join(","))
 })
 
 // ---- 语义断言 ----
@@ -66,6 +66,23 @@ test("frontmatter：point / summary / points / rootCause、meta、topic 缺省�
   assert.equal(c.topic, "我的-页面")
   assert.deepEqual(c.meta, { author: "甲", date: "2026-12-07", commit: "abc123" })
   assert.equal(c.audience, "backend")
+})
+test("frontmatter kpis：名称 | 数值 | 单位 | 说明，后两段可省；缺数值报错", () => {
+  const { content: c } = parseMarkdown(FM.replace("summary: s", "summary: s\nkpis:\n  - 等待 | 21 | 分钟 | 降到 60 ℃\n  - 命中 | 99%") + "## 节\n正文\n", "k.md")
+  assert.deepEqual(c.kpis, [{ label: "等待", value: "21", unit: "分钟", note: "降到 60 ℃" }, { label: "命中", value: "99%", note: "" }])
+  assert.throws(() => parseMarkdown(FM.replace("summary: s", "summary: s\nkpis:\n  - 等待") + "## 节\n正文\n", "k.md"), /kpis 每条写/)
+})
+test("公式：$$ 单行与跨行、math 围栏带符号说明；没有结尾报错", () => {
+  const bs = blocksOf("文字\n$$\nE = mc^2\n$$\n\n$$ a+b $$\n\n" + F + "math caption=\"式\"\nx = 1\n---\nx | 未知数\n" + F + "\n")
+  assert.deepEqual(bs, [{ type: "paragraph", text: "文字" }, { type: "math", tex: "E = mc^2" }, { type: "math", tex: "a+b" }, { type: "math", caption: "式", tex: "x = 1", vars: [{ tex: "x", text: "未知数" }] }])
+  assert.throws(() => blocksOf("$$\nx\n"), /公式没有结尾的 \$\$/)
+})
+test("embed：src 或正文二选一；嵌入模式不要求页头与 caption，首个 # 标题留在正文", () => {
+  assert.deepEqual(blocksOf(F + "embed src=a.md caption=\"原文\"\n" + F + "\n"), [{ type: "embed", caption: "原文", src: "a.md" }])
+  assert.deepEqual(blocksOf(F + "`embed\n" + F + "js\n1\n" + F + "\n" + F + "`\n"), [{ type: "embed", markdown: F + "js\n1\n" + F }])
+  assert.throws(() => blocksOf(F + "embed\n" + F + "\n"), /两者只给其一/)
+  const c = parseMarkdown("# 标题\n\n| a | b |\n|--|--|\n| 1 |\n\n" + F + "js\n1\n" + F + "\n", "x.md", true).content
+  assert.deepEqual(c.blocks.map(b => [b.type, b.caption]), [["heading", undefined], ["table", "表格"], ["code", "js"]])
 })
 test("标题：## 为 heading，# 首个作页面标题，### 与分部标题触发显式 num", () => {
   const c = parse("## 甲\n文\n### 甲一\n文\n## 乙\n文\n# 分部\n## 丙 {appendix}\n文\n")
@@ -121,7 +138,7 @@ test("graph：direction、链式边；成环由 validateContent 报", () => {
 test("sequence / state 转 mermaid 代码", () => {
   const [s, st] = blocksOf(F + "sequence caption=\"s\"\n客户端 -> 网关: 请求 A\n上游 --> 网关: 返回\n" + F + "\n\n" + F + "state caption=\"st\"\n[*] -> Closed\nClosed -> Open: 达到阈值\n" + F + "\n")
   assert.equal(s!.type, "mermaid")
-  assert.equal(s!.code, 'sequenceDiagram\n    participant P1 as "客户端"\n    participant P2 as "网关"\n    participant P3 as "上游"\n    P1->>P2: 请求 A\n    P3-->>P2: 返回')
+  assert.equal(s!.code, 'sequenceDiagram\n    participant P1 as 客户端\n    participant P2 as 网关\n    participant P3 as 上游\n    P1->>P2: 请求 A\n    P3-->>P2: 返回')
   assert.equal(st!.code, 'stateDiagram-v2\n    state "Closed" as S1\n    state "Open" as S2\n    [*] --> S1\n    S1 --> S2: 达到阈值')
 })
 test("chart：CSV 多系列、pie 两列转置、sankey 节点与连线、variant 透传", () => {

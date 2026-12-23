@@ -6,7 +6,7 @@ import { EChartsView } from "@/echarts"
 import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, sameDay, WmImg } from "@/chrome"
-import { depthOf, END_ID, Fold, Heading, LongTable, anchor, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
+import { depthOf, Embed, END_ID, Fold, Heading, LongTable, anchor, measure, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, MathView, SourceRef, type Item } from "@/layout"
 import { Zoomable } from "@/diagram-tools"
 import { t } from "@/lang"
 import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
@@ -15,7 +15,7 @@ import type { ChartBlock, DiffBlock, GraphBlock, Page } from "@/types"
 
 const gen = rough.generator()
 // 自带手绘框形本的块：外层不再包第二层虚线框
-const SKETCH_FRAMED = new Set(["table", "kv", "codes", "image", "code", "diff", "mermaid", "callout", "steps"])
+const SKETCH_FRAMED = new Set(["table", "kv", "codes", "image", "code", "diff", "mermaid", "callout", "steps", "math", "embed"])
 // 颜色取 index.css 的风格变量，深浅两套随 data-theme 切换；浅色值为 Excalidraw 调色板（excalidraw/excalidraw:packages/common/src/colors.ts）
 const INK = "var(--foreground)"
 export const FILLS = [1, 2, 3, 4].map(k => `var(--fill-${k})`)
@@ -171,7 +171,8 @@ function Point({ text }: { text?: string }) {
 export function SketchPage({ page }: { page: Page }) {
   const secs = sections(page.blocks)
 
-  const block = ({ b, i, n, lead }: Item) => {
+  const block = (it: Item): React.ReactNode => {
+    const { b, i, n, lead } = it
     switch (b.type) {
       case "heading": return null
       case "paragraph": return <p data-lead={lead || undefined} className={`${measure} text-lg leading-8 ${lead ? "border-l-4 border-foreground/60 pl-4 font-semibold" : ""}`}><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
@@ -258,10 +259,17 @@ export function SketchPage({ page }: { page: Page }) {
           <Point text={b.point} />
           <RoughBox seed={i + 4} className="overflow-hidden p-2">
             <p className="px-3 pt-1 font-heading text-base opacity-70">{b.filename}</p>
-            <Code code={b.code} lang={b.lang} />
+            <Code code={b.code} lang={b.lang} mark={b.mark} />
           </RoughBox>
           <figcaption className="text-center text-base opacity-70">{t("清单", "Listing")} {n} · <InlineText text={b.caption} /></figcaption>
         </figure>)
+      case "math": return (
+        <figure className="flex flex-col gap-4">
+          <Point text={b.point} />
+          <RoughBox seed={i + 5} className="overflow-hidden px-4 py-2"><MathView b={b} /></RoughBox>
+          <figcaption className="text-center text-base opacity-70">{t("式", "Eq.")} {n}{b.caption && <> · <InlineText text={b.caption} /></>}</figcaption>
+        </figure>)
+      case "embed": return <Embed it={it} render={block} />
       case "diff": return (
         <figure className="flex flex-col gap-4">
           <Point text={b.point} />
@@ -352,7 +360,7 @@ export function SketchPage({ page }: { page: Page }) {
       <SectionGrid className="gap-x-12 gap-y-14">
         {secs.map((s, si) => (
           <section key={si} id={secId(si)} className={"flex flex-col gap-7 " + anchor}>
-            <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <Heading n={s.n} className={`flex items-center gap-3 font-heading font-semibold ${s.part ? "text-4xl" : depthOf(s.n) ? "text-2xl" : "text-3xl"}`}><NumCircle n={s.n} seed={90 + si} size={s.part ? 56 : depthOf(s.n) ? 38 : 48} /><CellText text={s.title} /></Heading>}>
+            <Fold s={s} className="mt-5 flex flex-col gap-7" head={s.title && <Heading n={s.n} className={`flex items-center gap-3 font-heading font-semibold ${s.part ? "text-4xl" : depthOf(s.n) ? "text-2xl" : "text-3xl"}`}>{!!s.n && <NumCircle n={s.n} seed={90 + si} size={s.part ? 56 : depthOf(s.n) ? 38 : 48} />}<CellText text={s.title} /></Heading>}>
               {/* 自带手绘框形本的块（RoughBox 系）不再包第二层虚线框，其余块保留单层虚线框作分界 */}
               {s.items.map(it => <div key={it.i} data-block={it.b.type} className={SKETCH_FRAMED.has(it.b.type) || it.lead ? "" : "rounded-xl border-2 border-dashed border-foreground/50 p-4"}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">

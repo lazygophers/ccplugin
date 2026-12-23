@@ -20,7 +20,7 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
   ```
 
   然后用一两句话告诉用户结果：`show`（或只有 `config`）列出每个键的值与来源层；`list` 每项一行 = 生效值 + 来源 + 全部可选值；`get` 报值与来源；`set` / `unset` 报写入的层与文件路径。退出码 2 时原样转述 stderr 里的键名与期望类型。配置细节见 [references/config.md](references/config.md)。
-- 其他参数：开头的 `--xxx` 是渲染参数，余下文字是本次主题，走主流程；渲染时把这些参数原样加在第 6 步 `render` 命令后。可用：`--style paper|reader|sketch|terminal`、`--audience <受众>`、`--out <file>`、`--replace <file>`、`--no-brief`、`--lint off|warn|strict`、`--no-open`，含义见「命令」。例：`/show-me --style sketch --audience general 讲讲 git rebase`。
+- 其他参数：开头的 `--xxx` 是渲染参数，余下文字是本次主题，走主流程；渲染时把这些参数原样加在第 6 步 `render` 命令后。可用：`--style tiles|paper|reader|sketch|terminal`、`--audience <受众>`、`--out <file>`、`--replace <file>`、`--no-brief`、`--lint off|warn|strict`、`--no-open`，含义见「命令」。例：`/show-me --style sketch --audience general 讲讲 git rebase`。
 - 无参数：走主流程。
 
 ## 主流程
@@ -42,7 +42,7 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 
 2. **理解意图并检查材料**：确定读者、用途、要回答的问题和范围。意图清楚就先用用户给的材料，检查关键事实、依据、边界和例外是否足够。只有歧义会影响结果时才澄清；能查证的缺口按授权补证，不能补证的标明缺失及影响，禁止捏造。
    - 用户已有完整报告、要求直接渲染时，保留原文的事实、结构、限定与出处，不改写或补入新结论；与写作规则冲突时以原文为准，必填摘要忠实摘取原文。影响理解的缺口在交付时说明。
-3. **风格与受众**：用户点名风格才在 frontmatter 写 `style`，并读 [references/styles/<风格>.md](references/styles/)；没点名就不写、不查配置，`render` 按「`--style` > 内容 `style` > 配置 `byType[type]` > 配置 `style` > `reader`」自动选。受众：带 `--audience` 用它，内容不写 `audience`；用户当轮指定读者（「给后端工程师看」）或自述不懂（→ `general`）写对应值；都没有则按请求对象推断：问代码、分支、PR、架构、实现 → `backend`（前后端两层 `fullstack`），其余 → `general`，推断结果写进 `audience`。读 [references/audiences.md](references/audiences.md) 中所选受众的那一节，其余不读。
+3. **风格与受众**：用户点名风格才在 frontmatter 写 `style`，并读 [references/styles/<风格>.md](references/styles/)；没点名就不写、不查配置，`render` 按「`--style` > 内容 `style` > 配置 `byType[type]` > 配置 `style` > `tiles`」自动选。受众：带 `--audience` 用它，内容不写 `audience`；用户当轮指定读者（「给后端工程师看」）或自述不懂（→ `general`）写对应值；都没有则按请求对象推断：问代码、分支、PR、架构、实现 → `backend`（前后端两层 `fullstack`），其余 → `general`，推断结果写进 `audience`。读 [references/audiences.md](references/audiences.md) 中所选受众的那一节，其余不读。
 4. **写 Markdown**：动笔前读 [references/writing.md](references/writing.md)（选图、段落、证据、套话），语法与全部块见 [references/markdown.md](references/markdown.md)。写到 `.scratch/<topic>/reports/<topic>.md`，与默认产物 `outDir`（`.scratch/{topic}/reports`）同目录。frontmatter 必填 `title`、`type`、`point`（一句话结论）、`summary`；`topic` 缺省取文件名，须为安全文件名（字母、数字、`. _ -`）。出处用脚注 `[^1]`。最小可抄示例：
 
    ````markdown
@@ -111,7 +111,10 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 | 键值、配置、术语 | `kv` 块 | |
 | 操作步骤、待拍板事项 | `steps` 块 | |
 | 代码 / 配置前后差异 | `diff` 块 | |
-| 引用项目代码 | `code src= lines=` 块 | CLI 读文件并校验行号；`path:行号` 行内码同样被校验 |
+| 引用项目代码 | `code src= lines=` 块 | CLI 读文件并校验行号，`mark=` 突出关键行；`path:行号` 行内码同样被校验 |
+| 数学公式 | `math` 块、`$$` 独立公式、行内 `$…$` | LaTeX；符号说明写在 `---` 之后 |
+| 另一份现成的 Markdown | `embed src=` 块 | 按当前外观排版，不用改原文件 |
+| 2–4 个关键数字 | frontmatter `kpis` | 默认风格放在页头旁 |
 
 块的属性与完整示例见 [references/markdown.md](references/markdown.md)，图表种类见 [references/blocks.md](references/blocks.md)。
 
@@ -135,6 +138,8 @@ description: 将交给人阅读的成品自动排成离线单页 HTML，适用�
 | `blocks[i].<字段>: <块> 块缺少必填字段` | 块缺字段 | 按 markdown.md 补齐 |
 | stderr `警告: … 块缺 point` | 本节有表 / 图却没有 `point` | 给本节最关键的一块补 `point` 后重渲染 |
 | `logo: 路径必须在项目根内` / `outDir: 不得指向项目根之外` | 项目级配置越界 | 改成项目根内的相对路径 |
+| `公式写法不对` | LaTeX 写错，或文字里成对的 `$` 被当成公式 | 改公式；不是公式就把 `$` 放进反引号 |
+| `页面里有公式，但缺 katex` | 渲染器依赖没装全 | 按报错里的目录运行 install |
 | `页面须离线` | 图片 src 是远程 URL | 先下载到本地，再写相对路径 |
 | stderr `警告: … 套话「…」` | 正文用了「首先 / 值得注意的是」等禁用词 | 删掉或换成具体事实后用 `--replace` 重渲染 |
 | stderr `警告: … 多图少字：全页没有图或表` | 全页只有文字 | 补一块图 / 表；确需纯文字时加 `--no-brief` |

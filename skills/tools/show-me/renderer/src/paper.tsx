@@ -4,7 +4,7 @@ import { FlowSvg } from "@/flow"
 import { MermaidView } from "@/mermaid"
 import { Authors, MetaLine, sameDay, WmImg } from "@/chrome"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { depthOf, END_ID, Fold, Heading, LongTable, anchor, kpis, measure, pointOf, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, SourceRef, type Item } from "@/layout"
+import { depthOf, Embed, END_ID, Fold, Heading, LongTable, anchor, kpis, measure, pointOf, secId, sections, SectionGrid, CellText, Evidence, HtmlFragment, InlineText, MathView, SourceRef, type Item } from "@/layout"
 import { Zoomable } from "@/diagram-tools"
 import { kindName, t } from "@/lang"
 import type { ChartBlock, Page } from "@/types"
@@ -89,7 +89,8 @@ export function PaperPage({ page }: { page: Page }) {
   let mark = 0
   const fig = (n: number) => t("图 ", "Fig. ") + n
 
-  const block = ({ b, n, lead }: Item) => {
+  const block = (it: Item): React.ReactNode => {
+    const { b, n, lead } = it
     switch (b.type) {
       case "heading": return null
       case "paragraph": return <Row main={<p data-lead={lead || undefined} className={`${lead ? "border-l-2 border-primary pl-3 font-semibold" : "indent-8"} ${measure}`}><Evidence v={b.evidence} /><InlineText text={b.text} /></p>} />
@@ -204,9 +205,16 @@ export function PaperPage({ page }: { page: Page }) {
           <Row mark={m} note={<>{t("文件", "File")} <code className="font-mono">{b.filename}</code>{t("，语言", ", language:")} {b.lang}</>} main={
             <figure className="flex flex-col gap-2">
               <Caption label={t("清单 ", "Listing ") + n} title={<InlineText text={b.caption} />} mark={m} />
-              <div className="border-y border-foreground/30"><Code code={b.code} lang={b.lang} /></div>
+              <div className="border-y border-foreground/30"><Code code={b.code} lang={b.lang} mark={b.mark} /></div>
             </figure>} />)
       }
+      case "math": return (
+        <Row main={
+          <figure className="flex flex-col gap-2">
+            <div className="flex items-center gap-4"><div className="min-w-0 flex-1"><MathView b={b} /></div><span>({n})</span></div>
+            {b.caption && <Caption label={t("式 ", "Eq. ") + n} title={<InlineText text={b.caption} />}>{b.note && <InlineText text={b.note} />}</Caption>}
+          </figure>} />)
+      case "embed": return <Row main={<Embed it={it} render={block} />} />
       case "diff": {
         return (
           <Row main={

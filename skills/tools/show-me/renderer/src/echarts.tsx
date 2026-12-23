@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react"
 import { lang, t } from "@/lang"
 import { motionOn } from "@/motion"
 import { mdSegments } from "@/layout"
+import { PlayButton, usePlayback } from "@/playback"
 import { zoomLevel } from "@/zoom"
-import { STYLE, type ChartBlock, type TreeNode } from "@/types"
+import { SOFT, STYLE, type ChartBlock, type TreeNode } from "@/types"
 
 /* ECharts 图表块：运行时读 window.echarts + window.showmeOption（CLI 按需内联 lib-echarts 包，未装时降级数据表）。
    选项构建在 chart-option.ts（只进按需包，不进页面模板）；配色传实际色值，深浅切换时重渲。 */
@@ -15,7 +16,7 @@ declare global {
     svg2roughjs?: { OutputType: { SVG: number }; Svg2Roughjs: new (t: HTMLElement, o?: number, c?: object) => RoughInst }
   }
 }
-type EChartsInst = { setOption: (o: object) => void; dispose: () => void; resize: () => void; getDom: () => HTMLElement }
+type EChartsInst = { setOption: (o: object) => void; dispose: () => void; resize: () => void; getDom: () => HTMLElement; dispatchAction: (o: object) => void }
 type RoughInst = { svg: SVGSVGElement; backgroundColor: string | null; roughConfig: object; sketch: () => Promise<unknown> }
 
 export { cssColor } from "./css-color"
@@ -56,7 +57,7 @@ function FallbackTable({ b }: { b: ChartBlock }) {
 
 // ECharts 图表；sketch 风且 svg2roughjs 可用时把 ECharts 的 SVG 转成手绘线条
 export function EChartsView({ block }: { block: ChartBlock }) {
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLDivElement>(null), inst = useRef<() => EChartsInst>(undefined)
   const tick = useThemeTick(), l = lang(), motion = motionOn(), zoom = zoomLevel(), [width, setWidth] = useState(0)
   useEffect(() => {
     const el = ref.current
@@ -67,8 +68,9 @@ export function EChartsView({ block }: { block: ChartBlock }) {
       c.setOption({ ...window.showmeOption?.(block, el.clientWidth), ...extra })
       return c
     }
-    // 阅读风：先画好静态图，图进入屏幕时再从零长出来一次；动效关闭时保持静态
-    const grow = STYLE === "reader"
+    // 阅读风与拼图风：先画好静态图，图进入屏幕时再从零长出来一次；动效关闭时保持静态
+    const grow = SOFT
+    inst.current = () => chart
     let chart = draw(grow ? { animation: false } : {})
     const io = grow && motion && new IntersectionObserver(([e]) => {
       if (!e!.isIntersecting) return
@@ -95,5 +97,29 @@ export function EChartsView({ block }: { block: ChartBlock }) {
     // tick 变化（深浅切换）、切换语言、字号或开关动效时重渲
   }, [block, tick, l, motion, zoom, width])
   if (!window.echarts) return <FallbackTable b={block} />
-    return <div ref={ref} data-echarts="on" role="img" aria-label={mdSegments(block.caption).map(s => s.v).join("")} className="h-72 w-full" />
+  const chart = <div ref={ref} data-echarts="on" role="img" aria-label={mdSegments(block.caption).map(s => s.v).join("")} className={SOFT ? "h-72 w-full lg:h-96" : "h-72 w-full"} />
+  // 手绘风的线条是转绘出来的，跟不上滑块
+  const scrub = (block.kind === "line" || block.kind === "area") && !/range/.test(block.variant ?? "") && block.data.length > 3 && STYLE !== "sketch"
+  return scrub ? <>{chart}<Scrub block={block} chart={inst} /></> : chart
+}
+
+// 折线图与面积图下方的滑块：拖到哪个位置，图上竖线与数值就到哪里
+function Scrub({ block, chart }: { block: ChartBlock; chart: React.RefObject<(() => EChartsInst) | undefined> }) {
+  const n = block.data.length, p = usePlayback(n, Math.max(150, Math.min(900, 6000 / n)), n - 1), d = block.data[p.at]!, first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    chart.current?.().dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex: p.at })
+  }, [p.at])
+  return (
+    <div data-scrub className="mt-3 flex flex-col gap-2 print:hidden">
+      <p className="flex flex-wrap gap-x-5 gap-y-1 text-[0.95em] tabular-nums">
+        <b>{String(d.stage)}</b>
+        {block.series.map((s, i) => <span key={s.key} className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full" style={{ background: `var(--chart-${i % 5 + 1})` }} />{s.label} <b>{d[s.key]}{block.unit && " " + block.unit}</b></span>)}
+      </p>
+      <div className="flex items-center gap-3">
+        <PlayButton p={p} />
+        <input type="range" min={0} max={n - 1} value={p.at} onChange={e => p.go(Number(e.target.value))} aria-label={t("拖动查看每一点的数值", "Drag to read each point")} aria-valuetext={String(d.stage)} className="h-11 min-w-0 flex-1 cursor-grab accent-primary" />
+      </div>
+    </div>
+  )
 }

@@ -1,33 +1,28 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { STYLE, type Block, type Kpi, type Page } from "@/types"
+import { SOFT, STYLE, TILES, type Block, type Kpi, type Page } from "@/types"
 import { cn } from "@/lib/utils"
 import { contentLang, t } from "@/lang"
 
-// 图、表、清单各自编号；各风格共用同一套编号
-export function numbering(blocks: Block[]) {
-  const c = { fig: 0, tab: 0, lst: 0, sec: 0 }
-  return blocks.map(b =>
-    b.type === "flow" || b.type === "graph" || b.type === "chart" || b.type === "stack" || b.type === "wireframe" || b.type === "image" || b.type === "mermaid" || b.type === "diff" ? ++c.fig
-    : b.type === "table" || b.type === "kv" ? ++c.tab
-    : b.type === "code" || b.type === "codes" ? ++c.lst
-    : b.type === "heading" ? ++c.sec : 0)
-}
-
-// lead：带标题节的第一块是 paragraph，即本节结论句（写作规则「每节第一句写本节结论」），渲染加粗
-export type Item = { b: Block; i: number; n: number; lead?: boolean }
+// lead：带标题节的第一块是 paragraph，即本节结论句（写作规则「每节第一句写本节结论」），渲染加粗；kids：嵌入的 Markdown 里的块
+export type Item = { b: Block; i: number; n: number; lead?: boolean; kids?: Item[] }
 export type Section = { title?: string; n: number | string; items: Item[]; part?: boolean; appendix?: boolean }
+
+// 图、表、清单、公式各自编号；各风格共用同一套编号。嵌入的 Markdown 里的图表接着外面的号往下排，它的标题不占节号
+const KIND: Partial<Record<Block["type"], "fig" | "tab" | "lst" | "eq">> = { flow: "fig", graph: "fig", chart: "fig", stack: "fig", wireframe: "fig", image: "fig", mermaid: "fig", diff: "fig", table: "tab", kv: "tab", code: "lst", codes: "lst", math: "eq" }
 
 // 按 heading 切节；正文单栏，节按顺序纵向排列
 export function sections(blocks: Block[]): Section[] {
-  const nums = numbering(blocks)
+  const c = { fig: 0, tab: 0, lst: 0, eq: 0 }
+  let sec = 0
+  const item = (b: Block, i: number): Item => { const k = KIND[b.type]; return { b, i, n: k ? ++c[k] : 0, ...(b.type === "embed" ? { kids: b.blocks.map(item) } : {}) } }
   const out: Section[] = []
   blocks.forEach((b, i) => {
-    if (b.type === "heading") out.push({ title: b.text.replace(/^#{1,6}\s+/, ""), n: b.num ?? nums[i], items: [], part: b.level === 1, appendix: b.appendix })
+    if (b.type === "heading") { if (b.level !== 1) sec++; out.push({ title: b.text.replace(/^#{1,6}\s+/, ""), n: b.num ?? (b.level === 1 ? 0 : sec), items: [], part: b.level === 1, appendix: b.appendix }) }
     else {
       if (!out.length) out.push({ n: 0, items: [] })
       const s = out[out.length - 1]
-      s.items.push({ b, i, n: nums[i], lead: !!s.title && !s.items.length && b.type === "paragraph" })
+      s.items.push({ ...item(b, i), lead: !!s.title && !s.items.length && b.type === "paragraph" })
     }
   })
   return out
@@ -60,19 +55,25 @@ export function SourceRef({ r, mono }: { r: Page["references"][number]; mono?: b
     : <>{r.text} — <span className={mono ? "font-mono" : undefined}>{r.source}</span></>
 }
 
+// 行内公式：LaTeX → MathML，由 CLI 转好写进 page.math，App 渲染前登记
+let inlineMath: Record<string, string> = {}
+export const setInlineMath = (m: Page["math"]) => { inlineMath = m ?? {} }
+
 // 不安全链接和不成对的语法保持原文；代码片段内不解析其他语法。
-export type MdSeg = { t: "text" | "strong" | "em" | "code"; v: string } | { t: "link"; v: string; href: string }
+export type MdSeg = { t: "text" | "strong" | "em" | "code" | "math"; v: string } | { t: "link"; v: string; href: string }
 export function mdSegments(text: string): MdSeg[] {
   // 暂存零宽水印以免拆散语法，再放回可见文字中，保留复制溯源。
   const marks = text.match(/⁠[​‌]{8,}⁠/g) ?? []
   const clean = text.replace(/⁠[​‌]{8,}⁠/g, "")
   const out: MdSeg[] = []
   let last = 0
-  const pattern = /`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*([^*\n]+)\*\*|(?<!\w)__([^_\n]+)__(?!\w)|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!\w)_([^_\n]+)_(?!\w)/g
+  const pattern = /`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)|\*\*([^*\n]+)\*\*|(?<!\w)__([^_\n]+)__(?!\w)|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!\w)_([^_\n]+)_(?!\w)|\$(?![\s$])((?:\\.|[^$\\\n`])+?)(?<![\s\\])\$(?![\w$])/g
   for (const m of clean.matchAll(pattern)) {
     if (m[3] && (m[3].startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(m[3]) && !/^https?:\/\//i.test(m[3])))) continue
+    if (m[8] && !inlineMath[m[8]]) continue
     if (m.index > last) out.push({ t: "text", v: clean.slice(last, m.index) })
-    if (m[1]) out.push({ t: "code", v: m[1] })
+    if (m[8]) out.push({ t: "math", v: m[8] })
+    else if (m[1]) out.push({ t: "code", v: m[1] })
     else if (m[2]) out.push({ t: "link", v: m[2], href: m[3] })
     else if (m[4] || m[5]) out.push({ t: "strong", v: m[4] || m[5] })
     else out.push({ t: "em", v: m[6] || m[7] })
@@ -113,7 +114,7 @@ export function Phrase({ text }: { text: string }) {
 
 // 第一句在哪里结束：跳过代码、链接与粗体里面的句号；不足 6 个字的开头（如「结论。」）并入下一句
 export function firstSentence(text: string): [string, string] {
-  for (const m of text.matchAll(/`[^`\n]*`|\[[^\]\n]*\]\([^()\s]*\)|\*\*[^*\n]+\*\*|[。！？][」』”）]*|[.!?](?=\s)/g)) {
+  for (const m of text.matchAll(/`[^`\n]*`|\$[^$\n]+\$|\[[^\]\n]*\]\([^()\s]*\)|\*\*[^*\n]+\*\*|[。！？][」』”）]*|[.!?](?=\s)/g)) {
     const end = m.index + m[0].length, seen = text.slice(0, end).replace(/[\u200b-\u200d\u2060]/g, "").length // 隐水印字符不算字数
     if (/^[。！？.!?]|[。！？]\*\*$/.test(m[0]) && seen >= 6) return [text.slice(0, end), text.slice(end)]
   }
@@ -123,6 +124,7 @@ export function firstSentence(text: string): [string, string] {
 function segmentContent(s: MdSeg) {
   if (s.t === "strong") return <strong>{colorChips(s.v)}</strong>
   if (s.t === "em") return <em>{colorChips(s.v)}</em>
+  if (s.t === "math") return <span data-math-inline dangerouslySetInnerHTML={{ __html: inlineMath[s.v]! }} />
   if (s.t === "code") return <code>{colorChips(s.v)}</code>
   return colorChips(s.v)
 }
@@ -157,6 +159,34 @@ export function HtmlFragment({ html }: { html: string }) {
   return <div data-html className="show-me-html" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
+// 公式块：太长时自己横向滚动；指到（或用键盘停在）说明里的符号，公式里同一个符号跟着亮
+export function MathView({ b }: { b: Extract<Block, { type: "math" }> }) {
+  const [hot, setHot] = useState<number>()
+  return (
+    <div data-math data-hot={hot}>
+      <div data-eq tabIndex={0} role="group" aria-label={t("公式", "Formula")} dangerouslySetInnerHTML={{ __html: b.html }} />
+      {b.vars && <ul data-vars aria-label={t("符号说明", "Symbols")}>{b.vars.map((v, i) => (
+        <li key={i} tabIndex={0} onPointerEnter={() => setHot(v.n)} onPointerLeave={() => setHot(undefined)} onFocus={() => setHot(v.n)} onBlur={() => setHot(undefined)}>
+          <span data-v={v.n} dangerouslySetInnerHTML={{ __html: v.html }} /><span><InlineText text={v.text} /></span>
+        </li>))}</ul>}
+    </div>
+  )
+}
+
+// 嵌入的 Markdown：左侧一条竖线与文件名标明范围，里面的块按本风格照常画
+export function Embed({ it, render }: { it: Item; render: (x: Item) => ReactNode }) {
+  const b = it.b as Extract<Block, { type: "embed" }>
+  return (
+    <section data-embed aria-label={t("嵌入的文档：", "Embedded document: ") + (b.caption ?? b.filename ?? "")}>
+      {(b.caption || b.filename) && <p data-embed-name>{b.caption && <b><InlineText text={b.caption} /></b>}{b.filename && <code>{b.filename}</code>}</p>}
+      {it.kids!.map(x => x.b.type === "heading"
+        ? <p key={x.i} role="heading" aria-level={x.b.num?.includes(".") ? 5 : 4} data-embed-heading={x.b.num?.includes(".") ? "sub" : ""}><InlineText text={x.b.text} /></p>
+        : <div key={x.i} data-block={x.b.type}>{(STYLE === "paper" || STYLE === "terminal") && pointOf(x.b) && <p data-point className="mb-2 font-semibold"><InlineText text={pointOf(x.b)} /></p>}{render(x)}</div>)}
+      {b.note && <p data-note><InlineText text={b.note} /></p>}
+    </section>
+  )
+}
+
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
 export const secId = (si: number) => "sec-" + si
 export const END_ID = "sec-end"
@@ -168,10 +198,10 @@ export const Heading = ({ n, className, children }: { n: number | string; classN
   return <Tag className={className}>{children}</Tag>
 }
 // 锚点落点：窄屏给固定在顶端的目录栏让位
-export const anchor = "scroll-mt-[56px] lg:scroll-mt-[24px]"
+export const anchor = TILES ? "scroll-mt-[72px]" : "scroll-mt-[56px] lg:scroll-mt-[24px]"
 export type TocEntry = { id: string; num: string; label: string; depth?: number; part?: boolean }
-// 文末结论放在第几节之前：阅读风放在末尾那几个附录之前，读者不会把附录当成结尾；其余风格放在最后
-export const endAt = (secs: Section[]) => (STYLE === "reader" ? secs.findLastIndex(s => !s.appendix) + 1 : secs.length)
+// 文末结论放在第几节之前：阅读风与拼图风放在末尾那几个附录之前，读者不会把附录当成结尾；其余风格放在最后
+export const endAt = (secs: Section[]) => (SOFT ? secs.findLastIndex(s => !s.appendix) + 1 : secs.length)
 export function tocEntries(page: Page): TocEntry[] {
   const secs = sections(page.blocks), end = page.conclusion ? [{ id: END_ID, num: "", label: t("结论", "Conclusion") }] : []
   const list = secs.map((s, si) => (s.title ? [{ id: secId(si), num: s.n ? s.n + "　" : "", label: s.title, depth: depthOf(s.n), part: s.part }] : []))
@@ -180,7 +210,7 @@ export function tocEntries(page: Page): TocEntry[] {
 
 // 当前节：已滚过视口顶部 LINE 像素处的最后一节；还没到第一节时为 undefined。每次滚动重算，点目录、往回滚、跳转都准确
 // 滚到页底时靠后的短节到不了顶部：刚点过的那一节优先，否则算最后一节
-const LINE = 64
+const LINE = TILES ? 90 : 64
 function useActive(ids: string[]) {
   const [active, setActive] = useState<string>()
   useEffect(() => {
@@ -309,6 +339,40 @@ export function TocLayout({ page, tools, children }: { page: Page; tools: React.
         {tools}
         <main id="main" tabIndex={-1} lang={contentLang(page.title + page.summary.point)} className="outline-none">{children}</main>
       </div>
+    </div>
+  )
+}
+
+// 拼图风的目录：一条横在页头下方、随页面固定在顶端的栏。左边「目录」点开是完整目录（可折叠各级），中间是各大节，右边是工具
+export function TileNav({ page, tools }: { page: Page; tools: ReactNode }) {
+  useReveal()
+  const entries = tocEntries(page), active = useActive(entries.map(e => e.id))
+  const at = entries.findIndex(e => e.id === active), now = entries[at]
+  const tops = entries.filter(e => !e.depth), cur = entries.slice(0, at + 1).filter(e => !e.depth).pop()?.id
+  const menu = useRef<HTMLDetailsElement>(null), strip = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const away = (e: Event) => { if (menu.current?.open && (e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current.contains(e.target as Node))) menu.current.open = false }
+    addEventListener("pointerdown", away)
+    addEventListener("keydown", away)
+    return () => { removeEventListener("pointerdown", away); removeEventListener("keydown", away) }
+  }, [])
+  // 大节多到一行放不下时，跟着当前节左右滚动；只滚这一条
+  useEffect(() => {
+    const a = strip.current?.querySelector<HTMLElement>("[aria-current]"), box = strip.current!
+    if (a) box.scrollTo({ left: a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2 })
+  }, [cur])
+  const plain = (s: string) => mdSegments(s).map(x => x.v).join("")
+  const pill = "flex min-h-11 items-center rounded-full px-4 whitespace-nowrap"
+  return (
+    <div data-tilenav className="sticky top-0 z-40 -mx-3 flex items-center gap-1 bg-background px-3 py-2 text-[0.86em] max-lg:order-first sm:-mx-5 sm:px-5 print:hidden">
+      <details ref={menu} data-toc="top" className="relative min-w-0 shrink-0 max-lg:shrink">
+        <summary className={cn(pill, "cursor-pointer list-none gap-2 bg-card font-semibold [&::-webkit-details-marker]:hidden")}><Chevron className="shrink-0 rotate-90" /><span className="truncate">{t("目录", "Contents")}{now && <span data-toc-now className="font-normal lg:hidden"> · {now.num}{plain(now.label)}</span>}</span></summary>
+        <nav aria-label={t("目录", "Contents")} className="absolute top-full left-0 mt-2 max-h-[70svh] w-[min(26rem,88vw)] overflow-y-auto rounded-3xl bg-card p-4 shadow-2xl" onClick={e => { if ((e.target as Element).closest("a")) menu.current!.open = false }}><TocList entries={entries} active={active} /></nav>
+      </details>
+      <nav ref={strip} data-toc="strip" aria-label={t("各节", "Sections")} className="relative hidden min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] lg:flex">
+        {tops.map(e => <a key={e.id} href={"#" + e.id} onClick={() => reveal(e.id)} aria-current={e.id === cur ? "location" : undefined} className={cn(pill, e.id === cur ? "bg-foreground font-semibold text-background" : "text-muted-foreground hover:text-foreground")}>{plain(e.label)}</a>)}
+      </nav>
+      {tools}
     </div>
   )
 }

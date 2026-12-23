@@ -4,7 +4,7 @@ import { CopyButton } from "@/figures"
 import { kindName, lang, setLang, t } from "@/lang"
 import { cn } from "@/lib/utils"
 import { motionOn, setMotion } from "@/motion"
-import { STYLE, type Page } from "@/types"
+import { SOFT, TILES, type Page } from "@/types"
 import { stepZoom, ZOOM_MAX, ZOOM_MIN, zoomLevel } from "@/zoom"
 
 /* 各风格共用的页面外壳：页头元信息行、固定页脚、显性水印；作者名只在页头作者处出现一次 */
@@ -50,7 +50,7 @@ export function PageFooter({ page }: { page: Page }) {
     <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-2 lg:pl-[calc(var(--toc)+2rem)]">
       <span>{SKILL.name} v{page.showme?.version ?? "0.0.0"} · <a href={SKILL.url} className={link}>{SKILL.repo}</a></span>
       {/* 阅读风的版本号已在页头元信息行 */}
-      {STYLE !== "reader" && <span className="sm:text-right">{t("文档", "Document")} v{m.version ?? 1}</span>}
+      {!SOFT && <span className="sm:text-right">{t("文档", "Document")} v{m.version ?? 1}</span>}
     </footer>
   )
 }
@@ -89,7 +89,7 @@ export function Watermark({ page }: { page: Page }) {
   )
 }
 
-// 阅读器工具栏：字号 A−/A+（见 zoom.ts）、「复制源数据」、界面语言切换，阅读风另有动效开关；打印时由 index.css @media print 隐藏
+// 阅读器工具栏：字号 A−/A+（见 zoom.ts）、「复制源数据」、界面语言切换，阅读风与拼图风另有动效开关；拼图风的工具栏在横向目录条右端，始终点开才显示；打印时由 index.css @media print 隐藏
 // 窄屏（<1024px）是固定目录行右端的「工具」按钮，点开才显示各项与「回到开头」；宽屏固定在左侧目录栏底部，两处都不盖住正文与页脚
 // （源数据 = CLI 内嵌在 #source-data 的完整内容 JSON，复制后可再交给 show-me render 重渲染）
 export function Toolbar({ onChange }: { onChange: () => void }) {
@@ -106,9 +106,9 @@ export function Toolbar({ onChange }: { onChange: () => void }) {
   const item = "px-2 py-1 whitespace-nowrap hover:bg-muted disabled:opacity-40", row = "flex items-center justify-between gap-1"
   const zoom = zoomLevel(), step = (d: 1 | -1) => { stepZoom(d); onChange() }
   return (
-    <div ref={box} data-toolbar className="fixed top-0 right-0 z-50 bg-background lg:top-auto lg:right-auto lg:bottom-0 lg:left-0 lg:w-[calc(var(--toc)-1px)] lg:border-t lg:border-current/15 lg:px-3 lg:py-1.5" style={{ fontSize: "12px" }}>
-      <button type="button" data-tools-open aria-expanded={open} className="px-4 text-sm lg:hidden" onClick={() => setOpen(!open)}>{t("工具", "Tools")}</button>
-      <div data-tools className={cn("absolute top-full right-0 w-60 flex-col gap-1 border border-current/15 bg-background p-3 shadow-lg lg:static lg:flex lg:w-auto lg:gap-0 lg:border-0 lg:p-0 lg:shadow-none", open ? "flex" : "hidden")}>
+    <div ref={box} data-toolbar className={TILES ? "relative ml-auto shrink-0" : "fixed top-0 right-0 z-50 bg-background lg:top-auto lg:right-auto lg:bottom-0 lg:left-0 lg:w-[calc(var(--toc)-1px)] lg:border-t lg:border-current/15 lg:px-3 lg:py-1.5"} style={{ fontSize: "12px" }}>
+      <button type="button" data-tools-open aria-expanded={open} className={cn("px-4 text-sm", TILES ? "bg-card font-semibold" : "lg:hidden")} onClick={() => setOpen(!open)}>{t("工具", "Tools")}</button>
+      <div data-tools className={cn("absolute top-full right-0 w-60 flex-col gap-1 border border-current/15 bg-background p-3 shadow-lg", TILES ? "z-50 mt-2 rounded-3xl border-0 bg-card shadow-2xl" : "lg:static lg:flex lg:w-auto lg:gap-0 lg:border-0 lg:p-0 lg:shadow-none", open ? "flex" : "hidden")}>
         <div className={row}>
           <button type="button" data-zoom="out" disabled={zoom <= ZOOM_MIN} aria-label={t("缩小字号", "Smaller text")} className={item} onClick={() => step(-1)}>A−</button>
           <output aria-label={t("当前字号", "Text size")} className="tabular-nums">{Math.round(zoom * 100)}%</output>
@@ -117,9 +117,9 @@ export function Toolbar({ onChange }: { onChange: () => void }) {
         </div>
         <div className={row}>
           <CopyButton data-copy-source text={source} label={t("复制源数据", "Copy source")} className={item} />
-          {STYLE === "reader" && <button type="button" data-motion-toggle aria-pressed={motionOn()} aria-label={t("动态效果", "Animations")} className={item} onClick={() => { setMotion(!motionOn()); onChange() }}>{motionOn() ? t("动效开", "Motion on") : t("动效关", "Motion off")}</button>}
+          {SOFT && <button type="button" data-motion-toggle aria-pressed={motionOn()} aria-label={t("动态效果", "Animations")} className={item} onClick={() => { setMotion(!motionOn()); onChange() }}>{motionOn() ? t("动效开", "Motion on") : t("动效关", "Motion off")}</button>}
         </div>
-        <button type="button" data-to-top className={cn(item, "text-left lg:hidden")} onClick={() => { setOpen(false); scrollTo(0, 0) }}>{t("回到开头", "Back to top")}</button>
+        <button type="button" data-to-top className={cn(item, "text-left", !TILES && "lg:hidden")} onClick={() => { setOpen(false); scrollTo(0, 0) }}>{t("回到开头", "Back to top")}</button>
       </div>
     </div>
   )
