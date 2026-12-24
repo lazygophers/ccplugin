@@ -6,7 +6,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { homedir, tmpdir } from "node:os"
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import { inflateSync } from "node:zlib"
+import { gzipSync, inflateSync } from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { parseMarkdown, MarkdownError } from "./markdown.mjs"
 import { sanitizeHtml } from "./sanitize-html.mjs"
@@ -121,6 +121,8 @@ const VARIANT_EXCLUSIVE = [["rose-radius", "rose-area"], ["butterfly", "polar"],
   ...["grouped", "stacked", "percent", "horizontal", "butterfly", "polar", "straight", "smooth", "step"].map(v => ["range", v])]
 // 数据在 tree（{name, value?, children?}[]）而非 series / data 的 kind
 const TREE_KINDS = ["treemap", "sunburst", "donut"]
+// 渲染时就要用的库，照常执行；其余压缩后随页面带着，第一屏画完才解开（renderer/src/libs.ts）
+const SYNC_LIBS = ["diff", "dagre"]
 export const libDir = (env: NodeJS.ProcessEnv): string => (env.SHOW_ME_LIB_DIR ? resolve(env.SHOW_ME_LIB_DIR) : join(SKILL_DIR, "renderer"))
 // 本页用到的库：diff 块带 jsdiff；chart 块带 echarts（paper / sketch 的 bar 自绘除外），sketch 非 bar 再带 svg2roughjs 转手绘；mermaid 块带 mermaid（flow 带 dagre 布局包，graph 自绘 SVG 不带库）
 export function libsFor(blocks: Block[], style: string): string[] {
@@ -1202,12 +1204,17 @@ export async function render(contentFile: string, { out, replace, patch, style: 
   const tplFile = template(style)
   const tpl = readFileSync(tplFile, "utf8")
   if (tpl.split(MARKER).length !== 2) throw new Error("渲染器模板缺少唯一注入标记：" + tplFile)
-  // 用到的第三方库内联为 <script>（在 page-data 前，React 挂载时 window 全局已在）；缺失只提示、该块降级，页面照常生成
+  // 用到的第三方库内联为 <script>（在 page-data 前，React 挂载时能找到）；缺失只提示、该块降级，页面照常生成
   const libDirHere = libDir(env), missing = missingLibs(page.blocks, style, env)
   const libBytes: Record<string, number> = {}
   for (const name of missing) process.stderr.write("show-me: 提示: " + name + " 未安装（缺 " + join(libDirHere, LIB_FILES[name]) + "），相关块降级显示、页面照常生成；安装：pnpm / yarn / npm --cwd " + SKILL_DIR + "/renderer install\n")
   const libTags = libsFor(page.blocks, style).filter(name => !missing.includes(name)).map(name => {
     const code = readFileSync(join(libDirHere, LIB_FILES[name]), "utf8")
+    if (!SYNC_LIBS.includes(name)) {
+      const packed = gzipSync(code).toString("base64")
+      libBytes[name] = packed.length
+      return '<script type="text/plain" data-lib="' + name + '">' + packed + "</script>"
+    }
     if (code.includes("</script")) throw new Error(name + " 的 dist 含 </script>，无法安全内联：" + LIB_FILES[name])
     libBytes[name] = Buffer.byteLength(code)
     return "<script>" + code + "</script>"

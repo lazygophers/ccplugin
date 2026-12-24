@@ -56,13 +56,13 @@ export function PageFooter({ page }: { page: Page }) {
 }
 
 // 隐水印背景编码图案：约 1% 不透明度平铺，不拦截点击；图案作遮罩、颜色取前景色，深浅主题（含 auto）自动跟随
-// 平铺遮罩：只取图案的 alpha，不透明处露出背景色
-const mask = (url: string) => ({ maskImage: url, WebkitMaskImage: url, maskRepeat: "repeat", WebkitMaskRepeat: "repeat" })
+// 平铺方式写在 index.css：屏幕上当遮罩用，颜色随前景色；打印时遮罩只画得出第一块、其余整片实色，改成直接铺图案
+const tile = (url: string) => ({ "--wm": url }) as React.CSSProperties
 
 export function PatternMark({ page }: { page: Page }) {
   const s = page.showme
   if (!s?.payload || !s.pattern) return null
-  return <div aria-hidden data-pattern className="pointer-events-none fixed inset-0 z-0 select-none" style={{ backgroundColor: "var(--foreground)", ...mask(patternUrl(s.payload)), printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }} />
+  return <div aria-hidden data-pattern className="pointer-events-none fixed inset-0 z-0 select-none" style={tile(patternUrl(s.payload))} />
 }
 
 // 位图渲染期写入最低位水印后替换 src；SVG 的 <metadata> 由 CLI 写入
@@ -85,7 +85,7 @@ export function Watermark({ page }: { page: Page }) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240"><text x="210" y="120" text-anchor="middle" dominant-baseline="middle" transform="rotate(-30 210 120)" font-family="sans-serif" font-size="18" fill="#000" fill-opacity="${opacity}">${esc}</text></svg>`
   return (
     <div aria-hidden data-watermark className="pointer-events-none fixed inset-0 z-0 select-none"
-      style={{ backgroundColor: "var(--foreground)", ...mask(`url("data:image/svg+xml,${encodeURIComponent(svg)}")`), printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }} />
+      style={tile(`url("data:image/svg+xml,${encodeURIComponent(svg)}")`)} />
   )
 }
 
@@ -96,17 +96,23 @@ export function Toolbar({ onChange }: { onChange: () => void }) {
   const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const away = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current!.contains(e.target as Node)) setOpen(false) }
-    addEventListener("pointerdown", away)
-    addEventListener("keydown", away)
-    return () => { removeEventListener("pointerdown", away); removeEventListener("keydown", away) }
+    // 按 Esc 关闭时焦点回到「工具」按钮；焦点移到别处就收起
+    const away = (e: Event) => {
+      const el = box.current!, esc = e instanceof KeyboardEvent
+      if (esc ? e.key !== "Escape" : el.contains(e.target as Node)) return
+      if (esc && el.contains(document.activeElement)) el.querySelector<HTMLElement>("[data-tools-open]")!.focus()
+      setOpen(false)
+    }
+    const on = ["pointerdown", "keydown", "focusin"]
+    on.forEach(k => addEventListener(k, away))
+    return () => on.forEach(k => removeEventListener(k, away))
   }, [open])
   // 优先复制内嵌的完整内容 JSON；旧产物无 #source-data 时回落 #page-data（处理后的页面数据）
   const source = () => document.getElementById("source-data")?.textContent ?? document.getElementById("page-data")?.textContent ?? ""
   const item = "px-2 py-1 whitespace-nowrap hover:bg-muted disabled:opacity-40", row = "flex items-center justify-between gap-1"
   const zoom = zoomLevel(), step = (d: 1 | -1) => { stepZoom(d); onChange() }
   return (
-    <div ref={box} data-toolbar className={TILES ? "relative ml-auto shrink-0" : "fixed top-0 right-0 z-50 bg-background lg:top-auto lg:right-auto lg:bottom-0 lg:left-0 lg:w-[calc(var(--toc)-1px)] lg:border-t lg:border-current/15 lg:px-3 lg:py-1.5"} style={{ fontSize: "12px" }}>
+    <div ref={box} data-toolbar className={TILES ? "relative ml-auto shrink-0" : "fixed top-0 right-0 z-50 bg-background lg:top-auto lg:right-auto lg:bottom-0 lg:left-0 lg:w-[calc(var(--toc)-1px)] lg:border-t lg:border-current/15 lg:px-3 lg:py-1.5"} style={{ fontSize: TILES ? "14px" : "12px" }}>
       <button type="button" data-tools-open aria-expanded={open} className={cn("px-4 text-sm", TILES ? "bg-card font-semibold" : "lg:hidden")} onClick={() => setOpen(!open)}>{t("工具", "Tools")}</button>
       <div data-tools className={cn("absolute top-full right-0 w-60 flex-col gap-1 border border-current/15 bg-background p-3 shadow-lg", TILES ? "z-50 mt-2 rounded-3xl border-0 bg-card shadow-2xl" : "lg:static lg:flex lg:w-auto lg:gap-0 lg:border-0 lg:p-0 lg:shadow-none", open ? "flex" : "hidden")}>
         <div className={row}>

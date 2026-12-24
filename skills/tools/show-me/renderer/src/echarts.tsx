@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { lang, t } from "@/lang"
+import { useLib } from "@/libs"
 import { motionOn } from "@/motion"
 import { mdSegments } from "@/layout"
 import { PlayButton, usePlayback } from "@/playback"
@@ -12,11 +14,11 @@ import { SOFT, STYLE, type ChartBlock, type TreeNode } from "@/types"
 declare global {
   interface Window {
     echarts?: { init: (el: HTMLElement, t: unknown, o: { renderer: string }) => EChartsInst }
-    showmeOption?: (b: ChartBlock, width: number) => object
+    showmeOption?: (b: ChartBlock, width: number, height: number) => object
     svg2roughjs?: { OutputType: { SVG: number }; Svg2Roughjs: new (t: HTMLElement, o?: number, c?: object) => RoughInst }
   }
 }
-type EChartsInst = { setOption: (o: object) => void; dispose: () => void; resize: () => void; getDom: () => HTMLElement; dispatchAction: (o: object) => void }
+type EChartsInst = { setOption: (o: object, replace?: boolean) => void; dispose: () => void; resize: () => void; getDom: () => HTMLElement; dispatchAction: (o: object) => void }
 type RoughInst = { svg: SVGSVGElement; backgroundColor: string | null; roughConfig: object; sketch: () => Promise<unknown> }
 
 export { cssColor } from "./css-color"
@@ -30,13 +32,16 @@ export function useThemeTick() {
     const mq = matchMedia("(prefers-color-scheme: dark)")
     const fn = () => setTick(t => t + 1)
     mq.addEventListener("change", fn)
-    return () => { mo.disconnect(); mq.removeEventListener("change", fn) }
+    // 打印用浅色：图里的颜色是写死的，要赶在浏览器排版前同步重画
+    const paper = matchMedia("print"), print = () => flushSync(fn)
+    paper.addEventListener("change", print)
+    return () => { mo.disconnect(); mq.removeEventListener("change", fn); paper.removeEventListener("change", print) }
   }, [])
   return tick
 }
 
 // 降级数据表：echarts / svg2roughjs 未安装时显示；桑基 / 关系图用 links，其余用 data × series
-function FallbackTable({ b }: { b: ChartBlock }) {
+function FallbackTable({ b, failed }: { b: ChartBlock; failed: boolean }) {
   const tree = !!b.tree?.length
   const rel = !tree && (b.kind === "sankey" || b.kind === "graph" || !b.series?.length || !b.data?.length)
   const cols = tree ? [t("节点", "Node"), t("值", "Value")] : rel ? [t("起点", "From"), t("终点", "To"), t("量", "Amount")] : [t("分类", "Category"), ...b.series.map(s => s.label)]
@@ -50,7 +55,7 @@ function FallbackTable({ b }: { b: ChartBlock }) {
         <thead><tr>{cols.map((c, k) => <th key={k} className="border-b px-3 py-1.5 font-semibold">{c}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i} className="border-b border-border/40">{r.map((v, j) => <td key={j} className="px-3 py-1.5">{v}</td>)}</tr>)}</tbody>
       </table>
-      <p className="px-3 pt-2 text-xs opacity-70">{t("第三方图表库未安装，显示为数据表。", "The chart library is not installed, so the data is shown as a table.")}</p>
+      <p className="px-3 pt-2 text-xs opacity-70">{failed ? t("这张图没有画出来，显示为数据表。", "This chart could not be drawn, so the data is shown as a table.") : t("第三方图表库未安装，显示为数据表。", "The chart library is not installed, so the data is shown as a table.")}</p>
     </div>
   )
 }
@@ -58,21 +63,22 @@ function FallbackTable({ b }: { b: ChartBlock }) {
 // ECharts 图表；sketch 风且 svg2roughjs 可用时把 ECharts 的 SVG 转成手绘线条
 export function EChartsView({ block }: { block: ChartBlock }) {
   const ref = useRef<HTMLDivElement>(null), inst = useRef<() => EChartsInst>(undefined)
-  const tick = useThemeTick(), l = lang(), motion = motionOn(), zoom = zoomLevel(), [width, setWidth] = useState(0)
+  const tick = useThemeTick(), l = lang(), motion = motionOn(), zoom = zoomLevel(), [width, setWidth] = useState(0), ok = useLib("echarts"), [failed, setFailed] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (!el || !window.echarts) return
     el.innerHTML = ""
     const draw = (extra = {}) => {
       const c = window.echarts!.init(el, null, { renderer: "svg" })
-      c.setOption({ ...window.showmeOption?.(block, el.clientWidth), ...extra })
+      try { c.setOption({ ...window.showmeOption?.(block, el.clientWidth, el.clientHeight), ...extra }) } catch (e) { console.error(e); setFailed(true) } // 数据有问题时只降级这一张图
       return c
     }
     // 阅读风与拼图风：先画好静态图，图进入屏幕时再从零长出来一次；动效关闭时保持静态
     const grow = SOFT
     inst.current = () => chart
-    let chart = draw(grow ? { animation: false } : {})
-    const io = grow && motion && new IntersectionObserver(([e]) => {
+    // 手绘风要拿画完的图去转绘，动画第一帧里还没有柱、线和环
+    let chart = draw(grow || STYLE === "sketch" ? { animation: false } : {})
+    const io = grow && motion && !matchMedia("print").matches && new IntersectionObserver(([e]) => {
       if (!e!.isIntersecting) return
       io && io.disconnect()
       chart.dispose()
@@ -91,12 +97,13 @@ export function EChartsView({ block }: { block: ChartBlock }) {
     }
     // 栏宽变化（收起目录、转屏、拉窗口）时重新适应；手绘风的线条是转绘出来的，只能整张重画
     const at = el.clientWidth
-    const ro = new ResizeObserver(() => { if (el.clientWidth === at && STYLE === "sketch") return; if (STYLE === "sketch") setWidth(el.clientWidth); else chart.resize() })
+    let last = at
+    const ro = new ResizeObserver(() => { if (el.clientWidth === at && STYLE === "sketch") return; if (STYLE === "sketch") setWidth(el.clientWidth); else { chart.resize(); if (el.clientWidth !== last) { last = el.clientWidth; try { chart.setOption({ ...window.showmeOption?.(block, last, el.clientHeight), animation: false }, true) } catch { /* 保留上一张 */ } } } })
     ro.observe(el)
     return () => { ro.disconnect(); if (io) io.disconnect(); chart.dispose() }
     // tick 变化（深浅切换）、切换语言、字号或开关动效时重渲
-  }, [block, tick, l, motion, zoom, width])
-  if (!window.echarts) return <FallbackTable b={block} />
+  }, [block, tick, l, motion, zoom, width, ok])
+  if (failed || (ok && !window.echarts)) return <FallbackTable b={block} failed={failed} />
   const chart = <div ref={ref} data-echarts="on" role="img" aria-label={mdSegments(block.caption).map(s => s.v).join("")} className={SOFT ? "h-72 w-full lg:h-96" : "h-72 w-full"} />
   // 手绘风的线条是转绘出来的，跟不上滑块
   const scrub = (block.kind === "line" || block.kind === "area") && !/range/.test(block.variant ?? "") && block.data.length > 3 && STYLE !== "sketch"

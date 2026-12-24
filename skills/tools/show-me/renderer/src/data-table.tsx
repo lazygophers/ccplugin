@@ -4,16 +4,19 @@ import { EChartsView } from "@/echarts"
 import { textW } from "@/figures"
 import { CellText, Evidence, InlineText, LongTable } from "@/layout"
 import { t } from "@/lang"
-import type { ChartBlock } from "@/types"
+import { SOFT, type ChartBlock } from "@/types"
 
 /* 程序员风与阅读风共用：数据表、图表与数据两个页签 */
 
 export function DataTable({ columns, rows, caption, mono, evidence, bare }: { bare?: boolean; columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number>; evidence?: string[] }) {
   // 短文字列（不超过 7 个汉字宽）不折行，其余列至少 9 个字宽：平板宽度下不会被挤成一行一两个字
   const cell = columns.map((c, j) => [c, ...rows.map(r => String(r[j] ?? ""))].every(s => textW(s, 1) <= 7) && !(j === 0 && evidence?.some(Boolean)) ? "whitespace-nowrap" : "min-w-[9em] whitespace-normal")
+  // 整列都是数字就靠右，位数对得齐；手机上一行竖排成一组，不靠右
+  columns.forEach((_, j) => { if (j && rows.length > 1 && rows.every(r => /^[-+]?[\d,]+(\.\d+)?%?$/.test(String(r[j] ?? "").trim()))) cell[j] += " sm:text-right" })
+  const stick = SOFT && columns.length > 4 && rows.every(r => textW(String(r[0] ?? ""), 1) <= 14)
   return (
     <LongTable rows={rows.length} cols={columns.length}>
-    <Table data-cards={bare ? "bare" : true}>
+    <Table data-cards={bare ? "bare" : true} data-stick={stick || undefined}>
       {caption && <TableCaption><InlineText text={caption} /></TableCaption>}
       <TableHeader>
         <TableRow>{columns.map((c, j) => <TableHead key={j} className={cell[j]}><CellText text={c} /></TableHead>)}</TableRow>

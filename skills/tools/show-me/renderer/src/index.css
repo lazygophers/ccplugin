@@ -1,25 +1,22 @@
 @import "tailwindcss" source(none);
 @source ".";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
+/* 组件用到的两个朝向变体（取自 shadcn/tailwind.css，只留用到的，省页面体积） */
+@custom-variant data-horizontal { &:where([data-orientation="horizontal"]) { @slot; } }
+@custom-variant data-vertical { &:where([data-orientation="vertical"]) { @slot; } }
+
+/* 打印一律用浅色：深色底费墨，在纸上也看不清 */
 @custom-variant dark {
-    &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
-    @media (prefers-color-scheme: dark) { &:where([data-theme="auto"], [data-theme="auto"] *) { @slot; } }
+    @media not print {
+        &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+        @media (prefers-color-scheme: dark) { &:where([data-theme="auto"], [data-theme="auto"] *) { @slot; } }
+    }
 }
 
 @theme inline {
     --font-heading: var(--font-head);
     --font-sans: var(--font-body);
     --font-mono: var(--font-code);
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -53,9 +50,6 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
@@ -64,11 +58,9 @@
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.5 0.2 27);
-    --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
     --chart-1: oklch(0.87 0 0);
@@ -87,20 +79,14 @@
     --tone-ok: oklch(0.5 0.13 150);
     --tone-bad: oklch(0.5 0.17 25);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
 }
 
 /* 明暗：CLI 按配置 theme 在 <html> 写 data-theme="dark|light|auto"；auto 跟随读者系统 prefers-color-scheme。dark 变体同时供 shadcn 组件的 dark: 工具类使用 */
 :root { color-scheme: light; }
-:root:where([data-theme="dark"]) { color-scheme: dark; }
-:root:where([data-theme="auto"]) { color-scheme: light dark; }
+@media not print {
+    :root:where([data-theme="dark"]) { color-scheme: dark; }
+    :root:where([data-theme="auto"]) { color-scheme: light dark; }
+}
 /* 语义色深色档：中亮度值在深底上偏暗，统一提亮 */
 :root {
     @variant dark {
@@ -124,13 +110,23 @@ html { font-size: calc(16px * var(--showme-zoom, 1)); }
     [data-rail="closed"] [data-toolbar] button { width: 100%; white-space: normal; text-wrap: balance; padding-inline: 2px; }
 }
 
+/* 水印图案平铺（图案由 chrome.tsx 写进 --wm） */
+@media screen { :is([data-pattern], [data-watermark]) { background: var(--foreground); mask: var(--wm) repeat; } }
+@media print { :is([data-pattern], [data-watermark]) { background: var(--wm) repeat; } }
+
+/* 没有空格的长串（路径、标识符）在边上断开，不撑破容器；表格列宽按整词算，过长的格子由 layout.tsx::CellText 标出 */
+[data-content] { overflow-wrap: anywhere; }
+[data-content] table { overflow-wrap: break-word; }
+table[data-cards] [data-longword] { display: inline-block; width: max-content; max-width: min(24em, 80vw); overflow-wrap: anywhere; }
+td.whitespace-nowrap > [data-badge] { white-space: nowrap; }
+
 /* 正文行距 1.65（宽栏决策不变，只调行距） */
 [data-content] p { line-height: 1.65; }
 
 /* 表格状态徽标：CellText 识别「✓ / ✗ / ! 」前缀后渲染 */
 /* 长徽标文字（整句判定）窄屏可换行，不撑破容器 */
 [data-badge] { display: inline-flex; align-items: baseline; gap: 0.35em; font-weight: 600; white-space: normal; }
-[data-badge]::before { content: ""; align-self: center; width: 0.5em; height: 0.5em; border-radius: 9999px; background: currentColor; }
+[data-badge]::before { content: ""; flex: none; align-self: start; margin-top: calc(0.5lh - 0.25em); width: 0.5em; height: 0.5em; border-radius: 9999px; background: currentColor; }
 [data-badge="ok"] { color: var(--tone-ok); }
 [data-badge="bad"] { color: var(--tone-bad); }
 [data-badge="warn"] { color: var(--tone-warn); }
@@ -207,18 +203,23 @@ math { font-family: math; }
 mark[data-line] { display: block; margin-inline: -0.5rem; padding-inline: 0.5rem; border-radius: 0.35rem; color: inherit; background: color-mix(in oklab, var(--primary) 24%, transparent); }
 
 /* ---------- 流程图逐步播放：走到的一步实心，走过的浅色，没到的变淡 ---------- */
-[data-flow-node], [data-flow-edge] { transition: opacity 0.35s, translate 0.35s; }
-[data-flow-node] > g { transition: fill 0.35s, stroke 0.35s; }
-[data-at="todo"] { opacity: 0.4; }
+[data-flow-node], [data-flow-edge] { transition: opacity 0.35s; }
+[data-flow-node] > g, [data-flow-node] text { transition: fill 0.35s, stroke 0.35s; }
+[data-flow-edge][data-at="todo"], [data-flow-node][data-at="todo"] > g { opacity: 0.4; }
+[data-flow-node][data-at="todo"] text { fill: var(--muted-foreground); } /* 只淡化线和框，字仍 ≥4.5:1 */
 [data-flow]:has([data-at]) [data-pulse] { display: none; }
 [data-flow-node][data-at="done"] > g { fill: color-mix(in oklab, var(--primary) 16%, var(--card)); stroke: var(--primary); }
 [data-flow-node][data-at="on"] > g { fill: var(--primary); stroke: var(--primary); }
 [data-flow-node][data-at="on"] text { fill: var(--primary-foreground); }
-[data-flow-node][data-at="on"] { translate: 0 -4px; }
 [data-flow-node][data-fail][data-at="on"] > g { fill: var(--destructive); stroke: var(--destructive); }
 [data-flow-node][data-fail][data-at="on"] text { fill: var(--background); }
-@media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) :is([data-flow-node], [data-flow-edge], [data-flow-node] > g) { transition: none; } }
-@media print { [data-at="todo"] { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) :is([data-flow-node], [data-flow-edge], [data-flow-node] > g, [data-flow-node] text) { transition: fill 0.12s, stroke 0.12s, opacity 0.12s; } }
+/* 走到下一步：光点先沿连线走到，节点再变实心 */
+[data-walk] { stroke-dasharray: 30 200; stroke-dashoffset: 30; opacity: 0; pointer-events: none; }
+[data-motion="on"] [data-walk] { animation: flow-walk 0.55s cubic-bezier(0.45, 0, 0.3, 1); }
+[data-motion="on"] [data-flow]:has([data-walk]) [data-flow-node][data-at="on"], [data-motion="on"] [data-flow]:has([data-walk]) [data-flow-node][data-at="on"] > :is(g, text) { transition-delay: 0.4s; }
+@keyframes flow-walk { 0% { stroke-dashoffset: 30; opacity: 1; } 85% { opacity: 1; } 100% { stroke-dashoffset: -100; opacity: 0; } }
+@media print { [data-at="todo"], [data-at="todo"] > g { opacity: 1 !important; } }
 
 /* 各风格表格均保留完整网格，线型随风格变化 */
 [data-style="paper"] table[data-cards] { border-collapse: collapse; border: 1px solid var(--foreground); }
@@ -240,6 +241,14 @@ mark[data-line] { display: block; margin-inline: -0.5rem; padding-inline: 0.5rem
 :root table[data-cards="bare"] tr > :last-child { border-right: 0; }
 :root table[data-cards="bare"] thead th { border-top: 0; }
 :root table[data-cards="bare"] tr:last-child > td { border-bottom: 0; }
+
+/* 列多的表左右滚动时，第一列留在原处，读者知道看的是哪一行 */
+@media screen and (min-width: 640px) {
+    table[data-stick] tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--card); box-shadow: inset -1px 0 var(--border); }
+    table[data-stick] thead tr > :first-child { z-index: 2; background: var(--muted); }
+    [data-long]:not([data-wide]) table[data-stick] thead tr > :first-child { z-index: 2; }
+    table[data-stick] tbody tr:hover > :first-child { background: color-mix(in oklab, var(--primary) 7%, var(--card)); }
+}
 
 /* 长表的表头固定在屏幕顶端（见 layout.tsx::LongTable）；卡片改用 clip 裁圆角，hidden 会让 sticky 失效 */
 @media screen and (min-width: 640px) {
@@ -270,10 +279,15 @@ mark[data-line] { display: block; margin-inline: -0.5rem; padding-inline: 0.5rem
 }
 
 /* 阅读风正文：字号随屏幕变宽而变大，行仍铺满宽栏 */
-[data-reader] { font-size: clamp(1.0625rem, 0.8rem + 0.42vw, 1.3rem); }
+[data-reader] { --body: clamp(1.0625rem, 0.8rem + 0.42vw * var(--showme-zoom, 1), 1.3rem); font-size: var(--body); }
 [data-reader], :is([data-style="reader"], [data-style="tiles"]) [data-reader] p { line-height: 1.8; text-wrap: pretty; }
 :is([data-style="reader"], [data-style="tiles"]) [data-reader] :is([data-headpoint], [data-lead]) { line-height: 1.7; }
-[data-reader] pre { font-size: 0.82em; }
+[data-reader] :is(pre, [data-diff]) { font-size: calc(var(--body) * 0.82); line-height: 1.7; }
+[data-reader] figure > div > [data-copyrow] button, [data-reader] [data-diagram-tools] { font-size: max(13px, 0.72em); }
+/* 数字等宽，上下行对得齐；中文与英文、数字之间自动留一点空 */
+[data-content] table { font-variant-numeric: tabular-nums; }
+[data-reader] { text-autospace: normal; }
+[data-embed-heading] { line-height: 1.4; }
 /* 复制按钮放进图框标题行右侧，代码上方不留空带；手机上标题短，仍放在标题下方 */
 @media (min-width: 640px) {
     [data-reader] figure > div > [data-copyrow] { position: absolute; top: 0.6rem; right: 0.75rem; padding: 0; background: none; }
@@ -295,7 +309,7 @@ mark[data-line] { display: block; margin-inline: -0.5rem; padding-inline: 0.5rem
 [data-reader] li:has(> [data-dot]):not(:last-child)::before { content: ""; position: absolute; top: 2.1em; bottom: 0.1em; left: calc(0.85em - 1px); width: 2px; border-radius: 1px; background: var(--border); transform-origin: top; transition: transform 0.7s var(--ease) 0.2s; }
 [data-reader] [data-timeline] > li:not(:last-child)::before { top: 1.6em; bottom: -0.3em; left: calc(0.4em - 1px); }
 [data-reader] li[data-wait]::before { transform: scaleY(0); }
-[data-dot] { transition: scale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+[data-dot] { transition: scale 0.5s var(--ease); }
 [data-wait] > [data-dot] { scale: 0.4; }
 /* 指标卡迷你柱：从底部长高 */
 [data-spark] svg { transform-origin: bottom; transition: transform 0.8s var(--ease) 0.1s; }
@@ -334,8 +348,11 @@ mark[data-line] { display: block; margin-inline: -0.5rem; padding-inline: 0.5rem
     :is([data-style="reader"], [data-style="tiles"]) [data-content]::before { content: ""; position: fixed; z-index: 60; inset: 0 0 auto; height: 3px; background: var(--primary); transform-origin: left; animation: reader-progress linear both; animation-timeline: scroll(root); }
     @keyframes reader-progress { from { transform: scaleX(0); } }
 }
-[data-motion="off"]:is([data-style="reader"], [data-style="tiles"]) :is([data-reader], [data-toc], [data-toolbar]) :is(*, ::before),
-[data-motion="off"] [data-reader] details::details-content { animation: none !important; transition: none !important; }
+/* 动效关闭：位移、缩放、展开都不做，只留很短的变色，按下与切换仍有反馈 */
+[data-motion="off"]:is([data-style="reader"], [data-style="tiles"]) :is([data-reader], [data-toc], [data-toolbar]) :is(*, ::before) { animation: none !important; transition: color 0.12s, background-color 0.12s, border-color 0.12s, fill 0.12s, stroke 0.12s, opacity 0.12s !important; }
+[data-motion="off"]:is([data-style="reader"], [data-style="tiles"]) :is([data-tools], [data-toc="top"] > nav) { animation: none !important; }
+[data-motion="off"] [data-reader] details::details-content { transition: none !important; }
+[data-motion="off"]:is([data-style="reader"], [data-style="tiles"]) button:active { scale: none; opacity: 0.7; }
 @media print {
     :is([data-style="reader"], [data-style="tiles"]) [data-content]::before { display: none; }
     [data-mark][data-wait] { background-size: 100% 34%; }

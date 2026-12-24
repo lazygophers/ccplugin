@@ -3,6 +3,8 @@ import type { ReactNode } from "react"
 import { SOFT, STYLE, TILES, type Block, type Kpi, type Page } from "@/types"
 import { cn } from "@/lib/utils"
 import { contentLang, t } from "@/lang"
+import { RawText, Safe } from "@/safe"
+import { hashId, load, save } from "@/store"
 
 // lead：带标题节的第一块是 paragraph，即本节结论句（写作规则「每节第一句写本节结论」），渲染加粗；kids：嵌入的 Markdown 里的块
 export type Item = { b: Block; i: number; n: number; lead?: boolean; kids?: Item[] }
@@ -36,11 +38,12 @@ export function SectionGrid({ children, className }: { children: React.ReactNode
 // 附录节（heading.appendix）默认折叠：节标题放进 <summary>，点开才显示正文；从目录或 #地址 进来时由 reveal 展开，打印时由 useReveal 全部展开
 // 标题里已写「附录」就不再重复；开合文字与箭头随 <details open> 切换，不另存状态
 export function Fold({ s, head, className, children }: { s: Section; head: React.ReactNode; className?: string; children: React.ReactNode }) {
-  if (!s.appendix) return <>{head}{children}</>
+  const body = <Safe fallback={<RawText of={s.items.map(x => x.b)} />}>{children}</Safe>
+  if (!s.appendix) return <>{head}{body}</>
   return (
     <details data-appendix className="group">
       <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{head}<span className="inline-flex items-center gap-1 text-sm opacity-80 print:hidden"><Chevron className="group-open:rotate-90" />{!/附录|appendix/i.test(s.title ?? "") && t("附录 · ", "Appendix · ")}<span className="group-open:hidden">{t("点击展开", "Click to open")}</span><span className="hidden group-open:inline">{t("点击收起", "Click to close")}</span></span></summary>
-      <div className={className}>{children}</div>
+      <div className={className}>{body}</div>
     </details>
   )
 }
@@ -105,12 +108,17 @@ function colorChips(v: string): ReactNode[] {
 
 // 大标题按词换行：在词与词之间放可断点，配合 word-break: keep-all，避免「季 / 度」这样拆开；标点前不放，不会落到行首
 const words = typeof Intl === "object" && "Segmenter" in Intl ? new Intl.Segmenter("zh", { granularity: "word" }) : null
+// 这些字跟着前面的词走，不放到下一行开头：「结账排队 / 的原因」「数据 / 库」
+const TAIL = /^[的了着过地得们吗呢吧库表率数量器端层页性化者员]$/
 export function Phrase({ text }: { text: string }) {
   if (!words) return <InlineText text={text} />
   return <span className="break-keep [overflow-wrap:anywhere]">{mdSegments(text).map((s, i) => <Fragment key={i}>{s.t === "text"
-    ? [...words.segment(s.v)].map((w, j) => <Fragment key={j}>{j > 0 && w.isWordLike && <wbr />}{w.segment}</Fragment>)
+    ? [...words.segment(s.v)].map((w, j) => <Fragment key={j}>{j > 0 && w.isWordLike && !TAIL.test(w.segment) && <wbr />}{w.segment}</Fragment>)
     : <InlineSeg s={s} />}</Fragment>)}</span>
 }
+
+// 节标题：带状态徽标的照旧，其余按词换行
+export const HeadText = ({ text }: { text: string }) => (/^[✓✗!] /.test(text) ? <CellText text={text} /> : <Phrase text={text} />)
 
 // 第一句在哪里结束：跳过代码、链接与粗体里面的句号；不足 6 个字的开头（如「结论。」）并入下一句
 export function firstSentence(text: string): [string, string] {
@@ -133,7 +141,8 @@ function segmentContent(s: MdSeg) {
 // 状态徽标：单元格以「✓ / ✗ / ! 」前缀标记状态（JSON 仍是纯字符串），渲染成 ok / bad / warn 徽标，徽标后跟剩余文本
 export function CellText({ text }: { text: string }) {
   const m = /^([✓✗!]) ([\s\S]+)$/.exec(text)
-  if (!m) return <InlineText text={text} />
+  // 没有空格的长串在串中间断开，否则一格就能把整张表撑到屏幕外
+  if (!m) return /[^\s\u2e80-\uffef]{31,}/.test(text) ? <span data-longword><InlineText text={text} /></span> : <InlineText text={text} />
   const tone = m[1] === "✓" ? "ok" : m[1] === "✗" ? "bad" : "warn"
   return <span data-badge={tone}><InlineText text={m[2]} /></span>
 }
@@ -198,7 +207,7 @@ export const Heading = ({ n, className, children }: { n: number | string; classN
   return <Tag className={className}>{children}</Tag>
 }
 // 锚点落点：窄屏给固定在顶端的目录栏让位
-export const anchor = TILES ? "scroll-mt-[72px]" : "scroll-mt-[56px] lg:scroll-mt-[24px]"
+export const anchor = TILES ? "" : "scroll-mt-[56px] lg:scroll-mt-[24px]"
 export type TocEntry = { id: string; num: string; label: string; depth?: number; part?: boolean }
 // 文末结论放在第几节之前：阅读风与拼图风放在末尾那几个附录之前，读者不会把附录当成结尾；其余风格放在最后
 export const endAt = (secs: Section[]) => (SOFT ? secs.findLastIndex(s => !s.appendix) + 1 : secs.length)
@@ -218,7 +227,7 @@ function useActive(ids: string[]) {
     const pick = () => {
       let cur = ids.filter(id => top(id) <= LINE).pop()
       if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
-        const hash = decodeURIComponent(location.hash.slice(1))
+        const hash = hashId()
         if (ids.includes(hash) && top(hash) > LINE && top(hash) < innerHeight) cur = hash
         else if (scrollY > 0) cur = ids[ids.length - 1]
       }
@@ -237,7 +246,7 @@ const reveal = (id: string) => { const d = document.getElementById(id)?.querySel
 // 带 #节 的地址首次打开或刷新时，正文由脚本画出，浏览器自己跳不到：画好后补跳；上方的图随后画完会把这一节推走，3 秒内跟着重新对齐，读者一操作就停。打印前展开全部附录，打印后恢复
 function useReveal() {
   useEffect(() => {
-    const id = () => decodeURIComponent(location.hash.slice(1)), onHash = () => reveal(id())
+    const id = hashId, onHash = () => reveal(id())
     const target = id() ? document.getElementById(id()) : null, stops = ["wheel", "touchstart", "pointerdown", "keydown"]
     const ro = new ResizeObserver(() => target?.scrollIntoView())
     const stop = () => { ro.disconnect(); stops.forEach(k => removeEventListener(k, stop)) }
@@ -302,10 +311,10 @@ const Chevron = ({ className }: { className: string }) => <svg aria-hidden viewB
 // 宽屏左栏收起后只留一条窄边；宽度由 index.css 的 --toc 决定，目录、工具栏、页脚共用。读者的选择记在 localStorage
 const TOC_KEY = "showme-toc"
 function useRail() {
-  const [rail, setRail] = useState(() => localStorage.getItem(TOC_KEY) === "closed")
+  const [rail, setRail] = useState(() => load(TOC_KEY) === "closed")
   useLayoutEffect(() => {
     document.documentElement.dataset.rail = rail ? "closed" : "open"
-    localStorage.setItem(TOC_KEY, rail ? "closed" : "open")
+    save(TOC_KEY, rail ? "closed" : "open")
   }, [rail])
   return [rail, () => setRail(!rail)] as const
 }
@@ -351,16 +360,27 @@ export function TileNav({ page, tools }: { page: Page; tools: ReactNode }) {
   const tops = entries.filter(e => !e.depth), cur = entries.slice(0, at + 1).filter(e => !e.depth).pop()?.id
   const menu = useRef<HTMLDetailsElement>(null), strip = useRef<HTMLElement>(null)
   useEffect(() => {
-    const away = (e: Event) => { if (menu.current?.open && (e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current.contains(e.target as Node))) menu.current.open = false }
-    addEventListener("pointerdown", away)
-    addEventListener("keydown", away)
-    return () => { removeEventListener("pointerdown", away); removeEventListener("keydown", away) }
+    const away = (e: Event) => {
+      const box = menu.current, esc = e instanceof KeyboardEvent
+      if (!box?.open || (esc ? e.key !== "Escape" : box.contains(e.target as Node))) return
+      if (esc && box.contains(document.activeElement)) box.querySelector("summary")!.focus()
+      box.open = false
+    }
+    const on = ["pointerdown", "keydown", "focusin"]
+    on.forEach(k => addEventListener(k, away))
+    return () => on.forEach(k => removeEventListener(k, away))
   }, [])
   // 大节多到一行放不下时，跟着当前节左右滚动；只滚这一条
   useEffect(() => {
     const a = strip.current?.querySelector<HTMLElement>("[aria-current]"), box = strip.current!
     if (a) box.scrollTo({ left: a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2 })
   }, [cur])
+  // 当前节的底色是单独一块，位置与宽度跟着当前节走
+  useLayoutEffect(() => {
+    const a = strip.current!.querySelector<HTMLElement>("[aria-current]"), mark = strip.current!.querySelector<HTMLElement>("[data-strip-at]")!
+    mark.style.opacity = a ? "1" : "0"
+    if (a) { mark.style.width = a.offsetWidth + "px"; mark.style.translate = a.offsetLeft + "px" }
+  })
   const plain = (s: string) => mdSegments(s).map(x => x.v).join("")
   const pill = "flex min-h-11 items-center rounded-full px-4 whitespace-nowrap"
   return (
@@ -370,7 +390,8 @@ export function TileNav({ page, tools }: { page: Page; tools: ReactNode }) {
         <nav aria-label={t("目录", "Contents")} className="absolute top-full left-0 mt-2 max-h-[70svh] w-[min(26rem,88vw)] overflow-y-auto rounded-3xl bg-card p-4 shadow-2xl" onClick={e => { if ((e.target as Element).closest("a")) menu.current!.open = false }}><TocList entries={entries} active={active} /></nav>
       </details>
       <nav ref={strip} data-toc="strip" aria-label={t("各节", "Sections")} className="relative hidden min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] lg:flex">
-        {tops.map(e => <a key={e.id} href={"#" + e.id} onClick={() => reveal(e.id)} aria-current={e.id === cur ? "location" : undefined} className={cn(pill, e.id === cur ? "bg-foreground font-semibold text-background" : "text-muted-foreground hover:text-foreground")}>{plain(e.label)}</a>)}
+        <span aria-hidden data-strip-at />
+        {tops.map(e => <a key={e.id} href={"#" + e.id} onClick={() => reveal(e.id)} aria-current={e.id === cur ? "location" : undefined} className={cn(pill, "relative", e.id === cur ? "font-semibold text-background" : "text-muted-foreground hover:text-foreground")}><span className="max-w-[18em] truncate">{plain(e.label)}</span></a>)}
       </nav>
       {tools}
     </div>

@@ -1,6 +1,7 @@
-import { useId } from "react"
+import { useEffect, useId, useRef } from "react"
 import { Zoomable } from "@/diagram-tools"
 import { BoxText, Pulses, figWidth, nodeBox, textW } from "@/figures"
+import { motionOn } from "@/motion"
 import { Steps, usePlayback } from "@/playback"
 import { SOFT, STYLE, TILES, type FlowEdge, type FlowNode } from "@/types"
 
@@ -9,7 +10,7 @@ import { SOFT, STYLE, TILES, type FlowEdge, type FlowNode } from "@/types"
    形状按源语法：shape=decision（或标题以 ? / ？ 结尾）六边形，shape=terminal 胶囊，fail 红框。
    线型：主线实线；否 / 失败类标签虚线；回边（目标层级 <= 起点层级）点线；fail 边警示色。 */
 
-const FS: [number, number] = [15, 13], LH: [number, number] = [19, 16], M = 20, R = 10, LBH = 22
+const FS: [number, number] = SOFT ? [16, 14] : [15, 13], LH: [number, number] = SOFT ? [21, 18] : [19, 16], LF = SOFT ? 13.5 : 12, M = 20, R = 10, LBH = SOFT ? 24 : 22
 
 type Pt = { x: number; y: number }
 type LNode = { x: number; y: number }
@@ -42,6 +43,14 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
   const { nodes } = block
   // 逐步播放按源里的节点顺序走；两步以内没有必要播放
   const p = usePlayback(nodes.length, 1600), idx = (id: string) => nodes.findIndex(n => n.id === id)
+  // 走到的节点在屏幕外就滚过去；步进按钮粘在屏幕底部（index.css），不会从手底下移走
+  const box0 = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = SOFT && p.at >= 0 && box0.current?.querySelectorAll("[data-flow-node]")[p.at]
+    if (!el) return
+    const r = el.getBoundingClientRect(), bar = box0.current!.querySelector("[data-steps-bar]")!.getBoundingClientRect()
+    if (r.top < 76 || r.bottom > Math.min(innerHeight, bar.top) - 12) el.scrollIntoView({ block: "center", behavior: motionOn() ? "smooth" : "instant" })
+  }, [p.at])
   const mark = (i: number) => (p.at < 0 ? undefined : i === p.at ? "on" : i < p.at ? "done" : "todo")
   // edges 缺省（旧内容 JSON）：按 nodes 顺序连成单链；写了 edges 就只画写出的边
   const given: FlowEdge[] = block.edges?.length ? block.edges : nodes.slice(1).map((n, i) => ({ from: nodes[i]!.id, to: n.id }))
@@ -64,7 +73,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
   g.setGraph({ rankdir: chain ? "LR" : "TB", nodesep: 40, ranksep: 70, edgesep: 24, marginx: M, marginy: M })
   g.setDefaultEdgeLabel(() => ({}))
   for (const n of nodes) g.setNode(n.id, { width: w, height: h })
-  const lw = (e: FlowEdge) => (e.label ? textW(e.label, 12) + 16 : 0)
+  const lw = (e: FlowEdge) => (e.label ? textW(e.label, LF) + 16 : 0)
   edges.forEach((e, i) => g.setEdge(e.from, e.to, e.label ? { width: lw(e), height: LBH, labelpos: "c" } : {}, String(i)))
   dagre.layout(g)
   const { width: W, height: H } = g.graph()
@@ -74,7 +83,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
   const sw = sketch ? 2 : 1.2
   const mk = (fail: boolean) => uid + (fail ? "-f" : "-n")
   return (
-    <div className="w-full">
+    <div ref={box0} className="w-full">
     <Zoomable caption={block.caption}>
     <div data-flow className="flex w-full justify-center">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" style={{ maxWidth: figWidth(W, H, 0.93) }} role="img" aria-label={`${block.caption}：${edges.map(e => nodes.find(n => n.id === e.from)!.label + " → " + nodes.find(n => n.id === e.to)!.label + (e.label ? "（" + e.label + "）" : "")).join("；")}`}>
@@ -94,6 +103,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
             data-flow-edge data-at={mark(Math.max(idx(e.from), idx(e.to)))} data-i={i} data-from={e.from} data-to={e.to} data-fail={e.fail || undefined} data-neg={neg || undefined} data-back={back || undefined} />
         })}
         <Pulses paths={edges.map((e, i) => roundedPath(g.edge(e.from, e.to, String(i)).points))} />
+        {SOFT && p.fwd && p.at > 0 && edges.map((e, i) => idx(e.to) === p.at && idx(e.from) < p.at && <path key={p.at + "-" + i} data-walk aria-hidden d={roundedPath(g.edge(e.from, e.to, String(i)).points)} pathLength={100} fill="none" stroke="var(--primary)" strokeWidth={6} strokeLinecap="round" />)}
         {nodes.map((n, i) => {
           const p = g.node(n.id), x = p.x - w / 2, y = p.y - h / 2, dec = isDecision(n), c = n.fail ? "var(--destructive)" : stroke
           const shape = dec
@@ -113,7 +123,7 @@ export function FlowSvg({ block }: { block: { caption: string; nodes: FlowNode[]
           return (
             <g key={i} data-edge-label-box>
               <rect x={le.x - bw / 2} y={le.y - LBH / 2} width={bw} height={LBH} rx={LBH / 2} fill="var(--card)" stroke={e.fail ? "var(--destructive)" : "var(--border)"} strokeWidth={1} data-edge-label-rect data-i={i} />
-              <text x={le.x} y={le.y + 4} textAnchor="middle" fontSize={12} data-edge-label data-fail={e.fail || undefined} className={e.fail ? "fill-destructive" : "fill-muted-foreground"}>{e.label}</text>
+              <text x={le.x} y={le.y + 4} textAnchor="middle" fontSize={LF} data-edge-label data-fail={e.fail || undefined} className={e.fail ? "fill-destructive" : "fill-muted-foreground"}>{e.label}</text>
             </g>
           )
         })}

@@ -31,10 +31,13 @@ function sized(o: unknown, z: number, key = ""): unknown {
   const out = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, sized(v, z, k)]))
   return TEXT.has(key) ? { ...out, fontSize: ((out.fontSize as number) ?? 12) * z } : out
 }
+// 阅读风与拼图风：图里的字按正文字号的 0.76 倍算（13–16px），随屏幕与工具栏字号一起变；其余风格是 12px 乘工具栏倍数
+const textScale = () => { const el = document.querySelector("[data-reader]"); return el ? parseFloat(getComputedStyle(el).fontSize) * 0.76 / 12 : zoomLevel() }
 // width：图表容器宽度，用来估算图例会折成几行
-export const buildOption = (b: ChartBlock, width = 0) => { const z = zoomLevel(); return z === 1 ? option(b, width, z) : sized(option(b, width, z), z) as object }
+// height：容器高度，图例放到图下方时用来分配空间
+export const buildOption = (b: ChartBlock, width = 0, height = 288) => { const z = textScale(), o = option(b, width, height, z); return sized(o, z) as object }
 
-function option(b: ChartBlock, width: number, z: number): object {
+function option(b: ChartBlock, width: number, height: number, z: number): object {
   const vs = new Set((b.variant ?? "").split(",").map(s => s.trim()).filter(Boolean))
   const has = (v: string) => vs.has(v)
   const cs = [1, 2, 3, 4, 5].map(k => cssColor("--chart-" + k, "#888"))
@@ -54,13 +57,14 @@ function option(b: ChartBlock, width: number, z: number): object {
   const grid = { left: 8, right: 16, top: 24, bottom: 8, containLabel: true }
   // 图例固定在顶部（ECharts 6 默认落在底部会压住坐标轴文字），有图例时网格上沿让出图例的行数，再给单位文字留一行
   const legend = (on = b.series.length > 1) => on ? { top: 0, textStyle: { color: muted } } : undefined
-  const labelW = (s: string) => [...s].reduce((a, c) => a + (c > "\u2e80" ? 12 : 7), 0) * z + 40
+  const nameW = (s: string) => [...s].reduce((a, c) => a + (c > "\u2e80" ? 12 : 7), 0) * z
+  const labelW = (s: string) => nameW(s) + 40
   const legendRows = width ? Math.max(1, Math.ceil((b.series ?? []).reduce((a, s) => a + labelW(s.label), 0) / width)) : 1
   const gridFor = (lg: boolean) => ({ ...grid, top: (lg ? 32 + 20 * legendRows : 24) * z })
   // 笛卡尔坐标系；horizontal 时类目轴在纵向（首项在最上）
   const cart = (cat: string[], vo: O = {}, horizontal = false, lg = b.series.length > 1): O => ({
-    ...base, grid: horizontal ? { ...gridFor(lg), right: Math.max(40, Math.ceil([...(has("percent") ? "%" : b.unit || "")].length * 12) + 8) } : gridFor(lg), legend: legend(lg),
-    ...(horizontal ? { yAxis: catAxis(cat, { inverse: true }), xAxis: valAxis(vo) } : { xAxis: catAxis(cat), yAxis: valAxis(vo) }),
+    ...base, grid: horizontal ? { ...gridFor(lg), right: Math.max(40, Math.ceil([...(has("percent") ? "%" : b.unit || "")].length * 12) + 20) } : gridFor(lg), legend: legend(lg),
+    ...(horizontal ? { yAxis: catAxis(cat, { inverse: true, ...(width && Math.max(...cat.map(nameW)) > width * 0.38 ? { axisLabel: { color: muted, width: width * 0.38, overflow: "break" } } : {}) }), xAxis: valAxis(vo) } : { xAxis: catAxis(cat), yAxis: valAxis(vo) }),
   })
   const firstRow = () => b.data[0] ?? {}
   const bySeries = () => b.series.map(s => ({ name: s.label, value: Number(firstRow()[s.key]) || 0 }))
@@ -97,10 +101,20 @@ function option(b: ChartBlock, width: number, z: number): object {
       }
       const item = b.data.length === 1 && b.series.length > 1
       const data = item ? bySeries() : b.data.map(d => ({ name: String(d.stage), value: Number(d[b.series[0].key]) || 0 }))
-      const half = has("half")
+      const half = has("half"), gap = thick ? { itemStyle: { borderColor: cssColor("--card", "#fff"), borderWidth: 3 } } : {} // 各块之间留缝，不只靠颜色区分
       const rose = has("rose-radius") ? "radius" : has("rose-area") ? "area" : undefined
+      // 环两侧放不下名称时（手机、名称很长），改成图下方的图例，连数值一起写
+      if (width && width / 2 - 0.34 * Math.min(width, height) - 30 < Math.max(...data.map(d => nameW(d.name)))) {
+        const text = (n: string) => n + "  " + (data.find(d => d.name === n)?.value ?? "") + (b.unit ? " " + b.unit : "")
+        let rows = 1, x = 0
+        for (const d of data) { const w = Math.min(width, labelW(text(d.name)) + 10); if (x && x + w > width) { rows++; x = 0 } x += w }
+        const lh = Math.min(rows * 24 * z + 8, height * 0.5), h = height - lh, r = (half ? Math.min(width / 2, h * 0.8) : Math.min(width, h) / 2) * 0.9
+        return { color: cs, textStyle: { color: fg }, tooltip: {},
+          legend: { bottom: 0, left: "center", type: rows * 24 * z + 8 > lh ? "scroll" : "plain", itemWidth: 14, formatter: text, textStyle: { color: muted, width: width - 60, overflow: "truncate" } },
+          series: [{ type: "pie", radius: [donut ? r * 0.56 : 0, r], center: ["50%", half ? h * 0.9 : h / 2], label: { show: false }, data, ...gap, ...(half ? { startAngle: 180, endAngle: 360 } : {}), ...(rose ? { roseType: rose } : {}) }] }
+      }
       return { color: cs, textStyle: { color: fg }, tooltip: {}, series: [{
-        type: "pie", radius: donut ? ["38%", half ? "78%" : "68%"] : half ? "78%" : "68%", label: { color: muted }, data,
+        type: "pie", radius: donut ? ["38%", half ? "78%" : "68%"] : half ? "78%" : "68%", label: { color: muted }, data, ...gap,
         ...(half ? { center: ["50%", "70%"], startAngle: 180, endAngle: 360 } : {}), ...(rose ? { roseType: rose } : {}),
       }] }
     }

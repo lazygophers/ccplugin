@@ -80,7 +80,7 @@ export function DiagramTools({ svg: getSvg, caption, background }: { svg: () => 
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png(svgImage(svg), background) })])
       setCopyStatus(t("图片已复制", "Image copied"))
     } catch {
-      setCopyStatus(t("复制失败", "Copy failed"))
+      setCopyStatus(t("没复制成，请改用截图", "Not copied: take a screenshot instead"))
     }
   }
 

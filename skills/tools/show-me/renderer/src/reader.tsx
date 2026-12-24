@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useRef } from "react"
 import { MetaLine, sameDay, WmImg } from "@/chrome"
 import { ChartTabs, DataTable } from "@/data-table"
-import { Code, CodePanes, DiffView, Graph, Spark, StackFig, Wireframe, cellMono, circled } from "@/figures"
+import { Code, CodePanes, DiffView, Graph, Spark, StackFig, Wireframe, cellMono, circled, textW } from "@/figures"
 import { FlowSvg } from "@/flow"
-import { CellText, Embed, END_ID, Evidence, Fold, Heading, HtmlFragment, InlineText, MathView, Phrase, SectionGrid, SourceRef, anchor, depthOf, endAt, firstSentence, kpis, pointOf, secId, sections, type Item } from "@/layout"
+import { Embed, END_ID, Evidence, Fold, HeadText, Heading, HtmlFragment, InlineText, MathView, Phrase, SectionGrid, SourceRef, anchor, depthOf, endAt, firstSentence, kpis, pointOf, secId, sections, type Item } from "@/layout"
 import { MermaidView } from "@/mermaid"
 import { t } from "@/lang"
 import { motionOn } from "@/motion"
@@ -37,7 +37,7 @@ function Figure({ label, title, point, children, note, flush }: { label?: string
   const px = TILES ? "px-5 sm:px-8" : "px-5"
   return (
     <figure className={"relative overflow-clip bg-card " + (TILES ? "h-full rounded-[1.75rem]" : "rounded-xl border")}>
-      {(label || title || point) && <figcaption className={"flex flex-wrap items-baseline gap-x-3 font-semibold " + px + (TILES ? " pt-6 pb-4" : " py-3 text-[0.9em]")}>{label && <span className="text-primary">{label}</span>}<span>{title}</span>{point && <p data-point className="w-full pt-1 text-[1.11em] font-normal"><InlineText text={point} /></p>}</figcaption>}
+      {(label || title || point) && <figcaption className={"flex flex-wrap items-baseline gap-x-3 " + px + (TILES ? " pt-6 pb-4 " + (point ? "text-[0.9em] text-muted-foreground" : "font-semibold") : " py-3 text-[0.9em] font-semibold")}>{label && <span className="font-semibold text-primary">{label}</span>}<span>{title}</span>{point && <p data-point className={"w-full pt-1 " + (TILES ? "text-[1.3em] leading-normal! font-semibold text-foreground text-balance!" : "text-[1.11em] font-normal")}>{TILES ? <Phrase text={point} /> : <InlineText text={point} />}</p>}</figcaption>}
       <div className={flush ? "" : px + (TILES ? " pb-7" : " pb-5") + (label || title || point ? "" : " pt-5")}>{children}</div>
       {note && <p data-note className={px + " py-3 text-[0.9em] text-muted-foreground" + (flush ? "" : " border-t")}><InlineText text={note} /></p>}
     </figure>
@@ -66,7 +66,7 @@ export function blockOf(page: Page) {
       case "heading": return null
       case "paragraph": if (lead) {
         const [first, rest] = firstSentence(b.text)
-        return <p className={TILES ? "text-[1.05em]" : "text-[1.12em]"}><Evidence v={b.evidence} /><span data-lead data-mark={TILES ? undefined : ""} className={TILES ? "mb-3 block text-[1.32em] font-semibold text-balance" : "font-semibold"}><InlineText text={first} /></span><InlineText text={rest} /></p>
+        return <p className={TILES ? "" : "text-[1.12em]"}><Evidence v={b.evidence} /><span data-lead data-mark={TILES ? undefined : ""} className={TILES ? "mb-3 block text-[1.4em] leading-normal font-semibold text-balance" : "font-semibold"}>{TILES ? <Phrase text={first} /> : <InlineText text={first} />}</span><InlineText text={rest} /></p>
       }
       return <p><Evidence v={b.evidence} /><InlineText text={b.text} /></p>
       case "html": return <HtmlFragment html={b.html} />
@@ -161,7 +161,7 @@ export function ReaderPage({ page }: { page: Page }) {
           <div key={k.label} data-spark className="flex flex-col gap-1">
             <span className="text-[0.85em] text-muted-foreground">{k.label}</span>
             <span className="flex flex-wrap items-end justify-between gap-x-2">
-              <span className="whitespace-nowrap text-[2.4em] leading-tight font-semibold tabular-nums">{k.value}<span className="ml-1 text-[0.45em] font-normal text-muted-foreground">{k.unit}</span></span>
+              <span className={"leading-tight font-semibold tabular-nums " + (textW(k.value, 1) + textW(k.unit ?? "", 0.45) > 6 ? "text-[1.5em]" : "text-[2.4em]")}>{k.value}<span className="ml-1 text-[0.45em] font-normal text-muted-foreground">{k.unit}</span></span>
               {k.spark && k.sparkLabel && <span className="mb-1 flex flex-col items-start text-[0.75em] text-muted-foreground"><Spark values={k.spark} className="h-8 w-20" />{k.sparkLabel}</span>}
             </span>
             <span className="text-[0.85em] text-muted-foreground"><InlineText text={k.note} /></span>
@@ -175,7 +175,7 @@ export function ReaderPage({ page }: { page: Page }) {
           <section id={secId(si)} className={"flex flex-col gap-7 " + anchor}>
             <Fold s={s} className="mt-6 flex flex-col gap-7" head={s.title && (
               <Heading n={s.n} className={"flex items-baseline gap-3 font-heading leading-snug " + (s.part ? "text-[1.9em] font-bold" : depthOf(s.n) ? "text-[1.25em] font-semibold" : "text-[1.6em] font-semibold")}>
-                {s.n ? <span className="text-primary tabular-nums">{s.n}</span> : null}<span><CellText text={s.title} /></span>{!depthOf(s.n) && <span aria-hidden data-rule />}
+                {s.n ? <span className="text-primary tabular-nums">{s.n}</span> : null}<span><HeadText text={s.title} /></span>{!depthOf(s.n) && <span aria-hidden data-rule />}
               </Heading>)}>
               {s.items.map(it => <div key={it.i} data-block={it.b.type}>{pointOf(it.b) && !FRAMED.has(it.b.type) && <p data-point className="mb-3"><InlineText text={pointOf(it.b)} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <Refs refs={page.references} />}

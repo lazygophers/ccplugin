@@ -30,6 +30,10 @@
     --mint: #c4f2df;
     --mark: oklch(0.9 0.13 95);
     --tint: 0.93 0.05;
+    /* 图里的角色：判断用浅黄，时序图的角色用浅蓝 */
+    --ask: #fff0b8;
+    --ask-line: #8a6200;
+    --soft: #e3ebff;
     --chart-1: #1d5bff;
     --chart-2: #f2592a;
     --chart-3: #0b9b74;
@@ -60,6 +64,9 @@
         --mint: #143c31;
         --mark: oklch(0.5 0.09 90);
         --tint: 0.29 0.045;
+        --ask: #3a2f0c;
+        --ask-line: #f2bd4b;
+        --soft: #1d2b50;
         --chart-1: #6c98ff;
         --chart-2: #ff8156;
         --chart-3: #4fcfa5;
@@ -70,13 +77,20 @@
         --math-3: #7fe0bd;
         --math-4: #ffcf6a;
         --math-5: #ffa3c5;
-        --code-bg: #171c25;
+        --code-bg: #101a33;
+        --code-com: #adbace;
         --diff-add: #7fe0bd;
         --diff-add-bg: #4fcfa52e;
         --diff-del: #ffa08a;
         --diff-del-bg: #ff81562e;
     }
 }
+/* 键盘移到固定横栏下面的内容时，让出横栏的高度 */
+:root[data-style="tiles"] { scroll-padding-top: calc(var(--sticky) + 12px); }
+[data-tiles] [data-flow-node][data-decision]:not([data-fail], [data-at]) > g { fill: var(--ask); stroke: var(--ask-line); }
+[data-style="tiles"] ::selection { background: color-mix(in srgb, var(--primary) 35%, transparent); }
+/* 系统高对比度模式会去掉底色：色块与当前节改用边线 */
+@media (forced-colors: active) { [data-tiles] :is(figure, [data-hero], [data-kpi], [data-callout], .bg-card), [data-strip-at] { border: 1px solid; } }
 /* 蓝色大块与彩色数字块：块内文字、链接、分隔线一起换色 */
 [data-hero] { --foreground: #fff; --muted-foreground: #fff; background: var(--hero); color: #fff; }
 [data-kpi] { background: var(--card); }
@@ -88,15 +102,38 @@
 [data-tiles] figure pre { padding: 0 1.25rem 1.5rem; }
 @media (min-width: 640px) { [data-tiles] figure pre { padding-inline: 2rem; } }
 [data-tiles] [data-block="math"] figure { background: var(--mint); }
-[data-tiles] [data-block="math"] figure:not(:has(figcaption)) { display: grid; align-items: center; }
+[data-tiles] [data-block="math"] figure:not(:has(figcaption)) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
 @media (min-width: 640px) { [data-tiles] figure table[data-cards] :is(th, td):first-child { padding-left: 2rem; } }
 [data-tiles] code:not(pre code, [data-embed-name] code) { padding: 0.1em 0.4em; border-radius: 0.4em; background: color-mix(in srgb, currentColor 9%, transparent); font-size: 0.92em; }
 [data-tiles] figure > div > [data-copyrow] { top: 1.1rem; right: 1.25rem; }
 /* 嵌入文档里的图框已经在色块里：不再叠一层底色，靠细线区分 */
 [data-tiles] [data-embed] figure:not([data-block="code"] figure, [data-block="codes"] figure, [data-block="diff"] figure, [data-block="math"] figure) { box-shadow: inset 0 0 0 1px var(--border); }
 [data-tiles] [data-embed] figure { border-radius: 1.25rem; }
-/* 数字块：指上去轻轻抬起 */
-@media (hover: hover) { [data-tiles] [data-kpi] { transition: translate 0.35s var(--ease); } [data-tiles] [data-kpi]:hover { translate: 0 -4px; } }
+/* 数字块：指上去轻轻抬起；抬起后下方仍算在块内，指针停在边缘时不来回抖 */
+[data-tiles] [data-kpi] { position: relative; }
+@media (hover: hover) { [data-motion="on"] [data-tiles] [data-kpi] { transition: translate 0.35s var(--ease); } [data-motion="on"] [data-tiles] [data-kpi]:hover { translate: 0 -4px; } [data-tiles] [data-kpi]:hover::after { content: ""; position: absolute; inset: 100% 0 -4px; } }
+/* 数字的出处：整块可点；正文里同一个数标黄，正在看的那一处更深 */
+[data-kpi]:has([data-trace]) { cursor: pointer; }
+[data-trace]::after { content: ""; position: absolute; inset: 0; border-radius: 1.75rem; }
+[data-trace]:focus-visible { outline: none !important; }
+[data-trace]:focus-visible::after { outline: 2px solid var(--foreground); outline-offset: 2px; }
+[data-trace-bar] { outline: 1px solid var(--border); }
+::highlight(trace) { background-color: color-mix(in srgb, #ffd43d 45%, transparent); }
+::highlight(trace-now) { background-color: #ffd43d; color: #10151f; }
+/* 打开页面时数字依次上移到位；从第一帧就看得见，显示的始终是最终数值 */
+[data-roll] > span { display: inline-block; animation: tile-roll 0.7s var(--ease) calc(var(--i) * 0.06s) both; }
+@keyframes tile-roll { from { transform: translateY(0.12em); } }
+/* 横栏：当前节的底色在各节之间滑动 */
+[data-motion="on"] [data-toc="strip"] a { transition: color 0.15s; }
+[data-motion="on"] [data-toc="strip"] a[aria-current] { transition-delay: 0.12s; }
+[data-strip-at] { position: absolute; inset-block: 0; left: 0; border-radius: 9999px; background: var(--foreground); transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1), width 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s; }
+/* 目录与工具的弹层从按钮处展开 */
+[data-tilenav] :is([data-tools], details > nav) { transform-origin: top left; animation: tile-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+[data-tilenav] [data-tools] { transform-origin: top right; }
+/* 深色下弹层与下面的色块同色，靠细线分开 */
+[data-tilenav] :is([data-tools], details > nav) { outline: 1px solid var(--border); }
+@keyframes tile-pop { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
+@media print { [data-roll] > span { animation: none; } }
 [data-style="tiles"] :is(button, [data-tilenav] :is(summary, nav > a)) { border-radius: 9999px; }
 [data-style="tiles"] [data-tools] button { border-radius: 0.75rem; }
 [data-style="tiles"] [data-toolbar] > button { min-height: 2.75rem; }

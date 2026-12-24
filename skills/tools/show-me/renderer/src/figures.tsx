@@ -143,7 +143,7 @@ export const Pulses = ({ paths }: { paths: string[] }) => SOFT && paths.map((d, 
 
 // 科研风 / 程序员风 / 阅读风有向图：科研风细线框，程序员风绿色框线、卡片底色
 export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "reader" | "terminal" }) {
-  const box = nodeBox(block.nodes, { minW: 120, maxW: 260, h: H, fs: [15, 12], lh: [19, 16], pad: 12 })
+  const fs: [number, number] = SOFT ? [16, 14] : [15, 12], box = nodeBox(block.nodes, { minW: 120, maxW: 260, h: H, fs, lh: SOFT ? [21, 18] : [19, 16], pad: 12 })
   const [ref, cw] = useWidth<HTMLDivElement>()
   const g = fitGraph(block, box.w, box.h, 64, 28, cw, 1)
   const stroke = { paper: "var(--foreground)", reader: "var(--muted-foreground)", terminal: "var(--primary)" }[style]
@@ -160,13 +160,13 @@ export function Graph({ block, style }: { block: GraphBlock; style: "paper" | "r
       {g.edges.map((e, i) => <path key={i} d={e.d} fill="none" stroke={stroke} strokeWidth={1.2} markerEnd={`url(#${id})`} />)}
       <Pulses paths={g.edges.map(e => e.d)} />
       {g.edges.map((e, i) => e.label && (
-        <text key={i} x={e.mx} y={e.bend || e.tb ? e.my + 4 : e.my - 6} dx={e.bend || e.tb ? 8 : 0} textAnchor={e.bend || e.tb ? "start" : "middle"} fontSize={12} className="fill-muted-foreground">{e.label}</text>
+        <text key={i} x={e.mx} y={e.bend || e.tb ? e.my + 4 : e.my - 6} dx={e.bend || e.tb ? 8 : 0} textAnchor={e.bend || e.tb ? "start" : "middle"} fontSize={SOFT ? 13.5 : 12} className="fill-muted-foreground">{e.label}</text>
       ))}
       {block.nodes.map((n, i) => (
         <g key={n.id}>
           <rect x={g.pos[i].x} y={g.pos[i].y} width={box.w} height={box.h} rx={{ paper: 2, reader: 12, terminal: 0 }[style]}
             fill={style === "terminal" ? "var(--card)" : "var(--background)"} stroke={stroke} strokeWidth={1} />
-          <BoxText b={box} i={i} cx={g.pos[i].x + box.w / 2} y={g.pos[i].y} y0={box.detail[i].length ? 28 : box.h / 2 + 5 - (box.label[i].length - 1) * box.lh[0] / 2} gap={20} fs={[15, 12]}
+          <BoxText b={box} i={i} cx={g.pos[i].x + box.w / 2} y={g.pos[i].y} y0={box.detail[i].length ? 28 : box.h / 2 + 5 - (box.label[i].length - 1) * box.lh[0] / 2} gap={20} fs={fs}
             labelProps={{ className: "fill-foreground", fontWeight: style === "paper" ? 500 : 600 }} detailProps={{ className: "fill-muted-foreground" }} />
         </g>
       ))}
@@ -210,11 +210,12 @@ export function CopyButton({ text, label, className = "rounded border border-cur
   const [ok, setOk] = useState<boolean>()
   const timer = useRef(0)
   const copy = async () => {
-    setOk(await copyText(text()))
+    const done = await copyText(text())
+    setOk(done)
     clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setOk(undefined), 2000)
+    timer.current = window.setTimeout(() => setOk(undefined), done ? 2000 : 6000)
   }
-  return <button type="button" className={className} onClick={copy} aria-live="polite" {...rest}>{ok === undefined ? label : ok ? t("已复制", "Copied") : t("复制失败", "Copy failed")}</button>
+  return <button type="button" className={className} onClick={copy} aria-live="polite" {...rest}>{ok === undefined ? label : ok ? t("已复制", "Copied") : t("没复制成，请手动选中", "Not copied: select it by hand")}</button>
 }
 const CopyRow = ({ items }: { items: [label: string, text: string][] }) => <div data-copyrow={items.length} className="flex flex-wrap justify-end gap-2 bg-(--code-bg) px-2 pt-2">{items.map(([label, text]) => <CopyButton key={label} text={() => text} label={label} />)}</div>
 

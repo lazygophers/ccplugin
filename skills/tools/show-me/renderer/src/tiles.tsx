@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useRef } from "react"
+import { Fragment } from "react"
 import { MetaLine, sameDay } from "@/chrome"
 import { Spark, textW } from "@/figures"
-import { CellText, END_ID, Fold, Heading, InlineText, Phrase, TileNav, anchor, depthOf, endAt, kpis, pointOf, secId, sections, type Item, type Section } from "@/layout"
+import { END_ID, Fold, HeadText, Heading, InlineText, Phrase, TileNav, anchor, depthOf, endAt, kpis, pointOf, secId, sections, type Item, type Section } from "@/layout"
 import { contentLang, t } from "@/lang"
-import { motionOn } from "@/motion"
 import { FRAMED, Refs, blockOf, useSeen } from "@/reader"
+import { Trace } from "@/trace"
 import type { Kpi, Page } from "@/types"
 
 /* 拼图风：每样内容一块大圆角色块，像拼图一样铺满整个宽度。开头左边是标题与结论，右边是关键数字；
@@ -12,36 +12,16 @@ import type { Kpi, Page } from "@/types"
 
 const tile = "rounded-[1.75rem] bg-card px-5 py-6 sm:px-8 sm:py-7"
 
-// 数字从 0 数到位，只在打开页面时一次。从第一帧起才改文字：脚本没机会跑时，页面上一直是最终值
-function useCount(value: string) {
-  const ref = useRef<HTMLSpanElement>(null), on = motionOn()
-  useEffect(() => {
-    const m = /^(\D{0,2})(\d[\d,]*)(\.\d+)?(\D{0,3})$/.exec(value), el = ref.current!
-    if (!on || !m) return
-    const end = Number(m[2]!.replace(/,/g, "") + (m[3] ?? "")), digits = (m[3] ?? ".").length - 1, start = performance.now()
-    const show = (v: number) => m[1] + v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: m[2]!.includes(",") }) + m[4]
-    const done = () => { cancelAnimationFrame(id); el.textContent = value }
-    const step = (now: number) => {
-      const p = Math.min(1, (now - start) / 1100)
-      if (p === 1) return done()
-      el.textContent = show(end * (1 - (1 - p) ** 3))
-      id = requestAnimationFrame(step)
-    }
-    let id = requestAnimationFrame(step)
-    addEventListener("beforeprint", done)
-    return () => { removeEventListener("beforeprint", done); done() }
-  }, [value, on])
-  return ref
-}
-
 // 数字按自己的长度定字号，再长也在一行里放得下
 function KpiTile({ k, i, wide }: { k: Kpi; i: number; wide: boolean }) {
-  const ref = useCount(k.value), em = textW(k.value, 1) + textW(k.unit ?? "", 0.3) + 0.3
+  const em = textW(k.value, 1) + textW(k.unit ?? "", 0.3) + 0.3
+  // 填的是一句话而不是数字时，换小字号并允许折行
+  const words = /\p{L}/u.test(k.value) && em > 7
   return (
-    <div data-kpi={i} data-spark className={"flex min-w-0 flex-col justify-between gap-3 rounded-[1.75rem] px-5 py-5 sm:px-7 sm:py-6 " + (wide ? "sm:col-span-2" : "")}>
-      <span>{k.label}</span>
+    <div data-kpi={i} data-spark style={{ "--i": i } as React.CSSProperties} className={"flex min-w-0 flex-col justify-between gap-3 rounded-[1.75rem] px-5 py-5 sm:px-7 sm:py-6 " + (wide ? "sm:col-span-2" : "")}>
+      <span className="flex items-baseline justify-between gap-3"><span>{k.label}</span><Trace k={k} /></span>
       <span className="@container"><span className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <span className="font-extrabold tracking-tight whitespace-nowrap tabular-nums" style={{ fontSize: `clamp(1.6rem, ${(94 / em).toFixed(1)}cqi, 6.5rem)`, lineHeight: 1 }}><span ref={ref}>{k.value}</span>{k.unit && <span className="ml-[0.3em] text-[0.3em] tracking-normal">{k.unit}</span>}</span>
+        <span className={"font-extrabold tracking-tight tabular-nums " + (words ? "" : "whitespace-nowrap")} style={words ? { fontSize: "clamp(1.2rem, 11cqi, 2.4rem)", lineHeight: 1.3 } : { fontSize: `clamp(0.8rem, ${((em > 10 ? 84 : 94) / em).toFixed(1)}cqi, 6.5rem)`, lineHeight: 1 }}><span data-roll><span>{k.value}</span></span>{k.unit && <span className="ml-[0.3em] text-[0.3em] tracking-normal">{k.unit}</span>}</span>
         {k.spark && k.sparkLabel && <span className="flex flex-col items-start text-[0.75em]"><Spark values={k.spark} className="h-8 w-20" />{k.sparkLabel}</span>}
       </span></span>
       {k.note && <span className="text-[0.85em]"><InlineText text={k.note} /></span>}
@@ -121,7 +101,7 @@ export function TilesPage({ page, tools }: { page: Page; tools: React.ReactNode 
               {(page.subtitle || !sameDay(page)) && <p>{[page.subtitle, !sameDay(page) && page.meta.date].filter(Boolean).join(" · ")}</p>}
             </div>
             <div className="flex flex-col gap-4">
-              <p data-headpoint className="text-[22px] font-semibold text-balance! sm:text-[28px]"><Phrase text={page.summary.point} /></p>
+              <p data-headpoint className="text-[22px] font-semibold leading-normal! text-balance! sm:text-[28px]"><Phrase text={page.summary.point} /></p>
               <MetaLine page={page} author className="text-[0.82em]" />
             </div>
           </div>
@@ -145,7 +125,7 @@ export function TilesPage({ page, tools }: { page: Page; tools: React.ReactNode 
           <section id={secId(si)} className={"flex flex-col gap-4 " + (s.title ? depthOf(s.n) ? "pt-5 " : "pt-12 " : "") + anchor}>
             <Fold s={s} className="mt-4 flex flex-col gap-4" head={s.title && (
               <Heading n={s.n} className={"flex items-baseline gap-3 px-1 font-heading leading-snug tracking-tight text-balance " + (s.part ? "text-[2.4em] font-extrabold" : depthOf(s.n) ? "text-[1.35em] font-bold" : "text-[clamp(1.7rem,1.2rem+1.5vw,2.6rem)] font-extrabold")}>
-                {s.n ? <span className="text-primary tabular-nums">{s.n}</span> : null}<span><CellText text={s.title} /></span>
+                {s.n ? <span className="text-primary tabular-nums">{s.n}</span> : null}<span><HeadText text={s.title} /></span>
               </Heading>)}>
               <Grid s={s} block={block} />
               {s.appendix && page.references.length > 0 && <div className={tile}><Refs refs={page.references} /></div>}

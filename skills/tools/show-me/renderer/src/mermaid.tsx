@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react"
 import { cssColor, useThemeTick } from "@/echarts"
 import { DiagramTools } from "@/diagram-tools"
 import { t } from "@/lang"
-import { SOFT, STYLE, type MermaidBlock } from "@/types"
+import { useLib } from "@/libs"
+import { SOFT, STYLE, TILES, type MermaidBlock } from "@/types"
 import { zoomLevel } from "@/zoom"
 
 /* mermaid 图块：运行时读 window.mermaid（CLI 按需内联官方 dist，未装时降级显示源码）。
@@ -24,7 +25,7 @@ const LINE = STYLE === "terminal" || READER ? "--muted-foreground" : "--border"
 export function MermaidView({ block }: { block: MermaidBlock }) {
   const ref = useRef<HTMLPreElement>(null)
   const [renderedSvg, setRenderedSvg] = useState<SVGSVGElement | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState(false), [pending, setPending] = useState(true), ok = useLib("mermaid")
   const tick = useThemeTick(), zoom = zoomLevel()
   useEffect(() => {
     const el = ref.current
@@ -66,7 +67,7 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
         critBkgColor: cssColor("--muted", "#eee"),
         critBorderColor: cssColor("--destructive", "#c33"),
         todayLineColor: cssColor("--primary", "#888"),
-        actorBkg: cssColor("--card", "#222"),
+        actorBkg: cssColor(TILES ? "--soft" : "--card", "#222"),
         activationBkgColor: cssColor("--muted", "#eee"),
         labelBoxBkgColor: cssColor("--card", "#222"),
         noteBkgColor: cssColor("--muted", "#eee"),
@@ -82,7 +83,7 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       if (!svg || !svg.viewBox.baseVal.width || !svg.viewBox.baseVal.height) return
       // 屏幕放不下时整张缩小，不切掉右侧；高图缩到一屏能看全，但不小于 0.8 倍；看字用「放大查看」
       svg.style.width = "100%"
-      svg.dataset.dark = String(document.documentElement.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)
+      svg.dataset.dark = String(getComputedStyle(document.documentElement).colorScheme === "dark" || (document.documentElement.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches))
       const { width: w, height: h } = svg.viewBox.baseVal
       svg.style.maxWidth = `min(${w}px, max(${w * 0.8}px, ${80 * w / h}svh))`
       svg.style.height = "auto"
@@ -95,14 +96,15 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
         setRenderedSvg(null)
         setFailed(true)
       }
-    })
+    }).finally(() => { if (!cancelled) setPending(false) })
     return () => { cancelled = true }
-  }, [block, tick, zoom])
+  }, [block, tick, zoom, ok])
+  const missing = ok && !window.mermaid
   return <>
     <DiagramTools svg={() => renderedSvg} caption={block.caption} background={cssColor("--background", "#fff")} />
-    {(failed || !window.mermaid) && <p role="status" className="py-2 text-sm">{t("图没有画出来，下面是它的文字描述。", "The diagram could not be drawn. Its text source is shown below.")}</p>}
-    {window.mermaid
-      ? <pre ref={ref} data-mermaid="on" role="group" aria-label={block.caption} className="mermaid overflow-auto py-2 print:overflow-visible">{block.code}</pre>
+    {(failed || missing) && <p role="status" className="py-2 text-sm">{t("图没有画出来，下面是它的文字描述。", "The diagram could not be drawn. Its text source is shown below.")}</p>}
+    {!missing
+      ? <pre ref={ref} data-mermaid="on" role="group" aria-label={block.caption} aria-busy={pending} className={"mermaid overflow-auto py-2 print:overflow-visible" + (pending ? " invisible" : "")}>{block.code}</pre>
       : <div data-mermaid="off" className="px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap">{block.code}</div>}
   </>
 }

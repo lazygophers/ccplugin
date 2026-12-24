@@ -7,7 +7,7 @@ import { tmpdir, homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { execFile, spawnSync } from "node:child_process"
 import { createServer } from "node:http"
-import { deflateSync, crc32 } from "node:zlib"
+import { deflateSync, gunzipSync, crc32 } from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { createHash } from "node:crypto"
 import * as sm from "./show-me.mjs"
@@ -551,7 +551,7 @@ test("heading 剥离 Markdown 井号前缀且保留标题层级与正文井号",
   await renderStyles(sb, writeContent(sb, { blocks }), "heading-prefix", (style, _html, _page, dom) => {
     assert.ok(dom)
     const headings = [...dom.matchAll(/<h2\b([^>]*)>([\s\S]*?)<\/h2>/g)]
-    const find = (text: string) => headings.find(m => m[2].includes(text))
+    const find = (text: string) => headings.find(m => m[2].replace(/<[^>]+>/g, "").includes(text)) // 标题里有断行标记
     const prefixed = find("带前缀标题"), plain = find("普通标题")
     assert.ok(prefixed && plain, style)
     assert.doesNotMatch(prefixed[2], /##/, style)
@@ -1155,11 +1155,11 @@ test("chart 块：kind 与 sankey/graph 数据校验、ECharts 按需内联、sk
 
   // kind ≠ bar：三风格内联 echarts（仅 sketch 再带 svg2roughjs），DOM 挂载图表容器
   await renderStyles(sb, writeContent(sb, { blocks: [LINE_CHART] }), "echart", (style, html, page, dom) => {
-    assert.ok(html.includes("EchartsStubMarker"), style + "：echarts 库按需内联")
+    assert.ok(html.includes('data-lib="echarts"'), style + "：echarts 库按需内联")
     if (style === "sketch") {
-      assert.ok(html.includes("S2rStubMarker"), "sketch 额外内联 svg2roughjs")
+      assert.ok(html.includes('data-lib="svg2roughjs"'), "sketch 额外内联 svg2roughjs")
       if (dom) assert.ok(dom.includes('data-rough="on"'), "sketch 手绘转换已执行")
-    } else assert.ok(!html.includes("S2rStubMarker"), style + "：非 sketch 不内联 svg2roughjs")
+    } else assert.ok(!html.includes('data-lib="svg2roughjs"'), style + "：非 sketch 不内联 svg2roughjs")
     if (!dom) return
     assert.ok(dom.includes('data-echarts="on"'), style + "：ECharts 容器挂载")
     assert.ok(!dom.includes("data-chart-fallback"), style + "：装库时不降级")
@@ -1171,13 +1171,13 @@ test("chart 块：kind 与 sankey/graph 数据校验、ECharts 按需内联、sk
     const r2 = run(sb, ["render", f2, "--no-open", "--style", style, "--out", join(sb.root, "bar-" + style + ".html")])
     assert.equal(r2.status, 0, r2.stderr)
     const h2 = readFileSync(join(sb.root, "bar-" + style + ".html"), "utf8")
-    assert.equal(h2.includes("EchartsStubMarker"), want, style + "：bar 内联 echarts 与否")
+    assert.equal(h2.includes('data-lib="echarts"'), want, style + "：bar 内联 echarts 与否")
   }
 
   // 未装 echarts：stderr 提示 + 降级数据表，页面照常生成
   const lb = sandbox({ libless: true })
   await renderStyles(lb, writeContent(lb, { blocks: [LINE_CHART] }), "noech", (style, html, page, dom) => {
-    assert.ok(!html.includes("EchartsStubMarker"), style + "：缺库不内联")
+    assert.ok(!html.includes('data-lib="echarts"'), style + "：缺库不内联")
     if (!dom) return
     assert.ok(dom.includes("data-chart-fallback"), style + "：降级为数据表")
     assert.ok(!dom.includes('data-echarts="on"'), style + "：无图表容器")
@@ -1194,12 +1194,19 @@ test("mermaid 块：code 校验、按需内联三风格渲染（sketch handDrawn
   bad([{ type: "mermaid", caption: "x", code: "  " }], /mermaid 图源不能为空/)
 
   await renderStyles(sb, writeContent(sb, { blocks: [{ type: "mermaid", caption: "流程", point: "两步", code: FLOW_MMD }] }), "mmd", (style, html, page, dom) => {
-    assert.ok(html.includes("MermaidStubMarker"), style + "：mermaid 库按需内联")
+    assert.ok(html.includes('data-lib="mermaid"'), style + "：mermaid 库按需内联")
     if (!dom) return
     assert.ok(dom.includes('data-mermaid="on"'), style + "：mermaid 容器挂载")
     assert.ok(dom.includes('data-mermaid-run="on"'), style + "：mermaid.run 已执行")
     assert.ok(dom.includes(`data-mmd-look="${style === "sketch" ? "handDrawn" : "classic"}"`), style + "：look 跟随风格")
   })
+
+  // 图形库压缩后随页面带着，正文画出来之后才执行，不拖慢第一屏
+  const late = join(sb.root, "late.html")
+  assert.equal(run(sb, ["render", writeContent(sb, { blocks: [{ type: "mermaid", caption: "流程", point: "两步", code: FLOW_MMD }] }), "--no-open", "--style", "tiles", "--out", late]).status, 0)
+  assert.ok(!readFileSync(late, "utf8").includes("MermaidStubMarker"), "页面里只有压缩后的库")
+  if (CHROME) assert.deepEqual(await probe(sb, late, "() => ({ text: window.__textFirst, busy: document.querySelector('[data-mermaid]').getAttribute('aria-busy') })", undefined, undefined, undefined,
+    "let v;Object.defineProperty(window,'mermaid',{get:()=>v,set:x=>{v=x;window.__textFirst=!!document.querySelector('#main h1')}})", true), { text: true, busy: "false" }, "先有正文，后有图")
 
   // 未装 mermaid：stderr 提示 + 降级显示源码，页面照常生成
   const lb = sandbox({ libless: true })
@@ -1207,7 +1214,7 @@ test("mermaid 块：code 校验、按需内联三风格渲染（sketch handDrawn
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stderr, /mermaid 未安装/)
   const nh = readFileSync(join(lb.root, "nommd.html"), "utf8")
-  assert.ok(!nh.includes("MermaidStubMarker"), "缺库页面不含内联库")
+  assert.ok(!nh.includes('data-lib="mermaid"'), "缺库页面不含内联库")
   assert.ok(nh.includes("flowchart LR"), "图源仍注入页面数据")
 })
 
@@ -1293,7 +1300,7 @@ test("flow + graph 页面：不含 mermaid 库、体积 < 1.5MB，DOM 有 svg �
   const sb = sandbox()
   const f = writeContent(sb, FG_CONTENT)
   await renderStyles(sb, f, "fg", async (style, html) => {
-    assert.ok(!html.includes("MermaidStubMarker"), style + "：未内联 mermaid 库")
+    assert.ok(!html.includes('data-lib="mermaid"'), style + "：未内联 mermaid 库")
     assert.ok(Buffer.byteLength(html) < 1_500_000, style + "：体积 " + Buffer.byteLength(html))
     const x = await probe(sb, join(sb.root, "fg-" + style + ".html"), FG_FN)
     assert.ok(x, style + "：未取到探针结果")
@@ -1779,7 +1786,7 @@ test("chart 样例：三风格各渲染 EXIT=0，variant 令 bar 改走 ECharts�
   for (const [variant, want] of [[undefined, false], ["stacked", true]] as [string | undefined, boolean][]) {
     const r = run(sb, ["render", bar(variant), "--no-open", "--style", "paper", "--out", join(sb.root, "barv.html")])
     assert.equal(r.status, 0, r.stderr)
-    assert.equal(readFileSync(join(sb.root, "barv.html"), "utf8").includes("EchartsStubMarker"), want, "paper bar variant=" + variant)
+    assert.equal(readFileSync(join(sb.root, "barv.html"), "utf8").includes('data-lib="echarts"'), want, "paper bar variant=" + variant)
   }
 })
 
@@ -1844,8 +1851,10 @@ const extOf = (b: Record<string, unknown>): string | undefined => [b.kind + ":" 
 test("扩展图表按需内联：页面只含用到的扩展包（按 dist 文件全文判定），无扩展图表的页面一个也不含；包文件缺失时降级提示不失败", { skip: !existsSync(ECHARTS_DIST) && "缺 renderer/dist/lib-echarts.js" }, () => {
   const sb = sandbox()
   const libText = (key: string): string => readFileSync(join(NM_DIR, "dist", "lib-" + sm.CHART_EXT[key] + ".js"), "utf8")
-  const present = (html: string): string[] => EXT_ALL.filter(k => html.includes(libText(k)))
-  const marks = (html: string): number => html.split("showme-ext:").length - 1
+  // 库以 gzip + base64 写在 data-lib 标签里，解开后再比对全文
+  const unpack = (html: string): string => [...html.matchAll(/ data-lib="[^"]+">([^<]*)</g)].map(m => gunzipSync(Buffer.from(m[1], "base64")).toString()).join("\n")
+  const present = (html: string): string[] => { const libs = unpack(html); return EXT_ALL.filter(k => libs.includes(libText(k))) }
+  const marks = (html: string): number => unpack(html).split("showme-ext:").length - 1
   const render = (blocks: unknown[], style = "paper", env: Record<string, string> = { SHOW_ME_LIB_DIR: NM_DIR }) => {
     const f = writeContent(sb, { blocks: [{ type: "heading", text: "样例" }, ...blocks] })
     const out = join(sb.root, "ext-" + Math.random().toString(36).slice(2) + ".html")
@@ -2360,6 +2369,84 @@ test("阅读风评审修复：改动对比左右配对、打印展开附录、�
 })
 
 // ---------- 公式、嵌入的 Markdown、突出代码行、逐步播放 ----------
+// ---------- 坏数据、长内容与打印 ----------
+const LONG_WORD = "AnExtremelyLongIdentifierWithoutAnyBreak_".repeat(4)
+test("一处出错只影响那一处：本地存储被禁、地址写坏、图画不出来、数据不完整时，页面不空白", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox(), out = join(sb.root, "safe.html")
+  assert.equal(run(sb, ["render", writeContent(sb, { blocks: [{ type: "heading", text: "节" }, { type: "paragraph", text: "正文还在。" }, LINE_CHART] }), "--no-open", "--style", "tiles", "--out", out]).status, 0)
+  const look = "() => ({ text: document.getElementById('root').innerText.includes('正文还在'), table: !!document.querySelector('[data-chart-fallback]') })"
+  const at = (pre: string) => probe(sb, out, look, undefined, undefined, undefined, pre, true)
+  assert.deepEqual(await at("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('denied','SecurityError')}})"), { text: true, table: false }, "本地存储被禁")
+  assert.deepEqual(await at("history.replaceState(null,'','#%E0%A4')"), { text: true, table: false }, "地址里的节名写坏")
+  assert.deepEqual(await at("Object.defineProperty(window,'showmeOption',{get:()=>()=>{throw new Error('boom')},set(){}})"), { text: true, table: true }, "图画不出来时显示数据表")
+  const cut = join(sb.root, "cut.html"), html = readFileSync(out, "utf8")
+  writeFileSync(cut, html.replace(/(id="page-data">)([\s\S]{200})[\s\S]*?(<\/script>)/, (_, a, b, c) => a + b + c))
+  assert.match(await probe(sb, cut, "() => document.getElementById('root').innerText"), /数据不完整/)
+})
+
+test("长内容不撑破页面：没有空格的长串、文字型数字块、宽表、长图例；打印用浅色", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox(), cols = ["编号", "名称", "三", "四", "五", "六", "七", "八"]
+  const file = writeContent(sb, { title: LONG_WORD, kpis: [{ label: "状态", value: "尚未确认是否会再次复现" }, { label: LONG_WORD, value: "1,234,567,890.12", unit: "元人民币" }], blocks: [
+    { type: "heading", text: LONG_WORD }, { type: "paragraph", text: LONG_WORD },
+    { type: "table", caption: "宽表", point: "p", columns: cols, rows: [["R-1", LONG_WORD, "✓ 正常", ...Array(5).fill("需要在上线前再次确认的说明")]] },
+    { type: "callout", tone: "warn", title: LONG_WORD, body: LONG_WORD }, { type: "timeline", events: [{ time: "今天", text: LONG_WORD }] }] })
+  for (const style of sm.STYLES) for (const size of ["500,844", "1100,900"]) {
+    const out = join(sb.root, "long-" + style + ".html")
+    assert.equal(run(sb, ["render", file, "--no-open", "--lint", "off", "--style", style, "--out", out]).status, 0)
+    const x = await probe(sb, out, "() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth, stick: getComputedStyle(document.querySelector('table[data-cards] td')).position })", size)
+    assert.ok(x.over <= 0, style + "/" + size + "：横向溢出 " + x.over)
+    if (size.startsWith("1100")) assert.equal(x.stick, style === "tiles" || style === "reader" ? "sticky" : "static", style + "：宽表第一列")
+  }
+  assert.match(readFileSync(join(sb.root, "long-tiles.html"), "utf8"), /@media not print\s*\{/, "深色变量不用于打印")
+})
+
+test("动效：走一步光点先沿连线走到；数字始终是最终值；动效关闭时没有位移、保留变色；走到的节点在屏幕内", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox(), out = join(sb.root, "motion.html"), ids = [..."abcdefghijkl"]
+  const file = writeContent(sb, { kpis: [{ label: "人数", value: "1,900" }, { label: "等待", value: "8.4" }], blocks: [{ type: "heading", text: "节" }, { type: "flow", caption: "长流程", point: "p", nodes: ids.map(id => ({ id, label: "第" + id + "步", detail: "说明" })) }] })
+  const fn = "async () => { const q = s => document.querySelector(s), next = q('[data-step=next]'), w = ms => new Promise(r => setTimeout(r, ms)); const kpi = q('[data-roll]').textContent; next.click(); await w(50); next.click(); await w(50); const walk = document.querySelectorAll('[data-walk]').length, anim = getComputedStyle(q('[data-walk]')).animationName, css = getComputedStyle(next).transitionProperty; document.querySelectorAll('[data-flow-node]').forEach(n => { n.style.transition = 'none' }); const dim = [getComputedStyle(q('[data-flow-node][data-at=todo]')).opacity, getComputedStyle(q('[data-flow-node][data-at=todo] text')).opacity].join(); q('[data-step=prev]').click(); await w(50); const back = document.querySelectorAll('[data-walk]').length; for (let i = 0; i < 10; i++) { next.click(); await w(50) } await w(900); const r = q('[data-flow-node][data-at=on]').getBoundingClientRect(), b = q('[data-steps-bar]').getBoundingClientRect(); return { dim, kpi, back, walk, anim, css, seen: r.top >= 60 && r.bottom <= b.top && b.bottom <= innerHeight } }"
+  for (const style of ["tiles", "reader"]) for (const on of ["on", "off"]) {
+    assert.equal(run(sb, ["render", file, "--no-open", "--style", style, "--out", out]).status, 0)
+    const x = await probe(sb, out, style === "tiles" ? fn : fn.replace("q('[data-roll]').textContent", "'1,900'"), "1280,800", 1500, 8000, "localStorage.setItem('showme-motion','" + on + "')", true), at = style + "/" + on + "："
+    assert.ok(x && !x.error, at + JSON.stringify(x))
+    assert.deepEqual([x.kpi, x.walk, x.back, x.anim], ["1,900", 1, 0, on === "on" ? "flow-walk" : "none"], at)
+    assert.equal(x.dim, "1,1", at + "没走到的节点只淡化线框，文字不变淡")
+    // 动效开时是平滑滚动，虚拟时钟下不会推进，只在关闭时核对落点
+    if (on === "off") assert.ok(x.seen, at + "走到的节点在屏幕内，按钮不挡住它")
+    assert.equal(/scale|transform|translate/.test(x.css), on === "on", at + "按钮过渡 " + x.css)
+  }
+})
+
+test("手绘风的统计图转绘的是画完的图：环形图的环要在", { skip: !(existsSync(CHROME) && existsSync(ECHARTS_DIST)) && "未找到 Chrome 或 lib-echarts.js" }, async () => {
+  const sb = sandbox(), out = join(sb.root, "rough.html"), donut = { type: "chart", caption: "环", unit: "人", kind: "donut", point: "p", series: [{ key: "n", label: "人数" }], data: [{ stage: "甲", n: 6 }, { stage: "乙", n: 4 }] }
+  const r = spawnSync(process.execPath, [CLI, "render", writeContent(sb, { blocks: [donut] }), "--no-open", "--style", "sketch", "--out", out], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+  const h = await probe(sb, out, "() => Math.max(...[...document.querySelectorAll('[data-rough] path')].map(p => p.getBBox().height))", undefined, 2500, 6000)
+  assert.ok(h > 100, "最高的一笔只有 " + h + "px")
+})
+
+test("字号与断行：图表、流程图、改动对比的字不小于下限；「的」不落到行首；数字列靠右", { skip: !(existsSync(CHROME) && existsSync(ECHARTS_DIST)) && "未找到 Chrome 或 lib-echarts.js" }, async () => {
+  const sb = sandbox(), out = join(sb.root, "type.html")
+  const file = writeContent(sb, { title: "晚高峰结账排队的原因与处理方案", kpis: [{ label: "甲", value: "1" }, { label: "乙", value: "2" }], blocks: [{ type: "heading", text: "节" }, LINE_CHART,
+    { type: "flow", caption: "流程", point: "p", nodes: [{ id: "a", label: "甲", detail: "说明" }, { id: "b", label: "乙", detail: "" }, { id: "c", label: "丙", detail: "" }], edges: [{ from: "a", to: "b", label: "是" }, { from: "a", to: "c", label: "否" }] },
+    { type: "diff", caption: "改动", point: "p", before: "a", after: "b" }, { type: "table", caption: "表", point: "p", columns: ["时间", "排队数"], rows: [["21:40", "1240"], ["21:52", "980"]] }] })
+  const r = spawnSync(process.execPath, [CLI, "render", file, "--no-open", "--style", "tiles", "--out", out], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+  const fn = "() => { const px = s => Math.min(...[...document.querySelectorAll(s)].map(e => parseFloat(getComputedStyle(e).fontSize) * (e.closest('svg') ? e.getScreenCTM().a : 1))); const h = document.querySelector('h1'), tops = new Map(), w = document.createTreeWalker(h, 4); let n; while (n = w.nextNode()) { const g = document.createRange(); for (let i = 0; i < n.data.length; i++) { g.setStart(n, i); g.setEnd(n, i + 1); const t = Math.round(g.getBoundingClientRect().top); if (!tops.has(t) && g.getBoundingClientRect().width) tops.set(t, n.data[i]) } } return { chart: px('[data-echarts] text'), flow: px('[data-flow] text'), diff: px('[data-diff]'), first: [...tops.values()], align: getComputedStyle(document.querySelectorAll('tbody td')[1]).textAlign } }"
+  const x = await probe(sb, out, fn, "1440,900", 2500, 6000)
+  assert.ok(x.chart >= 13 && x.flow >= 12 && x.diff >= 13, JSON.stringify(x))
+  assert.ok(x.first.length > 1 && !x.first.includes("的"), "各行首字 " + x.first)
+  assert.equal(x.align, "right")
+})
+
+test("关键数字的出处：千分位算同一个数、18.4 不算 8.4；逐处走、Esc 回到数字；正文没写到的不出现", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox(), out = join(sb.root, "trace.html")
+  const file = writeContent(sb, { kpis: [{ label: "人数", value: "1900", unit: "人" }, { label: "等待", value: "8.4", unit: "秒" }, { label: "没写到", value: "77", unit: "%" }], blocks: [
+    { type: "heading", text: "从 8.4 秒说起" }, { type: "paragraph", text: "每晚 1,900 人受影响，18.4 秒不是这个数。等待 8.4 秒。" }, { type: "table", caption: "表", point: "p", columns: ["甲", "乙"], rows: [["8.4 秒", "1900 人"]] }] })
+  assert.equal(run(sb, ["render", file, "--no-open", "--style", "tiles", "--out", out]).status, 0)
+  const x = await probe(sb, out, "async () => { const q = s => document.querySelector(s), w = () => new Promise(r => setTimeout(r, 80)), all = [...document.querySelectorAll('[data-trace]')], labels = all.map(b => b.closest('[data-kpi]').dataset.kpi + ':' + b.textContent.match(/\\d+/)[0]); all[1].click(); await w(); const seen = [], now = () => [...CSS.highlights.get('trace-now')].map(r => r + '').join(); for (let i = 0; i < 4; i++) { seen.push(q('[data-trace-bar] p').textContent.match(/第 (\\d)/)[1] + now()); q('[data-trace-next]').click(); await w() } const focus = 'traceNext' in document.activeElement.dataset; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await w(); return { labels, seen, focus, closed: !q('[data-trace-bar]') && document.activeElement === all[1] && !CSS.highlights.get('trace').size } }", undefined, undefined, 8000)
+  assert.deepEqual(x, { labels: ["0:2", "1:3"], seen: ["18.4 秒", "28.4 秒", "38.4 秒", "18.4 秒"], focus: true, closed: true })
+})
+
 test("公式：转成 MathML、符号按说明标号；行内公式只认成对的 $；写错时指出原文", () => {
   const sb = sandbox()
   const f = writeContent(sb, { blocks: [{ type: "heading", text: "公式" }, { type: "paragraph", text: "起始温度 $T_0$，价格 $5 和 $6，套餐 $5/月,$6/年，变量 `$HOME$`。" },
