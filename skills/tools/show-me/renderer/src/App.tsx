@@ -106,7 +106,7 @@ function DevPage({ page }: { page: Page }) {
         </Window>)
       case "embed": return <Embed it={it} render={block} />
       case "diff": return (
-        <Window title={<>{fig(n)}<InlineText text={b.caption} /></>} badge={b.view === "split" ? t("前后对照", "Side by side") : t("改动", "Changes")}>
+        <Window title={<>{t("清单 ", "Listing ") + n + " — "}<InlineText text={b.caption} /></>} badge={b.view === "split" ? t("前后对照", "Side by side") : t("改动", "Changes")}>
           <DiffView block={b} />
           {b.note && <p data-note className="border-t px-4 py-2 text-xs text-muted-foreground">// <InlineText text={b.note} /></p>}
         </Window>)
@@ -167,7 +167,7 @@ function DevPage({ page }: { page: Page }) {
               {/* 层级：节标题 > 本节结论（lead，左竖线、不加框）> 块；point 作块前小号强调行，贴着所属块（自测禁字面井号） */}
               {s.items.map(it => <div key={it.i} data-block={it.b.type} className={FRAMED.has(it.b.type) || it.lead ? "" : "rounded-md border border-foreground/30 p-4"}>{pointOf(it.b) && <p data-point className="mb-2 font-semibold text-primary"><InlineText text={pointOf(it.b)} /></p>}{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <section className="mt-2 flex flex-col text-xs text-muted-foreground">
-                {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
+                {page.references.map((r, i) => <p key={i} id={"ref-" + (i + 1)}>[{i + 1}] <SourceRef r={r} /></p>)}
               </section>}
             </Fold>
           </section>
@@ -179,7 +179,7 @@ function DevPage({ page }: { page: Page }) {
       </section>}
       {page.references.length > 0 && !secs.some(s => s.appendix) && <><Separator />
       <section className="flex flex-col text-xs text-muted-foreground">
-        {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} /></p>)}
+        {page.references.map((r, i) => <p key={i} id={"ref-" + (i + 1)}>[{i + 1}] <SourceRef r={r} /></p>)}
       </section></>}
     </article>
   )

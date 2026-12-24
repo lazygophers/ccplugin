@@ -364,7 +364,7 @@ export function SketchPage({ page }: { page: Page }) {
               {/* 自带手绘框形本的块（RoughBox 系）不再包第二层虚线框，其余块保留单层虚线框作分界 */}
               {s.items.map(it => <div key={it.i} data-block={it.b.type} className={SKETCH_FRAMED.has(it.b.type) || it.lead ? "" : "rounded-xl border-2 border-dashed border-foreground/50 p-4"}>{block(it)}</div>)}
               {s.appendix && page.references.length > 0 && <div className="mt-2 flex flex-col gap-1 text-sm opacity-70">
-                {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
+                {page.references.map((r, i) => <p key={i} id={"ref-" + (i + 1)}>[{i + 1}] <SourceRef r={r} mono /></p>)}
               </div>}
             </Fold>
           </section>
@@ -376,7 +376,7 @@ export function SketchPage({ page }: { page: Page }) {
       </RoughBox></div>}
 
       {page.references.length > 0 && !secs.some(s => s.appendix) && <footer className="flex flex-col gap-1 text-sm opacity-70">
-        {page.references.map((r, i) => <p key={i}>[{i + 1}] <SourceRef r={r} mono /></p>)}
+        {page.references.map((r, i) => <p key={i} id={"ref-" + (i + 1)}>[{i + 1}] <SourceRef r={r} mono /></p>)}
       </footer>}
     </div>
   )

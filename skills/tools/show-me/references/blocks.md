@@ -8,7 +8,7 @@
 |---|---|---|
 | 页头 | 标题与元信息（作者、生成时间、版本、类型、状态、上一版链接）；作者名全页只出现一次，在页头作者处（paper：页头「作者」栏；sketch：标题区「作者 · 日期」；terminal：页头元信息行） | `title`（可选 `subtitle`、`meta`，配置 `logo` / `author`） |
 | 结论区 | 一句话结论 + 根因行（可选）+ 至多 3 条要点 | `summary.point`、`summary.text`、`summary.points`，可选 `summary.rootCause`（渲染为醒目「根因」行） |
-| 指标卡 | 2–4 个关键数字 | `kpis[]`：`label`、`value`、`note` |
+| 指标卡 | 2–4 个关键数字 | `kpis[]`：`label`、`value`、`note`，可选 `unit`、`tone`（`ok` 好 / `bad` 不好，中性不写） |
 | 目录 | 宽屏左栏固定、窄屏顶部可展开，按面板标题生成 | 自动（取带标题的 `heading` 与 `conclusion`） |
 | 正文面板 | 每个面板回答一个子问题 | `heading`：`text` 是纯文本，不写 Markdown 井号前缀 |
 | 段落 | 正文 | `paragraph`：`text` |
@@ -17,7 +17,7 @@
 | 有向图 | 分叉与合并：git 分支、调用树、架构依赖 | `graph`：`caption`、`nodes`、`edges` |
 | 对比表 | 方案对比；单元格支持 `✓ ` / `✗ ` / `! ` 状态徽标（见下文） | `table`：`caption`、`columns`、`rows`，可选 `point`（结论）、`note`（表后解读） |
 | 术语表 / 配置表 | 键值、配置项、术语 | `kv`：`caption`、`columns`、`rows`，可选 `point`、`note` |
-| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal、带 `variant` 的 `bar` 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`、`waterfall`、`bullet`、`wordcloud`、`liquid`、`violin`、`contour`、`stage`、`venn`、`bundle`），可选 `variant`（逗号分隔的变种，合法值见「图表选择指南」）；`kind` 为 `sankey` / `graph` / `bundle` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`）；`treemap` / `sunburst` / `donut`（`nested`）可用 `tree`（`{name, value?, children?}[]`）代替 `series` / `data` |
+| 统计图 | 数值对比 | `chart`：`caption`、`unit`、`series`、`data`，可选 `axis`（类目列的列名，显示在横轴与「数据」页；Markdown 取首列表头）、`point`、`kind`（paper / sketch 的缺省 / `bar` 为风格自绘柱状图（Tufte / xkcd），terminal、带 `variant` 的 `bar` 与其余 kind 走 ECharts：`line`、`area`、`pie`、`donut`、`radar`、`sankey`、`scatter`、`heatmap`、`funnel`、`gauge`、`treemap`、`sunburst`、`boxplot`、`candlestick`、`themeRiver`、`graph`、`waterfall`、`bullet`、`wordcloud`、`liquid`、`violin`、`contour`、`stage`、`venn`、`bundle`），可选 `variant`（逗号分隔的变种，合法值见「图表选择指南」）；`kind` 为 `sankey` / `graph` / `bundle` 时数据用 `nodes`（`{name}[]`）+ `links`（`{source, target, value?}[]`）；`treemap` / `sunburst` / `donut`（`nested`）可用 `tree`（`{name, value?, children?}[]`）代替 `series` / `data` |
 | diff | 代码 / 配置前后差异，行级增删高亮 | `diff`：`caption` + `patch`（unified diff 文本）或 `before` + `after` 两段文本（二选一）；可选 `point`、`note`、`view`（`unified` 缺省 / `split` 并排） |
 | gantt、class、ER 等其余图 | mermaid 语法图（流程、时序、状态已有专用块，不走这里） | `mermaid`：`caption` + `code`（mermaid 图源文本）；可选 `point`、`note`。页面打开时由官方 mermaid 渲染，sketch 风自动手绘 |
 | 代码块 | 关键实现 | `code`：`caption`、`lang`、`filename`、`code`；引用项目里已有的代码写 `src` + `lines` 代替 `filename` + `code`，CLI 读真实文件行，不手抄；`mark` 突出关键几行 |

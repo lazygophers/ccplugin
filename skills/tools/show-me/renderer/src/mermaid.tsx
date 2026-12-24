@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { cssColor, useThemeTick } from "@/echarts"
 import { DiagramTools } from "@/diagram-tools"
-import { t } from "@/lang"
+import { lang, t } from "@/lang"
 import { useLib } from "@/libs"
+import { seqSteps, type SeqStep } from "@/seq"
+import { isDark } from "@/theme"
 import { SOFT, STYLE, TILES, type MermaidBlock } from "@/types"
 import { zoomLevel } from "@/zoom"
 
@@ -17,10 +19,24 @@ declare global {
 
 // 多图页并发 run 会互相丢图：全页共享一条渲染队列，initialize + run 串行执行
 let mermaidQueue: Promise<unknown> = Promise.resolve()
+// 缺省用当前毫秒数作图的 id，两张图同一毫秒开画时后一张会画进前一张里：改用自增序号（mermaid 取种子的长度作起始号）
+let drawn = 0
 
 // 程序员风与阅读风的 --border 是卡片边线用的弱色，拿来画图看不清，图里的线和框改用灰字色
 const READER = SOFT
 const LINE = STYLE === "terminal" || READER ? "--muted-foreground" : "--border"
+
+// 时序图在手机上换成文字步骤；图本身仍画好（只是看不见），供「放大查看」用
+function SeqList({ steps }: { steps: SeqStep[] }) {
+  let n = 0
+  return (
+    <ol data-seq className="flex flex-col gap-3 py-2 sm:hidden print:hidden">
+      {steps.map((s, i) => <li key={i} style={{ marginLeft: s.depth * 1.25 + "em" }} className="grid grid-cols-[2em_1fr] [overflow-wrap:anywhere]">
+        {s.from ? <><span className="font-semibold text-primary tabular-nums">{++n}.</span><span><b>{s.from} → {s.to}</b>{t("：", ": ")}{s.text}</span></> : <span className="col-span-2 text-muted-foreground">{s.text}</span>}
+      </li>)}
+    </ol>
+  )
+}
 
 export function MermaidView({ block }: { block: MermaidBlock }) {
   const ref = useRef<HTMLPreElement>(null)
@@ -37,16 +53,17 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       const m = window.mermaid!
       m.initialize({
       startOnLoad: false,
+      deterministicIds: true, deterministicIDSeed: "x".repeat(++drawn),
       theme: "base",
       // 节点文字换行宽度：缺省 200px 会把中文短标签逐字折行，放宽到 360px
       flowchart: { wrappingWidth: 360 * zoom },
-      // 阅读风：与自绘流程图（flow.tsx）同样的圆角、线宽与字重
-      ...(READER ? { themeCSS: ".node rect{rx:12px;ry:12px}.node :is(rect,polygon,path,circle),.edgePaths path,.edgePath path{stroke-width:1.2px}.node .nodeLabel{font-weight:600}" } : {}),
+      // 阅读风：与自绘流程图（flow.tsx）同样的圆角、线宽、字重与判断底色；时序图的文字描一圈底色，竖线不穿过字
+      ...(READER ? { themeCSS: ".node rect{rx:12px;ry:12px}.node :is(rect,polygon,path,circle),.edgePaths path,.edgePath path{stroke-width:1.2px}.node .nodeLabel{font-weight:600}.messageText{paint-order:stroke;stroke:" + cssColor("--card", "#fff") + "!important;stroke-width:6px}" + (TILES ? ".flowchart .node polygon,.node.default polygon{fill:" + cssColor("--ask", "#fff0b8") + "!important;stroke:" + cssColor("--ask-line", "#8a6200") + "!important}" : "") } : {}),
       // 配色传实际色值（hex），随当前深浅取值；深浅切换时 tick 变化重渲
       themeVariables: {
         fontSize: (READER ? 15 : 16) * zoom + "px",
         ...(READER ? { fontFamily: getComputedStyle(document.body).fontFamily } : {}),
-        darkMode: document.documentElement.dataset.theme === "dark" || matchMedia("(prefers-color-scheme: dark)").matches,
+        darkMode: isDark(),
         background: cssColor("--background", "#fff"),
         primaryColor: cssColor(READER ? "--background" : "--card", "#f5f5f5"),
         secondaryTextColor: cssColor("--muted-foreground", "#888"),
@@ -83,7 +100,7 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
       if (!svg || !svg.viewBox.baseVal.width || !svg.viewBox.baseVal.height) return
       // 屏幕放不下时整张缩小，不切掉右侧；高图缩到一屏能看全，但不小于 0.8 倍；看字用「放大查看」
       svg.style.width = "100%"
-      svg.dataset.dark = String(getComputedStyle(document.documentElement).colorScheme === "dark" || (document.documentElement.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches))
+      svg.dataset.dark = String(isDark())
       const { width: w, height: h } = svg.viewBox.baseVal
       svg.style.maxWidth = `min(${w}px, max(${w * 0.8}px, ${80 * w / h}svh))`
       svg.style.height = "auto"
@@ -99,12 +116,13 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
     }).finally(() => { if (!cancelled) setPending(false) })
     return () => { cancelled = true }
   }, [block, tick, zoom, ok])
-  const missing = ok && !window.mermaid
+  const missing = ok && !window.mermaid, steps = seqSteps(block.code, lang() === "zh")
   return <>
     <DiagramTools svg={() => renderedSvg} caption={block.caption} background={cssColor("--background", "#fff")} />
     {(failed || missing) && <p role="status" className="py-2 text-sm">{t("图没有画出来，下面是它的文字描述。", "The diagram could not be drawn. Its text source is shown below.")}</p>}
+    {steps && <SeqList steps={steps} />}
     {!missing
-      ? <pre ref={ref} data-mermaid="on" role="group" aria-label={block.caption} aria-busy={pending} className={"mermaid overflow-auto py-2 print:overflow-visible" + (pending ? " invisible" : "")}>{block.code}</pre>
-      : <div data-mermaid="off" className="px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap">{block.code}</div>}
+      ? <pre ref={ref} data-mermaid="on" role="group" aria-label={block.caption} aria-busy={pending} className={"mermaid overflow-auto py-2 print:overflow-visible" + (steps ? " max-sm:invisible max-sm:absolute max-sm:inset-x-0 max-sm:h-0 max-sm:overflow-hidden max-sm:p-0" : "") + (pending ? " invisible" : "")}>{block.code}</pre>
+      : <div data-mermaid="off" className={(steps ? "max-sm:hidden " : "") + "px-2 py-3 [background:var(--code-bg)] font-mono text-[13px] leading-6 whitespace-pre-wrap"}>{block.code}</div>}
   </>
 }

@@ -46,7 +46,7 @@ function Figure({ label, title, point, children, note, flush }: { label?: string
 
 export const Refs = ({ refs }: { refs: Page["references"] }) => (
   <ol className="flex flex-col gap-2 text-[0.9em] text-muted-foreground">
-    {refs.map((r, i) => <li key={i} className="grid grid-cols-[2.25em_1fr]"><span className="tabular-nums">{i + 1}.</span><span className="[overflow-wrap:anywhere]"><SourceRef r={r} /></span></li>)}
+    {refs.map((r, i) => <li key={i} id={"ref-" + (i + 1)} className="grid grid-cols-[2.25em_1fr]"><span className="tabular-nums">{i + 1}.</span><span className="[overflow-wrap:anywhere]"><SourceRef r={r} /></span></li>)}
   </ol>
 )
 
@@ -56,9 +56,12 @@ export const FRAMED = new Set(["flow", "graph", "stack", "mermaid", "chart", "im
 // 数字圆牌：编号步骤用
 const disc = "grid size-[2em] shrink-0 place-items-center rounded-full bg-primary text-[0.85em] font-semibold text-primary-foreground tabular-nums"
 
+// 嵌入的 Markdown 没写图名时 CLI 填的缺省名：「表 2 表格」没有信息，只留编号
+const GENERIC = /^(表格|图片|示意图)$/
+
 // 一个块怎么画：阅读风与拼图风共用
 export function blockOf(page: Page) {
-  const fig = (n: number) => t("图 ", "Fig. ") + n, cap = (b: { caption: string }) => <InlineText text={b.caption} />
+  const fig = (n: number) => t("图 ", "Fig. ") + n, cap = (b: { caption: string }) => !GENERIC.test(b.caption) && <InlineText text={b.caption} />
 
   const block = (it: Item): React.ReactNode => {
     const { b, n, lead } = it
@@ -89,7 +92,7 @@ export function blockOf(page: Page) {
       case "math": return <Figure point={pointOf(b)} label={b.caption && t("式 ", "Eq. ") + n} title={b.caption && <InlineText text={b.caption} />} note={b.note}><MathView b={b} /></Figure>
       case "embed": return TILES ? <div className="rounded-[1.75rem] bg-card px-5 py-6 sm:px-8"><Embed it={it} render={block} /></div> : <Embed it={it} render={block} />
       case "codes": return <CodePanes panes={b.panes} wrap={(title, _l, body) => <Figure flush title={title}>{body}</Figure>} />
-      case "diff": return <Figure point={pointOf(b)} flush label={fig(n)} title={cap(b)} note={b.note}><DiffView block={b} /></Figure>
+      case "diff": return <Figure point={pointOf(b)} flush label={t("改动", "Changes")} title={cap(b)} note={b.note}><DiffView block={b} /></Figure>
       case "callout": return (
         <div data-callout={b.tone} className={"flex gap-4 px-5 py-4 " + (TILES ? "h-full rounded-[1.75rem] sm:px-8 sm:py-6" : "rounded-xl")} style={{ background: `oklch(from var(--tone-${b.tone}) var(--tint) h)` }}>
           <span aria-hidden className="mt-[0.15em] grid size-[1.6em] shrink-0 place-items-center rounded-full font-bold text-background" style={{ background: `var(--tone-${b.tone})` }}>{b.tone === "ok" ? "✓" : b.tone === "warn" ? "!" : "i"}</span>

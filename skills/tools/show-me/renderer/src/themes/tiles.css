@@ -94,8 +94,10 @@
 /* 蓝色大块与彩色数字块：块内文字、链接、分隔线一起换色 */
 [data-hero] { --foreground: #fff; --muted-foreground: #fff; background: var(--hero); color: #fff; }
 [data-kpi] { background: var(--card); }
-[data-kpi="0"] { --foreground: #10151f; --primary: #10151f; background: var(--sun); color: #10151f; }
-[data-kpi="2"] { background: var(--mint); }
+/* 底色表示好坏，由内容标明：好为浅绿、不好为浅红；没标的是白色，第一块没标时为黄色（最要紧的那个数） */
+[data-kpi="0"]:not([data-tone]) { --foreground: #10151f; --primary: #10151f; background: var(--sun); color: #10151f; }
+[data-kpi][data-tone="ok"] { background: var(--mint); }
+[data-kpi][data-tone="bad"] { background: oklch(from var(--tone-bad) var(--tint) h); }
 /* 代码与改动对比：深浅主题下都是深色块 */
 [data-tiles] [data-block]:is([data-block="code"], [data-block="codes"], [data-block="diff"]) figure { --foreground: #edf1f7; --muted-foreground: #a7b2c2; --primary: #8fb4ff; --muted: #2a3342; --border: #384153; --diff-add: #7fe0bd; --diff-add-bg: #4fcfa52e; --diff-del: #ffa08a; --diff-del-bg: #ff81562e; background: var(--code-bg); color: var(--foreground); }
 [data-tiles] [data-mermaid="off"] { color: #edf1f7; }

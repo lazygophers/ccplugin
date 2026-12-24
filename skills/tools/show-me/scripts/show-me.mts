@@ -400,6 +400,7 @@ export function validateContent(c: Content, file: string): string[] {
     if (c.summary.points !== undefined && (!Array.isArray(c.summary.points) || c.summary.points.length > 3)) e.push(at("summary.points") + ": 期望最多 3 条的 string 数组")
     if (c.summary.rootCause !== undefined && typeof c.summary.rootCause !== "string") e.push(at("summary.rootCause") + ": 期望 string")
   }
+  if (Array.isArray(c.kpis)) c.kpis.forEach((k: J, i: number) => { if (isObj(k) && k.tone !== undefined && !["ok", "bad"].includes(k.tone as string)) e.push(at("kpis[" + i + "].tone") + ": 期望 ok | bad（中性就不写），实际 " + JSON.stringify(k.tone)) })
   if (c.changes !== undefined && (!Array.isArray(c.changes) || c.changes.some(x => typeof x !== "string"))) e.push(at("changes") + ": 期望 string 数组")
   if (!Array.isArray(c.references) || c.references.some(r => !isObj(r) || typeof r.text !== "string" || typeof r.source !== "string")) e.push(at("references") + ": 期望 {text, source} 数组")
   if (!Array.isArray(c.blocks) || !c.blocks.length) e.push(at("blocks") + ": 期望非空数组")
@@ -589,6 +590,7 @@ function validateChart(b: Block, p: string, e: string[]): void {
     }
   }
   const has = (v: string): boolean => vs.includes(v)
+  if (b.axis !== undefined && typeof b.axis !== "string") e.push(p + ".axis: 期望 string（类目列的列名），实际 " + JSON.stringify(b.axis))
   if (b.ma !== undefined && (k !== "candlestick" || !has("ma"))) e.push(p + ".ma: 只能配合 kind=candlestick 且 variant 含 ma 使用")
   if (b.ma !== undefined && !/^[1-9]\d*(,[1-9]\d*)*$/.test(String(b.ma))) e.push(p + ".ma: 期望逗号分隔的正整数周期（如 5,20），实际 " + JSON.stringify(b.ma))
   if (b.tree !== undefined) {
@@ -1063,6 +1065,7 @@ function sectionRange(blocks: Block[], title: string): [number, number] | null {
   while (e < blocks.length && blocks[e]!.type !== "heading") e++
   return [s, e]
 }
+const CITE_SKIP = new Set(["code", "patch", "before", "after", "panes", "tex", "markdown"])
 // --patch：旧页内嵌的源数据里只换指定一节，其余块、顶层字段保持旧页原样
 function patchContent(old: Content, nu: Content, title: string, oldFile: string, newFile: string): Content {
   const a = sectionRange(old.blocks, title), b = sectionRange(nu.blocks, title)
@@ -1076,7 +1079,11 @@ function patchContent(old: Content, nu: Content, title: string, oldFile: string,
   })
   const refs = [...old.references]
   for (const r of nu.references) if (!refs.some(x => x.text === r.text && x.source === r.source)) refs.push(r)
-  return { ...old, blocks: [...old.blocks.slice(0, a[0]), ...fresh, ...old.blocks.slice(a[1])], references: refs }
+  // 换进来的一节按新文件的出处编号，改成合并后的编号
+  const cite = (v: unknown): unknown => typeof v === "string" ? v.replace(/\[\^(\d+)\]\(#ref-\1\)/g, (m, n: string) => { const r = nu.references[Number(n) - 1], i = r ? refs.findIndex(x => x.text === r.text && x.source === r.source) + 1 : 0; return i ? "[^" + i + "](#ref-" + i + ")" : m })
+    : Array.isArray(v) ? v.map(cite)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, CITE_SKIP.has(k) ? x : cite(x)])) : v
+  return { ...old, blocks: [...old.blocks.slice(0, a[0]), ...fresh.map(x => cite(x) as Block), ...old.blocks.slice(a[1])], references: refs }
 }
 function sourceOf(htmlFile: string): Content {
   const m = /<script type="application\/json" id="source-data">([\s\S]*?)<\/script>/.exec(readFileSync(htmlFile, "utf8"))

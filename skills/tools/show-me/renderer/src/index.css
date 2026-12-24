@@ -146,6 +146,11 @@ td.whitespace-nowrap > [data-badge] { white-space: nowrap; }
 .show-me-html details { margin: 0.25em 0; }
 .show-me-html kbd { border: 1px solid currentColor; border-radius: 0.25em; padding: 0 0.35em; font-size: 0.9em; font-family: ui-monospace, monospace; }
 .show-me-html mark { background: color-mix(in srgb, var(--tone-warn) 30%, transparent); color: inherit; }
+/* 正文里的出处标记：小号上标，点击范围比字大 */
+[data-cite] { position: relative; vertical-align: 0.4em; margin-inline: 0.15em; text-autospace: no-autospace; font-size: 0.7em; line-height: 0; font-weight: 600; }
+[data-cite] a { color: var(--primary); }
+[data-cite] a::after { content: ""; position: absolute; inset: -0.4em -0.5em; }
+[id^="ref-"]:target { background: color-mix(in oklab, var(--primary) 14%, transparent); border-radius: 0.4em; }
 .show-me-html sup { vertical-align: super; font-size: 0.75em; }
 .show-me-html sub { vertical-align: sub; font-size: 0.75em; }
 .show-me-html a { text-decoration: underline; text-underline-offset: 2px; }

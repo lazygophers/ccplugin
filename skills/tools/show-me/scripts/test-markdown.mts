@@ -71,6 +71,9 @@ test("frontmatter kpis：名称 | 数值 | 单位 | 说明，后两段可省；�
   const { content: c } = parseMarkdown(FM.replace("summary: s", "summary: s\nkpis:\n  - 等待 | 21 | 分钟 | 降到 60 ℃\n  - 命中 | 99%") + "## 节\n正文\n", "k.md")
   assert.deepEqual(c.kpis, [{ label: "等待", value: "21", unit: "分钟", note: "降到 60 ℃" }, { label: "命中", value: "99%", note: "" }])
   assert.throws(() => parseMarkdown(FM.replace("summary: s", "summary: s\nkpis:\n  - 等待") + "## 节\n正文\n", "k.md"), /kpis 每条写/)
+  const tones = parseMarkdown(FM.replace("summary: s", "summary: s\nkpis:\n  - 成功 | 99 | % | 上周 | ok\n  - 失败 | 14% | | | bad") + "## 节\n正文\n", "k.md").content.kpis
+  assert.deepEqual(tones, [{ label: "成功", value: "99", unit: "%", note: "上周", tone: "ok" }, { label: "失败", value: "14%", note: "", tone: "bad" }])
+  assert.throws(() => parseMarkdown(FM.replace("summary: s", "summary: s\nkpis:\n  - 成功 | 99 | % | 上周 | good") + "## 节\n正文\n", "k.md"), /只能写 ok 或 bad/)
 })
 test("公式：$$ 单行与跨行、math 围栏带符号说明；没有结尾报错", () => {
   const bs = blocksOf("文字\n$$\nE = mc^2\n$$\n\n$$ a+b $$\n\n" + F + "math caption=\"式\"\nx = 1\n---\nx | 未知数\n" + F + "\n")
@@ -105,10 +108,12 @@ test("列表与表格：有序 / 无序、状态徽标原样、\\| 转义", () =
   assert.equal(bs[1]!.ordered, true)
   assert.deepEqual(bs[2], { type: "table", caption: "表", point: "点", note: "注", mono: [0], columns: ["列", "状态"], rows: [["x|y", "✓ 通过"]] })
 })
-test("image / 脚注：标记去掉、出处进 references、两种写法", () => {
+test("image / 脚注：正文标记换成跳到出处的链接、标题与图名里去掉、出处进 references、两种写法", () => {
   const c = parse("![架构图](a/b.png)\n\n正文句子[^1]，另一句[^2]。\n\n[^1]: 来源甲 | https://x.test/a\n[^2]: [来源乙](https://x.test/b)\n")
   assert.deepEqual(c.blocks[0], { type: "image", caption: "架构图", src: "a/b.png" })
-  assert.equal(c.blocks[1]!.text, "正文句子，另一句。")
+  assert.equal(c.blocks[1]!.text, "正文句子[^1](#ref-1)，另一句[^2](#ref-2)。")
+  const d = parse("## 标题[^乙]\n\n- 列表[^乙]\n\n<!-- caption=\"表[^乙]\" -->\n| 甲 | 乙 |\n|---|---|\n| 1[^甲] | 2 |\n\n[^甲]: 甲 | a.md\n[^乙]: 乙 | b.md\n")
+  assert.deepEqual([d.blocks[0]!.text, d.blocks[1]!.items, d.blocks[2]!.caption, d.blocks[2]!.rows], ["标题", [{ text: "列表[^2](#ref-2)" }], "表", [["1[^1](#ref-1)", "2"]]])
   assert.deepEqual(c.references, [{ text: "来源甲", source: "https://x.test/a" }, { text: "来源乙", source: "https://x.test/b" }])
 })
 test("代码围栏：语言、filename、caption；code src / lines", () => {
@@ -143,7 +148,7 @@ test("sequence / state 转 mermaid 代码", () => {
 })
 test("chart：CSV 多系列、pie 两列转置、sankey 节点与连线、variant 透传", () => {
   const [bar, pie, sk] = blocksOf(F + "chart kind=bar variant=stacked caption=\"b\" unit=\"万元\"\n季度, 华东, 华北\nQ1, 120, 80\nQ2, 150, 95\n" + F + "\n\n" + F + "chart kind=pie caption=\"p\"\n项, 值\nA, 3\nB, 7\n" + F + "\n\n" + F + "chart kind=sankey caption=\"s\" unit=\"个\"\nA -> B: 30\nA -> C: 10\nB -> C\n" + F + "\n")
-  assert.deepEqual(bar, { type: "chart", kind: "bar", caption: "b", unit: "万元", variant: "stacked", series: [{ key: "s0", label: "华东" }, { key: "s1", label: "华北" }], data: [{ stage: "Q1", s0: 120, s1: 80 }, { stage: "Q2", s0: 150, s1: 95 }] })
+  assert.deepEqual(bar, { type: "chart", kind: "bar", caption: "b", unit: "万元", variant: "stacked", axis: "季度", series: [{ key: "s0", label: "华东" }, { key: "s1", label: "华北" }], data: [{ stage: "Q1", s0: 120, s1: 80 }, { stage: "Q2", s0: 150, s1: 95 }] })
   assert.deepEqual(pie!.series, [{ key: "s0", label: "A" }, { key: "s1", label: "B" }])
   assert.deepEqual(pie!.data, [{ stage: "值", s0: 3, s1: 7 }])
   assert.deepEqual(sk!.nodes, [{ name: "A" }, { name: "B" }, { name: "C" }])

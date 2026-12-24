@@ -3,6 +3,7 @@ import App from "@/App"
 import { initLang, t } from "@/lang"
 import { initMotion } from "@/motion"
 import { RawText, Safe } from "@/safe"
+import { initTheme } from "@/theme"
 import { STYLE, type Page } from "@/types"
 import { initZoom } from "@/zoom"
 import "./index.css"
@@ -13,6 +14,7 @@ const raw = document.getElementById("page-data")?.textContent?.trim()
 const parse = (s: string) => { try { return JSON.parse(s) as Page } catch { return null } }
 initLang()
 initMotion()
+initTheme()
 initZoom()
 const root = createRoot(document.getElementById("root")!)
 if (!raw) root.render(<p style={{ padding: 24 }}>{t("缺少页面数据：#page-data 为空。", "Page data is missing: #page-data is empty.")}</p>)

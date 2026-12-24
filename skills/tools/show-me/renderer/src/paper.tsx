@@ -14,7 +14,7 @@ function PaperRefs({ refs }: { refs: Page["references"] }) {
   return (
     <ol className="flex flex-col gap-1">
       {refs.map((r, i) => (
-        <li key={i} className="grid grid-cols-[2em_1fr]"><span>{i + 1}.</span><span><SourceRef r={r} /></span></li>
+        <li key={i} id={"ref-" + (i + 1)} className="grid grid-cols-[2em_1fr]"><span>{i + 1}.</span><span><SourceRef r={r} /></span></li>
       ))}
     </ol>
   )

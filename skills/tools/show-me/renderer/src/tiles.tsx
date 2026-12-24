@@ -8,7 +8,7 @@ import { Trace } from "@/trace"
 import type { Kpi, Page } from "@/types"
 
 /* 拼图风：每样内容一块大圆角色块，像拼图一样铺满整个宽度。开头左边是标题与结论，右边是关键数字；
-   目录横在页头下方。宽屏下说明与图并排、两块小图并排，窄屏都改成从上到下。 */
+   目录横在最上方。宽屏下说明与图并排、两块小图并排，窄屏都改成从上到下。 */
 
 const tile = "rounded-[1.75rem] bg-card px-5 py-6 sm:px-8 sm:py-7"
 
@@ -18,8 +18,8 @@ function KpiTile({ k, i, wide }: { k: Kpi; i: number; wide: boolean }) {
   // 填的是一句话而不是数字时，换小字号并允许折行
   const words = /\p{L}/u.test(k.value) && em > 7
   return (
-    <div data-kpi={i} data-spark style={{ "--i": i } as React.CSSProperties} className={"flex min-w-0 flex-col justify-between gap-3 rounded-[1.75rem] px-5 py-5 sm:px-7 sm:py-6 " + (wide ? "sm:col-span-2" : "")}>
-      <span className="flex items-baseline justify-between gap-3"><span>{k.label}</span><Trace k={k} /></span>
+    <div data-kpi={i} data-tone={k.tone} data-spark style={{ "--i": i } as React.CSSProperties} className={"flex min-w-0 flex-col justify-between gap-3 rounded-[1.75rem] px-5 py-5 sm:px-7 sm:py-6 " + (wide ? "sm:col-span-2" : "")}>
+      <span className="flex items-baseline justify-between gap-3"><span>{k.tone && <><b aria-hidden>{k.tone === "ok" ? "✓ " : "! "}</b><span className="sr-only">{k.tone === "ok" ? t("好：", "Good: ") : t("不好：", "Bad: ")}</span></>}{k.label}</span><Trace k={k} /></span>
       <span className="@container"><span className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <span className={"font-extrabold tracking-tight tabular-nums " + (words ? "" : "whitespace-nowrap")} style={words ? { fontSize: "clamp(1.2rem, 11cqi, 2.4rem)", lineHeight: 1.3 } : { fontSize: `clamp(0.8rem, ${((em > 10 ? 84 : 94) / em).toFixed(1)}cqi, 6.5rem)`, lineHeight: 1 }}><span data-roll><span>{k.value}</span></span>{k.unit && <span className="ml-[0.3em] text-[0.3em] tracking-normal">{k.unit}</span>}</span>
         {k.spark && k.sparkLabel && <span className="flex flex-col items-start text-[0.75em]"><Spark values={k.spark} className="h-8 w-20" />{k.sparkLabel}</span>}
@@ -74,7 +74,7 @@ function Grid({ s, block }: { s: Section; block: (x: Item) => React.ReactNode })
   return rows(s.items).map((r, i) => (
     <div key={i} data-row={r.cells.length} className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {r.cells.map((c, j) => (
-        <div key={j} className={"min-w-0 " + r.cls[j] + (c.text ? " flex flex-col gap-5 " + tile : "")}>
+        <div key={j} className={"min-w-0 " + r.cls[j] + (c.text ? " flex flex-col gap-5 " + tile + (r.cells.length > 1 ? " lg:justify-center" : "") : "")}>
           {c.items.map(it => <div key={it.i} data-block={it.b.type} className={c.text ? "" : "h-full" + (FRAMED.has(it.b.type) || it.b.type === "callout" || it.b.type === "codes" ? "" : " " + tile)}>
             {pointOf(it.b) && !FRAMED.has(it.b.type) && <p data-point className="mb-3 font-semibold"><InlineText text={pointOf(it.b)} /></p>}{block(it)}
           </div>)}
@@ -94,6 +94,7 @@ export function TilesPage({ page, tools }: { page: Page; tools: React.ReactNode 
   return (
     <main id="main" tabIndex={-1} lang={contentLang(page.title + page.summary.point)} className="outline-none">
       <article ref={ref} data-reader data-tiles className="flex flex-col gap-4 px-3 pt-3 pb-16 sm:px-5 sm:pt-5">
+        <TileNav page={page} tools={tools} />
         <header data-enter className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div data-hero className={"flex flex-col justify-between gap-10 rounded-[1.75rem] px-6 py-7 sm:px-9 sm:py-9 " + (ks.length ? "lg:col-span-7 lg:min-h-[26rem]" : "lg:col-span-12")}>
             <div className="flex flex-col gap-4">
@@ -102,20 +103,18 @@ export function TilesPage({ page, tools }: { page: Page; tools: React.ReactNode 
             </div>
             <div className="flex flex-col gap-4">
               <p data-headpoint className="text-[22px] font-semibold leading-normal! text-balance! sm:text-[28px]"><Phrase text={page.summary.point} /></p>
-              <MetaLine page={page} author className="text-[0.82em]" />
+              <MetaLine page={page} author kind={false} version={false} className="text-[0.82em]" />
             </div>
           </div>
           {ks.length > 0 && <section aria-label={t("关键指标", "Key figures")} className={"grid grid-cols-1 gap-4 lg:col-span-5 " + (ks.length > 2 ? "sm:grid-cols-2" : "sm:max-lg:grid-cols-2")}>
-            {ks.map((k, i) => <KpiTile key={k.label} k={k} i={i % 4} wide={i === 0 && ks.length > 2 && ks.length % 2 === 1} />)}
+            {ks.map((k, i) => <KpiTile key={k.label} k={k} i={i} wide={i === 0 && ks.length > 2 && ks.length % 2 === 1} />)}
           </section>}
         </header>
 
-        <TileNav page={page} tools={tools} />
-
         <div className="flex flex-col gap-4">
           {page.summary.rootCause && <p data-rootcause className="rounded-[1.75rem] px-5 py-5 text-[1.12em] font-semibold sm:px-8" style={{ background: "oklch(from var(--tone-bad) var(--tint) h)" }}><span className="text-destructive">{t("根因", "Root cause")}　</span><InlineText text={page.summary.rootCause} /></p>}
-          {points.length > 0 && <ol data-headpoints className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
-            {points.map((p, i) => <li key={`${i}-${p}`} className={"flex flex-col gap-2 " + tile}><span className="text-[1.9em] leading-none font-extrabold text-primary tabular-nums">{i + 1}</span><span><InlineText text={p} /></span></li>)}
+          {points.length > 0 && <ol data-headpoints className={"grid gap-4 " + (points.length === 2 ? "md:grid-cols-2" : points.length > 2 ? "lg:grid-cols-3" : "")}>
+            {points.map((p, i) => <li key={`${i}-${p}`} className={"flex gap-x-5 gap-y-2 " + (points.length > 2 ? "items-baseline lg:flex-col lg:items-stretch " : "flex-col ") + tile}><span className="text-[1.9em] leading-none font-extrabold text-primary tabular-nums">{i + 1}</span><span><InlineText text={p} /></span></li>)}
           </ol>}
           <p data-summary className={tile}><InlineText text={page.summary.text} /></p>
         </div>

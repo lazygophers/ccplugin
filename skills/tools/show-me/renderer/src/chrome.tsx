@@ -2,8 +2,10 @@ import { Fragment, useEffect, useRef, useState } from "react"
 import { patternUrl, watermarkImage } from "@/watermark"
 import { CopyButton } from "@/figures"
 import { kindName, lang, setLang, t } from "@/lang"
+import { decisionId, reveal } from "@/layout"
 import { cn } from "@/lib/utils"
 import { motionOn, setMotion } from "@/motion"
+import { isDark, setTheme } from "@/theme"
 import { SOFT, TILES, type Page } from "@/types"
 import { stepZoom, ZOOM_MAX, ZOOM_MIN, zoomLevel } from "@/zoom"
 
@@ -25,16 +27,18 @@ export function Authors({ page }: { page: Page }) {
 export const sameDay = ({ meta: m }: Page) => !!m.generated?.startsWith(m.date)
 
 // author：terminal 与 reader 把作者放在元信息行，paper / sketch 各有自己的作者位
-export function MetaLine({ page, className, author = false, generated = true, kind = true }: { page: Page; className?: string; author?: boolean; generated?: boolean; kind?: boolean }) {
-  const m = page.meta
+export function MetaLine({ page, className, author = false, generated = true, kind = true, version = true }: { page: Page; className?: string; author?: boolean; generated?: boolean; kind?: boolean; version?: boolean }) {
+  const m = page.meta, todo = decisionId(page)
   const items = [
     author && <span><Authors page={page} /></span>,
     generated && m.generated && <span>{t("生成于", "Generated")} <time>{m.generated}</time></span>,
-    m.version && <span>{t("文档", "Document")} v{m.version}</span>,
-    page.showme?.prev && <a href={page.showme.prev} className={link}>{t("上一版", "Previous version")} {page.showme.prev}</a>,
+    version && m.version && <span>{t("文档", "Document")} v{m.version}</span>,
+    version && page.showme?.prev && <a href={page.showme.prev} className={link}>{t("上一版", "Previous version")} {page.showme.prev}</a>,
     kind && m.kind && <span>{t("类型", "Type")} {kindName(m.kind)}</span>,
     m.commit && <span>commit <code>{m.commit}</code></span>,
-    m.status && <span className="rounded-sm border border-current/40 px-1.5 leading-5">{m.status}</span>,
+    m.status && (todo
+      ? <a href={"#" + todo} data-status-link onClick={() => reveal(todo)} aria-label={m.status + t("，跳到要你决定的那一节", ": go to the section that needs your decision")} className="relative rounded-sm border border-current/40 px-1.5 leading-5 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline">{m.status} ↓</a>
+      : <span className="rounded-sm border border-current/40 px-1.5 leading-5">{m.status}</span>),
   ].filter(Boolean)
   return (
     <p className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", className)}>
@@ -49,8 +53,8 @@ export function PageFooter({ page }: { page: Page }) {
   return (
     <footer className="grid grid-cols-1 gap-1 border-t border-current/20 px-8 py-4 text-xs text-muted-foreground sm:grid-cols-2 lg:pl-[calc(var(--toc)+2rem)]">
       <span>{SKILL.name} v{page.showme?.version ?? "0.0.0"} · <a href={SKILL.url} className={link}>{SKILL.repo}</a></span>
-      {/* 阅读风的版本号已在页头元信息行 */}
-      {!SOFT && <span className="sm:text-right">{t("文档", "Document")} v{m.version ?? 1}</span>}
+      {/* 阅读风的版本号已在页头元信息行；拼图风的页头只留作者、时间与状态，类型和版本放这里 */}
+      {(TILES || !SOFT) && <span className="sm:text-right">{TILES && m.kind && t("类型 ", "Type ") + kindName(m.kind) + " · "}{t("文档", "Document")} v{m.version ?? 1}{TILES && page.showme?.prev && <> · <a href={page.showme.prev} className={link}>{t("上一版", "Previous version")} {page.showme.prev}</a></>}</span>}
     </footer>
   )
 }
@@ -89,7 +93,7 @@ export function Watermark({ page }: { page: Page }) {
   )
 }
 
-// 阅读器工具栏：字号 A−/A+（见 zoom.ts）、「复制源数据」、界面语言切换，阅读风与拼图风另有动效开关；拼图风的工具栏在横向目录条右端，始终点开才显示；打印时由 index.css @media print 隐藏
+// 阅读器工具栏：字号 A−/A+（见 zoom.ts）、复制内容数据、界面语言与深浅切换，阅读风与拼图风另有动效开关；拼图风的工具栏在横向目录条右端，始终点开才显示；打印时由 index.css @media print 隐藏
 // 窄屏（<1024px）是固定目录行右端的「工具」按钮，点开才显示各项与「回到开头」；宽屏固定在左侧目录栏底部，两处都不盖住正文与页脚
 // （源数据 = CLI 内嵌在 #source-data 的完整内容 JSON，复制后可再交给 show-me render 重渲染）
 export function Toolbar({ onChange }: { onChange: () => void }) {
@@ -122,9 +126,10 @@ export function Toolbar({ onChange }: { onChange: () => void }) {
           <button type="button" data-lang-toggle aria-label={t("Switch to English", "切换到中文")} lang={lang() === "zh" ? "en" : "zh-CN"} className={item} onClick={() => { setLang(lang() === "zh" ? "en" : "zh"); onChange() }}>{t("EN", "中文")}</button>
         </div>
         <div className={row}>
-          <CopyButton data-copy-source text={source} label={t("复制源数据", "Copy source")} className={item} />
-          {SOFT && <button type="button" data-motion-toggle aria-pressed={motionOn()} aria-label={t("动态效果", "Animations")} className={item} onClick={() => { setMotion(!motionOn()); onChange() }}>{motionOn() ? t("动效开", "Motion on") : t("动效关", "Motion off")}</button>}
+          <button type="button" data-theme-toggle className={item} onClick={() => { setTheme(isDark() ? "light" : "dark"); onChange() }}>{isDark() ? t("切到浅色", "Light theme") : t("切到深色", "Dark theme")}</button>
+          {SOFT && <button type="button" data-motion-toggle className={item} onClick={() => { setMotion(!motionOn()); onChange() }}>{motionOn() ? t("关闭动效", "Turn motion off") : t("打开动效", "Turn motion on")}</button>}
         </div>
+        <CopyButton data-copy-source text={source} label={t("复制内容，给 AI 修改", "Copy content for AI")} className={item + " text-left"} />
         <button type="button" data-to-top className={cn(item, "text-left", !TILES && "lg:hidden")} onClick={() => { setOpen(false); scrollTo(0, 0) }}>{t("回到开头", "Back to top")}</button>
       </div>
     </div>

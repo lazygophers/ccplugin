@@ -2447,6 +2447,95 @@ test("关键数字的出处：千分位算同一个数、18.4 不算 8.4；逐�
   assert.deepEqual(x, { labels: ["0:2", "1:3"], seen: ["18.4 秒", "28.4 秒", "38.4 秒", "18.4 秒"], focus: true, closed: true })
 })
 
+// ---------- 读者要做的事、深浅、出处标记、筛选、手机时序图 ----------
+const ASK_MD = `---
+title: 检查页
+type: report
+status: 待确认
+point: 结论
+summary: 摘要
+kpis:
+  - 失败 | 14 | % | 说明 | bad
+  - 成功 | 99 | % | 说明 | ok
+  - 数量 | 6 | 个 | 说明
+---
+## 原因
+排队变长[^1]。
+
+\`\`\`chart kind=line caption="图" unit="秒" point="p"
+在线人数, 等待
+400, 1
+800, 2
+\`\`\`
+
+\`\`\`sequence caption="时序"
+用户 -> 结账服务: 付款
+结账服务 --> 用户: 成功
+\`\`\`
+
+<!-- caption="长表" point="p" -->
+| 编号 | 渠道 |
+|---|---|
+${Array.from({ length: 14 }, (_, i) => "| D" + (i + 1) + " | " + (i % 7 ? "网页" : "小程序") + " |").join("\n")}
+
+## 需要你决定
+选时间。
+
+## 原始记录 {appendix}
+日志。
+
+[^1]: 监控 | a.md
+`
+const ASK_FN = String(async () => {
+  const q = (s: string) => document.querySelector(s) as HTMLElement, all = (s: string) => [...document.querySelectorAll(s)] as HTMLElement[], w = () => new Promise(r => setTimeout(r, 120)), root = document.documentElement
+  const out: Record<string, unknown> = {}
+  const link = q("[data-status-link]"); link.click(); await w(); out.todo = q(link.getAttribute("href")!).querySelector("h2")!.textContent
+  const bg = () => all("[data-kpi]").map(e => getComputedStyle(e).backgroundColor); out.tones = [new Set(bg()).size, all("[data-kpi]").map(e => e.dataset.tone ?? "")]
+  const shown = (s: string) => q(s)?.checkVisibility({ visibilityProperty: true }) ?? false; out.seq = [shown("[data-seq]"), shown("[data-mermaid]"), all("[data-seq] li").map(e => e.textContent)]
+  ;(all('[data-block="chart"] [role="tab"]')[1]!).click(); await w(); out.head = all('[data-block="chart"] th').map(e => e.textContent)
+  const f = q("[data-filter] input") as HTMLInputElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(f, "小程序"); f.dispatchEvent(new Event("input", { bubbles: true })); await w(); out.filter = [all('[data-block="table"] tbody tr').length, q("[data-filter] [role=status]").textContent]
+  const d = q("details[data-appendix]") as HTMLDetailsElement, was = d.open; q("[data-cite] a").click(); await w(); out.cite = [was, d.open, q("#ref-1").textContent!.includes("监控")]
+  const dark = getComputedStyle(document.body).backgroundColor; q("[data-theme-toggle]").click(); await w(); out.theme = [root.dataset.theme, getComputedStyle(document.body).backgroundColor !== dark, localStorage.getItem("showme-theme"), q("[data-theme-toggle]").textContent]
+  return out
+})
+test("页头状态跳到要读者决定的一节；数字按好坏上色；数据页用源列名；长表可筛选；出处标记可跳；深浅可切换；手机时序图换成文字步骤", { skip: !existsSync(CHROME) && "未找到 Chrome" }, async () => {
+  const sb = sandbox(), md = join(sb.root, "ask.md"), out = join(sb.root, "ask.html")
+  writeFileSync(md, ASK_MD)
+  const r = run(sb, ["render", md, "--no-open", "--style", "tiles", "--out", out])
+  assert.equal(r.status, 0, r.stderr)
+  for (const size of ["1280,900", "500,844"]) {
+    const x = await probe(sb, out, ASK_FN, size, 1500, 8000), phone = size.startsWith("500")
+    assert.deepEqual(x, {
+      todo: "2需要你决定", tones: [3, ["bad", "ok", ""]], seq: [phone, !phone, ["1.用户 → 结账服务：付款", "2.结账服务 → 用户：成功"]],
+      head: ["在线人数", "等待"], filter: [2, "2 行，共 14 行"], cite: [false, true, true], theme: ["light", true, "light", "切到深色"],
+    }, size)
+  }
+  // 换掉一节时，那一节的出处按合并后的列表重新编号
+  const two = join(sb.root, "two.md")
+  writeFileSync(two, ASK_MD.replace("排队变长[^1]。", "新的一句[^2]。").replace("[^1]: 监控 | a.md", "[^1]: 没用到 | c.md\n[^2]: 新来源 | b.md"))
+  assert.equal(run(sb, ["render", two, "--no-open", "--patch", "原因", "--replace", out]).status, 0)
+  const page = pageData(readFileSync(out, "utf8")), text = JSON.stringify(page.blocks).replace(/[\u200b-\u200d\u2060]/g, "")
+  const at = page.references.findIndex((x: { source: string }) => x.source === "b.md") + 1
+  assert.ok(at === 3 && text.includes("[^3](#ref-3)"), "出处编号 " + at)
+  assert.match(run(sb, ["render", writeContent(sb, { kpis: [{ label: "a", value: "1", tone: "good" }] }), "--no-open"]).stderr, /kpis\[0\]\.tone: 期望 ok \| bad/)
+})
+
+test("图里读得出数：横轴写列名、柱端写数值、环形图写占比、箱线图写组名；同页两张 mermaid 图各画各的", { skip: !(existsSync(CHROME) && existsSync(ECHARTS_DIST)) && "未找到 Chrome 或 lib-echarts.js" }, async () => {
+  const sb = sandbox(), out = join(sb.root, "read.html"), md = join(sb.root, "read.md"), F = "```"
+  writeFileSync(md, ["---", "title: t", "type: report", "point: p", "summary: s", "---", "## 节",
+    F + "chart kind=bar caption=\"柱\" unit=\"秒\" point=\"p\"", "渠道, 等待", "网页, 7.25", "小程序, 3", F, "",
+    F + "chart kind=donut caption=\"环\" unit=\"人\" point=\"p\"", "原因, 人数", "太慢, 30", "缺货, 10", F, "",
+    F + "chart kind=boxplot caption=\"箱\" unit=\"ms\" point=\"p\"", "序号, 甲组, 乙组", "1, 12, 10", "2, 15, 11", "3, 14, 13", F, "",
+    F + "mermaid caption=\"一\" point=\"p\"", "flowchart TD", "  A[苹果] --> B[梨]", F, "", F + "mermaid caption=\"二\" point=\"p\"", "flowchart TD", "  A[桃] --> B[李]", F, ""].join("\n"))
+  const r = spawnSync(process.execPath, [CLI, "render", md, "--no-open", "--style", "tiles", "--out", out], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+  const x = await probe(sb, out, "() => ({ c: [...document.querySelectorAll('[data-echarts]')].map(e => [...e.querySelectorAll('text')].map(t => t.textContent).join('|')), m: [...document.querySelectorAll('[data-mermaid] svg')].map(s => [...s.querySelectorAll('.nodeLabel')].map(n => n.textContent).join()) })", "1440,900", 3000, 9000)
+  assert.ok(x.c[0].includes("渠道") && x.c[0].includes("7.25"), "柱 " + x.c[0])
+  assert.ok(x.c[1].includes("75%（30 人）"), "环 " + x.c[1])
+  assert.ok(x.c[2].includes("甲组") && !x.c[2].includes("序号"), "箱 " + x.c[2])
+  assert.deepEqual(x.m, ["苹果,梨", "桃,李"])
+})
+
 test("公式：转成 MathML、符号按说明标号；行内公式只认成对的 $；写错时指出原文", () => {
   const sb = sandbox()
   const f = writeContent(sb, { blocks: [{ type: "heading", text: "公式" }, { type: "paragraph", text: "起始温度 $T_0$，价格 $5 和 $6，套餐 $5/月,$6/年，变量 `$HOME$`。" },

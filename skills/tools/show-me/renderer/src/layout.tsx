@@ -11,7 +11,7 @@ export type Item = { b: Block; i: number; n: number; lead?: boolean; kids?: Item
 export type Section = { title?: string; n: number | string; items: Item[]; part?: boolean; appendix?: boolean }
 
 // 图、表、清单、公式各自编号；各风格共用同一套编号。嵌入的 Markdown 里的图表接着外面的号往下排，它的标题不占节号
-const KIND: Partial<Record<Block["type"], "fig" | "tab" | "lst" | "eq">> = { flow: "fig", graph: "fig", chart: "fig", stack: "fig", wireframe: "fig", image: "fig", mermaid: "fig", diff: "fig", table: "tab", kv: "tab", code: "lst", codes: "lst", math: "eq" }
+const KIND: Partial<Record<Block["type"], "fig" | "tab" | "lst" | "eq">> = { flow: "fig", graph: "fig", chart: "fig", stack: "fig", wireframe: "fig", image: "fig", mermaid: "fig", diff: "lst", table: "tab", kv: "tab", code: "lst", codes: "lst", math: "eq" }
 
 // 按 heading 切节；正文单栏，节按顺序纵向排列
 export function sections(blocks: Block[]): Section[] {
@@ -122,7 +122,7 @@ export const HeadText = ({ text }: { text: string }) => (/^[✓✗!] /.test(text
 
 // 第一句在哪里结束：跳过代码、链接与粗体里面的句号；不足 6 个字的开头（如「结论。」）并入下一句
 export function firstSentence(text: string): [string, string] {
-  for (const m of text.matchAll(/`[^`\n]*`|\$[^$\n]+\$|\[[^\]\n]*\]\([^()\s]*\)|\*\*[^*\n]+\*\*|[。！？][」』”）]*|[.!?](?=\s)/g)) {
+  for (const m of text.matchAll(/`[^`\n]*`|\$[^$\n]+\$|\[[^\]\n]*\]\([^()\s]*\)|\*\*[^*\n]+\*\*|[。！？][」』”）]*(?:\[\^\d+\]\(#ref-\d+\))*|[.!?](?=\s)/g)) {
     const end = m.index + m[0].length, seen = text.slice(0, end).replace(/[\u200b-\u200d\u2060]/g, "").length // 隐水印字符不算字数
     if (/^[。！？.!?]|[。！？]\*\*$/.test(m[0]) && seen >= 6) return [text.slice(0, end), text.slice(end)]
   }
@@ -152,7 +152,10 @@ export function InlineText({ text }: { text?: string }) {
   if (!text) return null
   return <>{mdSegments(text).map((s, i) => <InlineSeg key={i} s={s} />)}</>
 }
-const InlineSeg = ({ s }: { s: MdSeg }) => s.t === "link"
+// 脚注标记（CLI 写成 [^1](#ref-1)）：上标数字，点了跳到文末那条出处；出处在收起的附录里就先展开
+const InlineSeg = ({ s }: { s: MdSeg }) => s.t === "link" && s.href.startsWith("#ref-")
+  ? <sup data-cite><a href={s.href} onClick={() => reveal(s.href.slice(1))} aria-label={t("出处 ", "Source ") + s.v.slice(1)}>{s.v.slice(1)}</a></sup>
+  : s.t === "link"
   ? <a href={s.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">{s.v}</a>
   : <>{segmentContent(s)}</>
 
@@ -199,6 +202,12 @@ export function Embed({ it, render }: { it: Item; render: (x: Item) => ReactNode
 // 节锚点：目录链接 href="#sec-<序号>" 对应各风格 <section id>；文末结论固定 sec-end
 export const secId = (si: number) => "sec-" + si
 export const END_ID = "sec-end"
+// 状态写着「待…」时，页头的状态标签跳到标题写明要读者决定的那一节；没有这样的节就不跳
+export function decisionId(page: Page) {
+  if (!/待|需|pending|open|review/i.test(page.meta.status ?? "")) return
+  const i = sections(page.blocks).findIndex(s => /待(确认|决定|拍板|定|[你您])|[你您]来?(定|决定|确认|拍板|选)|需要?[你您]|decision|decide|need.{0,8}you/i.test(s.title ?? ""))
+  return i < 0 ? undefined : secId(i)
+}
 // 节层级：节号里的点数（"3.1" → 1），目录缩进与各风格标题字号共用
 export const depthOf = (n: number | string) => String(n).split(".").length - 1
 // depth：节号里的点数（"3.1" → 1），目录按它缩进；part 为 level:1 分部标题
@@ -242,7 +251,7 @@ function useActive(ids: string[]) {
 }
 
 // 到某一节：那一节是收起的附录就展开
-const reveal = (id: string) => { const d = document.getElementById(id)?.querySelector<HTMLDetailsElement>("details[data-appendix]"); if (d) d.open = true }
+export const reveal = (id: string) => { const el = document.getElementById(id), d = el?.querySelector<HTMLDetailsElement>("details[data-appendix]") ?? el?.closest<HTMLDetailsElement>("details[data-appendix]"); if (d) d.open = true }
 // 带 #节 的地址首次打开或刷新时，正文由脚本画出，浏览器自己跳不到：画好后补跳；上方的图随后画完会把这一节推走，3 秒内跟着重新对齐，读者一操作就停。打印前展开全部附录，打印后恢复
 function useReveal() {
   useEffect(() => {
@@ -352,7 +361,7 @@ export function TocLayout({ page, tools, children }: { page: Page; tools: React.
   )
 }
 
-// 拼图风的目录：一条横在页头下方、随页面固定在顶端的栏。左边「目录」点开是完整目录（可折叠各级），中间是各大节，右边是工具
+// 拼图风的目录：一条在页面最上方、随滚动固定在顶端的栏。左边「目录」点开是完整目录（可折叠各级），中间是各大节，右边是工具
 export function TileNav({ page, tools }: { page: Page; tools: ReactNode }) {
   useReveal()
   const entries = tocEntries(page), active = useActive(entries.map(e => e.id))
@@ -384,7 +393,7 @@ export function TileNav({ page, tools }: { page: Page; tools: ReactNode }) {
   const plain = (s: string) => mdSegments(s).map(x => x.v).join("")
   const pill = "flex min-h-11 items-center rounded-full px-4 whitespace-nowrap"
   return (
-    <div data-tilenav className="sticky top-0 z-40 -mx-3 flex items-center gap-1 bg-background px-3 py-2 text-[0.86em] max-lg:order-first sm:-mx-5 sm:px-5 print:hidden">
+    <div data-tilenav className="sticky top-0 z-40 -mx-3 flex items-center gap-1 bg-background px-3 py-2 text-[0.86em] sm:-mx-5 sm:px-5 print:hidden">
       <details ref={menu} data-toc="top" className="relative min-w-0 shrink-0 max-lg:shrink">
         <summary className={cn(pill, "cursor-pointer list-none gap-2 bg-card font-semibold [&::-webkit-details-marker]:hidden")}><Chevron className="shrink-0 rotate-90" /><span className="truncate">{t("目录", "Contents")}{now && <span data-toc-now className="font-normal lg:hidden"> · {now.num}{plain(now.label)}</span>}</span></summary>
         <nav aria-label={t("目录", "Contents")} className="absolute top-full left-0 mt-2 max-h-[70svh] w-[min(26rem,88vw)] overflow-y-auto rounded-3xl bg-card p-4 shadow-2xl" onClick={e => { if ((e.target as Element).closest("a")) menu.current!.open = false }}><TocList entries={entries} active={active} /></nav>

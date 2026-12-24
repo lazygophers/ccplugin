@@ -25,7 +25,7 @@ type TreeNode = { name: string; value?: number; children?: TreeNode[] }
 const EXT_LANG: Record<string, string> = { py: "python", sh: "bash", yml: "yaml", md: "markdown", rs: "rust", kt: "kotlin", rb: "ruby" }
 
 const EX: Record<string, string> = {
-  kpis: "---\ntitle: 页面标题\nkpis:\n  - 敞口杯 | 21 | 分钟 | 降到 60 ℃\n  - 命中率 | 99.2%\n---",
+  kpis: "---\ntitle: 页面标题\nkpis:\n  - 敞口杯 | 21 | 分钟 | 降到 60 ℃ | ok\n  - 命中率 | 99.2%\n---",
   frontmatter: "---\ntitle: 页面标题\ntype: explain\npoint: 一句话结论\nsummary: 摘要段落\n---",
   table: '<!-- caption="图表题" point="读者该得出的结论" -->\n| 列 A | 列 B |\n|---|---|\n| 值 1 | 值 2 |',
   image: "![图的说明](相对路径.png)",
@@ -311,6 +311,7 @@ function chartBlock(c: Ctx, attrs: Attrs, body: string[], start: number): Block 
     const totalRow = kind === "waterfall" && /^(total|总计|合计)$/i.test(cells[0]!)
     parsed.push(cells.map((x, k) => { if (k === 0) return x; const n = Number(x); if (x !== "" && Number.isFinite(n)) return n; if (strict && !totalRow) c.err(ln, "chart 第 " + (k + 1) + " 列应为数字，实际 " + JSON.stringify(x), EX.chart); return x }))
   }
+  b.axis ??= header[0]!
   if (!parsed.length) c.err(start, "chart 块只有表头，没有数据行", EX.chart)
   if (ITEM_KINDS.includes(kind) && header.length === 2) {
     b.series = parsed.map((r, i) => ({ key: "s" + i, label: String(r[0]) }))
@@ -492,7 +493,7 @@ export function parseMarkdown(text: string, file: string, embed = false): { cont
     else { if (!embed) fm = parseFrontmatter(c, lines, 1, end); i = end + 1 }
   }
   const blocks: Block[] = []
-  const refs: { text: string; source: string }[] = []
+  const refs: { text: string; source: string }[] = [], refIds: string[] = [] // refIds：与 refs 同序的脚注名
   let title = typeof fm.title === "string" ? fm.title : ""
   let pending: Pending | null = null
   const dropPending = (): void => { if (pending) c.warn(pending.line, "属性注释后面不是表格 / 图片，已忽略"); pending = null }
@@ -571,6 +572,7 @@ export function parseMarkdown(text: string, file: string, embed = false): { cont
       const v = fn[2]!.trim()
       const lm = /^\[(.+)\]\((\S+)\)$/.exec(v)
       const k = v.lastIndexOf(" | ")
+      if (lm || k > 0) refIds.push(fn[1]!)
       if (lm) refs.push({ text: lm[1]!, source: lm[2]! })
       else if (k > 0) refs.push({ text: v.slice(0, k).trim(), source: v.slice(k + 3).trim() })
       else c.err(ln, "脚注 [^" + fn[1] + "] 写法不对：" + JSON.stringify(v) + "（出处文字与来源用 ' | ' 分隔）", EX.footnote)
@@ -646,14 +648,15 @@ export function parseMarkdown(text: string, file: string, embed = false): { cont
   }
   for (const b of blocks) delete b.sub
 
-  // 脚注标记 [^n] 从正文去掉，出处进 references
+  // 脚注标记 [^n]：段落、列表、表格、提示块、步骤与时间线里换成 [^序号](#ref-序号)，页面上是点得动的上标；其余位置（标题、图里的字）去掉。嵌入的文档没有自己的出处列表，一律去掉
   const used = new Set<string>(), defined = new Set<string>()
   for (const l of lines) { const m = FOOTNOTE.exec(l); if (m) defined.add(m[1]!) }
   const SKIP = ["code", "patch", "before", "after", "panes", "tex", "markdown"]
-  const strip = (v: unknown): unknown => typeof v === "string" ? v.replace(/\s?\[\^([^\]]+)\]/g, (_m, id: string) => { used.add(id); return "" })
-    : Array.isArray(v) ? v.map(strip)
-    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SKIP.includes(k) ? x : strip(x)])) : v
-  const clean = blocks.map(b => strip(b) as Block)
+  const CITE: Record<string, string[]> = { paragraph: ["text"], list: ["items"], table: ["rows"], kv: ["rows"], callout: ["body"], steps: ["items"], timeline: ["events"] }
+  const strip = (v: unknown, keep: boolean): unknown => typeof v === "string" ? v.replace(/\s?\[\^([^\]]+)\]/g, (_m, id: string) => { used.add(id); const n = refIds.indexOf(id) + 1; return keep && n ? "[^" + n + "](#ref-" + n + ")" : "" })
+    : Array.isArray(v) ? v.map(x => strip(x, keep))
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SKIP.includes(k) ? x : strip(x, keep && k !== "title" && k !== "time")])) : v
+  const clean = blocks.map(b => Object.fromEntries(Object.entries(b).map(([k, x]) => [k, SKIP.includes(k) ? x : strip(x, !embed && !!CITE[b.type]?.includes(k))])) as Block)
   for (const id of used) if (!defined.has(id)) c.warn(1, "正文引用了 [^" + id + "]，但没有 [^" + id + "]: 出处 | 来源 的定义")
 
   // 顶层字段
@@ -675,11 +678,13 @@ export function parseMarkdown(text: string, file: string, embed = false): { cont
   }
   for (const k of ["audience", "style", "subtitle", "conclusion"] as const) { const v = str(k); if (v) content[k] = v }
   if (Array.isArray(fm.changes)) content.changes = fm.changes
-  // 关键数字：每条「名称 | 数值 | 单位 | 说明」，后两段可省
+  // 关键数字：每条「名称 | 数值 | 单位 | 说明 | 好坏」，后三段可省；好坏写 ok / bad，中性不写
   if (fm.kpis !== undefined) content.kpis = [fm.kpis].flat().map(s => {
     const [label, value, unit, note] = splitN(s, 4)
-    if (!label || !value) c.err(1, "frontmatter kpis 每条写「名称 | 数值 | 单位 | 说明」（后两段可省），实际 " + JSON.stringify(s), EX.kpis)
-    return { label, value, ...(unit ? { unit } : {}), note: note ?? "" }
+    if (!label || !value) c.err(1, "frontmatter kpis 每条写「名称 | 数值 | 单位 | 说明 | ok 或 bad」（后三段可省），实际 " + JSON.stringify(s), EX.kpis)
+    const tone = /^(.*?)\s*\|\s*([a-z]+)$/i.exec(note ?? "")
+    if (tone && !/^(ok|bad)$/.test(tone[2]!)) c.err(1, "frontmatter kpis 第五段只能写 ok 或 bad（中性就不写），实际 " + JSON.stringify(tone[2]), EX.kpis)
+    return { label, value, ...(unit ? { unit } : {}), note: tone ? tone[1]! : note ?? "", ...(tone ? { tone: tone[2] } : {}) }
   })
   const meta: Record<string, unknown> = {}
   if (fm.author !== undefined) meta.author = fm.author

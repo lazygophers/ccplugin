@@ -40,15 +40,19 @@ export function useThemeTick() {
   return tick
 }
 
-// 降级数据表：echarts / svg2roughjs 未安装时显示；桑基 / 关系图用 links，其余用 data × series
+// 图里的数据排成表：「数据」页与降级时共用。桑基 / 关系图用 links，树形图展开成路径，饼图这类「一项一个系列」的转成一项一行
+export function chartTable(b: ChartBlock): { cols: string[]; rows: string[][] } {
+  const first = b.axis || t("分类", "Category"), num = (v: unknown) => (v == null || v === "" ? "" : `${v} ${b.unit}`.trim())
+  const flat = (ns: TreeNode[], p = ""): string[][] => ns.flatMap(n => [[p + n.name, num(n.value)], ...flat(n.children ?? [], p + n.name + " / ")])
+  if (b.tree?.length) return { cols: [t("节点", "Node"), t("值", "Value")], rows: flat(b.tree) }
+  if (!b.series?.length || !b.data?.length) return { cols: [t("起点", "From"), t("终点", "To"), t("量", "Amount")], rows: (b.links ?? []).map(l => [l.source, "→ " + l.target, num(l.value)]) }
+  if (b.data.length === 1 && b.series.length > 1 && ["pie", "donut", "funnel", "treemap", "liquid"].includes(b.kind ?? "")) return { cols: [first, String(b.data[0]!.stage)], rows: b.series.map(s => [s.label, num(b.data[0]![s.key])]) }
+  return { cols: [first, ...b.series.map(s => s.label)], rows: b.data.map(d => [String(d.stage), ...b.series.map(s => num(d[s.key]))]) }
+}
+
+// 降级数据表：echarts / svg2roughjs 未安装或画不出来时显示
 function FallbackTable({ b, failed }: { b: ChartBlock; failed: boolean }) {
-  const tree = !!b.tree?.length
-  const rel = !tree && (b.kind === "sankey" || b.kind === "graph" || !b.series?.length || !b.data?.length)
-  const cols = tree ? [t("节点", "Node"), t("值", "Value")] : rel ? [t("起点", "From"), t("终点", "To"), t("量", "Amount")] : [t("分类", "Category"), ...b.series.map(s => s.label)]
-  const flat = (ns: TreeNode[], p = ""): string[][] => ns.flatMap(n => [[p + n.name, n.value == null ? "" : String(n.value)], ...flat(n.children ?? [], p + n.name + " / ")])
-  const rows = tree ? flat(b.tree!) : rel
-    ? (b.links ?? []).map(l => [l.source, "→ " + l.target, l.value == null ? "" : String(l.value) + " " + b.unit])
-    : b.data.map(d => [String(d.stage), ...b.series.map(s => `${d[s.key]} ${b.unit}`)])
+  const { cols, rows } = chartTable(b)
   return (
     <div data-chart-fallback className="px-2 py-3 text-sm">
       <table className="w-full border-collapse text-left text-[13px]">
@@ -115,17 +119,22 @@ function Scrub({ block, chart }: { block: ChartBlock; chart: React.RefObject<(()
   const n = block.data.length, p = usePlayback(n, Math.max(150, Math.min(900, 6000 / n)), n - 1), d = block.data[p.at]!, first = useRef(true)
   useEffect(() => {
     if (first.current) { first.current = false; return }
-    chart.current?.().dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex: p.at })
+    // 读数已写在滑块上方：拖动时只留竖线，不弹浮框盖住曲线；鼠标移到图上再恢复浮框
+    const c = chart.current?.(), el = c?.getDom(), back = () => c!.setOption({ tooltip: { showContent: true } })
+    c?.setOption({ tooltip: { showContent: false } })
+    c?.dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex: p.at })
+    el?.addEventListener("pointerenter", back, { once: true })
+    return () => el?.removeEventListener("pointerenter", back)
   }, [p.at])
   return (
     <div data-scrub className="mt-3 flex flex-col gap-2 print:hidden">
       <p className="flex flex-wrap gap-x-5 gap-y-1 text-[0.95em] tabular-nums">
-        <b>{String(d.stage)}</b>
+        <b>{block.axis && block.axis + " "}{String(d.stage)}</b>
         {block.series.map((s, i) => <span key={s.key} className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full" style={{ background: `var(--chart-${i % 5 + 1})` }} />{s.label} <b>{d[s.key]}{block.unit && " " + block.unit}</b></span>)}
       </p>
       <div className="flex items-center gap-3">
         <PlayButton p={p} />
-        <input type="range" min={0} max={n - 1} value={p.at} onChange={e => p.go(Number(e.target.value))} aria-label={t("拖动查看每一点的数值", "Drag to read each point")} aria-valuetext={String(d.stage)} className="h-11 min-w-0 flex-1 cursor-grab accent-primary" />
+        <input type="range" min={0} max={n - 1} value={p.at} onChange={e => p.go(Number(e.target.value))} aria-label={t("拖动查看每一点的数值", "Drag to read each point")} aria-valuetext={(block.axis ? block.axis + " " : "") + d.stage} className="h-11 min-w-0 flex-1 cursor-grab accent-primary" />
       </div>
     </div>
   )

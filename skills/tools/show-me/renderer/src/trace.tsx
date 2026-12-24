@@ -30,7 +30,7 @@ export function places(k: Kpi): Range[] {
   }
   for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
     const el = n.parentElement!, p = el.closest(PART)
-    if (!p || !el.closest("section[id^=sec-]") || el.closest("svg, dialog, button, [data-scrub]")) continue
+    if (!p || !el.closest("section[id^=sec-]") || el.closest("svg, dialog, button, [data-scrub], [data-cite]")) continue
     if (p !== part) { flush(); part = p }
     nodes.push(n)
   }

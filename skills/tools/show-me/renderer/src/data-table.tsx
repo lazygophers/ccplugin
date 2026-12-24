@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { EChartsView } from "@/echarts"
+import { EChartsView, chartTable } from "@/echarts"
 import { textW } from "@/figures"
 import { CellText, Evidence, InlineText, LongTable } from "@/layout"
 import { t } from "@/lang"
@@ -9,41 +9,37 @@ import { SOFT, type ChartBlock } from "@/types"
 /* 程序员风与阅读风共用：数据表、图表与数据两个页签 */
 
 export function DataTable({ columns, rows, caption, mono, evidence, bare }: { bare?: boolean; columns: string[]; rows: (string | number)[][]; caption?: string; mono?: Set<number>; evidence?: string[] }) {
-  // 短文字列（不超过 7 个汉字宽）不折行，其余列至少 9 个字宽：平板宽度下不会被挤成一行一两个字
-  const cell = columns.map((c, j) => [c, ...rows.map(r => String(r[j] ?? ""))].every(s => textW(s, 1) <= 7) && !(j === 0 && evidence?.some(Boolean)) ? "whitespace-nowrap" : "min-w-[9em] whitespace-normal")
+  // 短文字列（不超过 7 个汉字宽）不折行，其余列至少 9 个字宽：平板宽度下不会被挤成一行一两个字；五列以上的表在平板上放宽到 6 个字，少一些横向滚动
+  const cell = columns.map((c, j) => [c, ...rows.map(r => String(r[j] ?? ""))].every(s => textW(s, 1) <= 7) && !(j === 0 && evidence?.some(Boolean)) ? "whitespace-nowrap" : (SOFT && columns.length > 4 ? "min-w-[9em] max-lg:min-w-[6em]" : "min-w-[9em]") + " whitespace-normal")
   // 整列都是数字就靠右，位数对得齐；手机上一行竖排成一组，不靠右
   columns.forEach((_, j) => { if (j && rows.length > 1 && rows.every(r => /^[-+]?[\d,]+(\.\d+)?%?$/.test(String(r[j] ?? "").trim()))) cell[j] += " sm:text-right" })
   const stick = SOFT && columns.length > 4 && rows.every(r => textW(String(r[0] ?? ""), 1) <= 14)
-  return (
-    <LongTable rows={rows.length} cols={columns.length}>
+  // 长表可以按文字筛选；隐水印字符不参与比较。打印时仍是筛选后的样子
+  const [q, setQ] = useState(""), clean = (s: unknown) => String(s ?? "").replace(/[\u200b-\u200d\u2060]/g, "").toLowerCase()
+  const at = rows.map((_, i) => i).filter(i => !q.trim() || rows[i]!.some(v => clean(v).includes(q.trim().toLowerCase())))
+  return <>
+    {SOFT && rows.length > 12 && <div data-filter className="flex flex-wrap items-center gap-3 px-5 pb-4 text-[0.9em] sm:px-8 print:hidden">
+      <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t("只看包含这些字的行", "Show rows containing…")} aria-label={t("筛选表格", "Filter table")} className="min-h-11 w-72 max-w-full rounded-full bg-muted px-5 placeholder:text-muted-foreground" />
+      <span role="status" className="text-muted-foreground tabular-nums">{q.trim() && (at.length ? t(`${at.length} 行，共 ${rows.length} 行`, `${at.length} of ${rows.length} rows`) : t("没有包含这些字的行", "No matching rows"))}</span>
+    </div>}
+    <LongTable rows={at.length} cols={columns.length}>
     <Table data-cards={bare ? "bare" : true} data-stick={stick || undefined}>
       {caption && <TableCaption><InlineText text={caption} /></TableCaption>}
       <TableHeader>
         <TableRow>{columns.map((c, j) => <TableHead key={j} className={cell[j]}><CellText text={c} /></TableHead>)}</TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((r, i) => (
-          <TableRow key={i}>{r.map((v, j) => <TableCell key={j} data-label={columns[j]} className={cell[j] + " align-top"}>{j === 0 && <Evidence v={evidence?.[i]} />}{mono?.has(j) ? <code className="text-primary"><CellText text={String(v)} /></code> : <CellText text={String(v)} />}</TableCell>)}</TableRow>
+        {at.map(i => (
+          <TableRow key={i}>{rows[i]!.map((v, j) => <TableCell key={j} data-label={columns[j]} className={cell[j] + " align-top"}>{j === 0 && <Evidence v={evidence?.[i]} />}{mono?.has(j) ? <code className="text-primary"><CellText text={String(v)} /></code> : <CellText text={String(v)} />}</TableCell>)}</TableRow>
         ))}
       </TableBody>
     </Table>
     </LongTable>
-  )
-}
-
-function chartRows(b: ChartBlock) {
-  // 桑基 / 关系图的数据在 links，其余在 data × series
-  if (!b.series?.length || !b.data?.length) return (b.links ?? []).map(l => [l.source, "→ " + l.target, l.value == null ? "" : String(l.value) + " " + b.unit])
-  return b.data.map(d => [String(d.stage), ...b.series.map(s => `${d[s.key]} ${b.unit}`)])
-}
-
-function chartColumns(b: ChartBlock) {
-  if (!b.series?.length || !b.data?.length) return [t("起点", "From"), t("终点", "To"), t("量", "Amount")]
-  return [t("阶段", "Stage"), ...b.series.map(s => s.label)]
+  </>
 }
 
 export function ChartTabs({ block }: { block: ChartBlock }) {
-  const [tab, setTab] = useState(0), id = useId()
+  const [tab, setTab] = useState(0), id = useId(), table = chartTable(block)
   const names = [t("图表", "Chart"), t("数据", "Data")]
   return (
     <div className="flex flex-col gap-2">
@@ -56,7 +52,7 @@ export function ChartTabs({ block }: { block: ChartBlock }) {
         {names.map((x, i) => <button key={i} type="button" role="tab" id={id + i} aria-selected={tab === i} aria-controls={id + "p"} tabIndex={tab === i ? 0 : -1} onClick={() => setTab(i)} className={"rounded px-2 py-0.5 " + (tab === i ? "bg-background font-semibold shadow-sm" : "")}>{x}</button>)}
       </div>
       {/* 全 kind 走 ECharts（未装库时组件内降级数据表） */}
-      <div role="tabpanel" id={id + "p"} aria-labelledby={id + tab}>{tab ? <DataTable columns={chartColumns(block)} rows={chartRows(block)} /> : <EChartsView block={block} />}</div>
+      <div role="tabpanel" id={id + "p"} aria-labelledby={id + tab}>{tab ? <DataTable columns={table.cols} rows={table.rows} /> : <EChartsView block={block} />}</div>
     </div>
   )
 }

@@ -61,10 +61,12 @@ function option(b: ChartBlock, width: number, height: number, z: number): object
   const labelW = (s: string) => nameW(s) + 40
   const legendRows = width ? Math.max(1, Math.ceil((b.series ?? []).reduce((a, s) => a + labelW(s.label), 0) / width)) : 1
   const gridFor = (lg: boolean) => ({ ...grid, top: (lg ? 32 + 20 * legendRows : 24) * z })
+  // 类目轴写上列名，读者知道「800」是什么；竖向柱与折线写在轴下方正中，横向条形写在轴顶端
+  const named = (horizontal: boolean): O => (!b.axis || b.kind === "boxplot" ? {} : horizontal ? { name: b.axis, nameLocation: "start", nameTextStyle: { color: muted, align: "right" } } : { name: b.axis, nameLocation: "middle", nameGap: 30 * z, nameTextStyle: { color: muted } })
   // 笛卡尔坐标系；horizontal 时类目轴在纵向（首项在最上）
   const cart = (cat: string[], vo: O = {}, horizontal = false, lg = b.series.length > 1): O => ({
-    ...base, grid: horizontal ? { ...gridFor(lg), right: Math.max(40, Math.ceil([...(has("percent") ? "%" : b.unit || "")].length * 12) + 20) } : gridFor(lg), legend: legend(lg),
-    ...(horizontal ? { yAxis: catAxis(cat, { inverse: true, ...(width && Math.max(...cat.map(nameW)) > width * 0.38 ? { axisLabel: { color: muted, width: width * 0.38, overflow: "break" } } : {}) }), xAxis: valAxis(vo) } : { xAxis: catAxis(cat), yAxis: valAxis(vo) }),
+    ...base, grid: horizontal ? { ...gridFor(lg), ...(b.axis ? { top: (lg ? 32 + 20 * legendRows : 28) * z } : {}), right: Math.max(40, Math.ceil([...(has("percent") ? "%" : b.unit || "")].length * 12) + 20) } : { ...gridFor(lg), ...(b.axis ? { bottom: 28 * z } : {}) }, legend: legend(lg),
+    ...(horizontal ? { yAxis: catAxis(cat, { inverse: true, ...named(true), ...(width && Math.max(...cat.map(nameW)) > width * 0.38 ? { axisLabel: { color: muted, width: width * 0.38, overflow: "break" } } : {}) }), xAxis: valAxis({ ...vo, axisLabel: { color: muted, hideOverlap: true, ...(vo.axisLabel as O | undefined) } }) } : { xAxis: catAxis(cat, named(false)), yAxis: valAxis(vo) }),
   })
   const firstRow = () => b.data[0] ?? {}
   const bySeries = () => b.series.map(s => ({ name: s.label, value: Number(firstRow()[s.key]) || 0 }))
@@ -103,8 +105,10 @@ function option(b: ChartBlock, width: number, height: number, z: number): object
       const data = item ? bySeries() : b.data.map(d => ({ name: String(d.stage), value: Number(d[b.series[0].key]) || 0 }))
       const half = has("half"), gap = thick ? { itemStyle: { borderColor: cssColor("--card", "#fff"), borderWidth: 3 } } : {} // 各块之间留缝，不只靠颜色区分
       const rose = has("rose-radius") ? "radius" : has("rose-area") ? "area" : undefined
-      // 环两侧放不下名称时（手机、名称很长），改成图下方的图例，连数值一起写
-      if (width && width / 2 - 0.34 * Math.min(width, height) - 30 < Math.max(...data.map(d => nameW(d.name)))) {
+      // 每块标出名称、占比与数值；环两侧放不下时（手机、名称很长），改成图下方的图例，连数值一起写
+      const sum = data.reduce((a, d) => a + d.value, 0), share = (v: number) => (sum ? Math.round(v / sum * 100) + "%（" : "（") + v + (b.unit ? " " + b.unit : "") + "）"
+      const tag = (p: { name: string; value: number }) => p.name + "\n" + share(p.value)
+      if (width && width / 2 - 0.34 * Math.min(width, height) - 30 < Math.max(...data.map(d => Math.max(nameW(d.name), nameW(share(d.value)))))) {
         const text = (n: string) => n + "  " + (data.find(d => d.name === n)?.value ?? "") + (b.unit ? " " + b.unit : "")
         let rows = 1, x = 0
         for (const d of data) { const w = Math.min(width, labelW(text(d.name)) + 10); if (x && x + w > width) { rows++; x = 0 } x += w }
@@ -114,7 +118,7 @@ function option(b: ChartBlock, width: number, height: number, z: number): object
           series: [{ type: "pie", radius: [donut ? r * 0.56 : 0, r], center: ["50%", half ? h * 0.9 : h / 2], label: { show: false }, data, ...gap, ...(half ? { startAngle: 180, endAngle: 360 } : {}), ...(rose ? { roseType: rose } : {}) }] }
       }
       return { color: cs, textStyle: { color: fg }, tooltip: {}, series: [{
-        type: "pie", radius: donut ? ["38%", half ? "78%" : "68%"] : half ? "78%" : "68%", label: { color: muted }, data, ...gap,
+        type: "pie", radius: donut ? ["38%", half ? "78%" : "68%"] : half ? "78%" : "68%", label: { color: muted, formatter: tag, lineHeight: 17 * z }, data, ...gap,
         ...(half ? { center: ["50%", "70%"], startAngle: 180, endAngle: 360 } : {}), ...(rose ? { roseType: rose } : {}),
       }] }
     }
@@ -170,7 +174,7 @@ function option(b: ChartBlock, width: number, height: number, z: number): object
       return { color: cs, textStyle: { color: fg }, tooltip: {}, series: [{ type: b.kind, label: { color: fg }, data: b.tree?.length ? treeData(b.tree) : bySeries(),
         ...(b.kind === "treemap" ? { roam: false, upperLabel: { show: true, height: 20, color: fg }, breadcrumb: { show: false } } : { radius: [0, "92%"] }) }] }
     case "boxplot":
-      return { ...cart(cats(), {}, has("horizontal"), false), legend: undefined, series: [{ type: "boxplot", data: vals().map(box), itemStyle: { color: cs[0], borderColor: fg } }] }
+      return { ...cart(b.series.map(s => s.label), {}, has("horizontal"), false), legend: undefined, series: [{ type: "boxplot", data: vals().map(box), itemStyle: { color: cs[0], borderColor: fg } }] }
     case "candlestick": {
       // series 键按 [开, 收, 低, 高(, 量)] 顺序取用（不足时重复第 0 个）
       const key = (i: number) => b.series[i]?.key ?? b.series[0].key
@@ -240,7 +244,9 @@ function option(b: ChartBlock, width: number, height: number, z: number): object
           tooltip: { valueFormatter: (x: unknown) => Math.abs(Number(x)) },
           series: [{ name: b.series[0].label, type: "bar", stack: "t", data: l.map(x => -x) }, { name: b.series[1].label, type: "bar", stack: "t", data: r }] }
       }
-      return { ...cart(cats(), pctMax, has("horizontal")), series: vals().map((v, j) => ({ name: b.series[j].label, type: "bar", data: v, stack: stacked ? "t" : undefined })) }
+      // 柱子不多时把数值写在柱端，不用逐根去比刻度
+      const n = b.data.length * b.series.length, side = has("horizontal"), show = !stacked && (side ? n * 22 < height : !!width && Math.max(...vals().flat().map(v => nameW(String(v)))) + 6 < (width - 60) / n * 0.8)
+      return { ...cart(cats(), pctMax, side), series: vals().map((v, j) => ({ name: b.series[j].label, type: "bar", data: v, stack: stacked ? "t" : undefined, ...(show ? { label: { show, position: side ? "right" : "top", color: fg } } : {}) })) }
     }
   }
 }
