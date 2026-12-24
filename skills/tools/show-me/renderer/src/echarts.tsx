@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { lang, t } from "@/lang"
+import { drawNow, drawSoon } from "@/draw"
 import { useLib } from "@/libs"
 import { motionOn } from "@/motion"
 import { mdSegments } from "@/layout"
@@ -33,7 +34,7 @@ export function useThemeTick() {
     const fn = () => setTick(t => t + 1)
     mq.addEventListener("change", fn)
     // 打印用浅色：图里的颜色是写死的，要赶在浏览器排版前同步重画
-    const paper = matchMedia("print"), print = () => flushSync(fn)
+    const paper = matchMedia("print"), print = () => { flushSync(fn); drawNow() }
     paper.addEventListener("change", print)
     return () => { mo.disconnect(); mq.removeEventListener("change", fn); paper.removeEventListener("change", print) }
   }, [])
@@ -66,11 +67,17 @@ function FallbackTable({ b, failed }: { b: ChartBlock; failed: boolean }) {
 
 // ECharts 图表；sketch 风且 svg2roughjs 可用时把 ECharts 的 SVG 转成手绘线条
 export function EChartsView({ block }: { block: ChartBlock }) {
-  const ref = useRef<HTMLDivElement>(null), inst = useRef<() => EChartsInst>(undefined)
+  const ref = useRef<HTMLDivElement>(null), inst = useRef<() => EChartsInst>(undefined), stop = useRef<() => void>(undefined)
   const tick = useThemeTick(), l = lang(), motion = motionOn(), zoom = zoomLevel(), [width, setWidth] = useState(0), ok = useLib("echarts"), [failed, setFailed] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (!el || !window.echarts) return
+    // 换色、换语言时旧图留到新图画好的那一刻，中间不闪空白
+    return drawSoon(el, () => { stop.current?.(); stop.current = paint(el) })
+    // tick 变化（深浅切换）、切换语言、字号或开关动效时重渲
+  }, [block, tick, l, motion, zoom, width, ok])
+  useEffect(() => () => stop.current?.(), [])
+  const paint = (el: HTMLDivElement) => {
     el.innerHTML = ""
     const draw = (extra = {}) => {
       const c = window.echarts!.init(el, null, { renderer: "svg" })
@@ -105,8 +112,7 @@ export function EChartsView({ block }: { block: ChartBlock }) {
     const ro = new ResizeObserver(() => { if (el.clientWidth === at && STYLE === "sketch") return; if (STYLE === "sketch") setWidth(el.clientWidth); else { chart.resize(); if (el.clientWidth !== last) { last = el.clientWidth; try { chart.setOption({ ...window.showmeOption?.(block, last, el.clientHeight), animation: false }, true) } catch { /* 保留上一张 */ } } } })
     ro.observe(el)
     return () => { ro.disconnect(); if (io) io.disconnect(); chart.dispose() }
-    // tick 变化（深浅切换）、切换语言、字号或开关动效时重渲
-  }, [block, tick, l, motion, zoom, width, ok])
+  }
   if (failed || (ok && !window.echarts)) return <FallbackTable b={block} failed={failed} />
   const chart = <div ref={ref} data-echarts="on" role="img" aria-label={mdSegments(block.caption).map(s => s.v).join("")} className={SOFT ? "h-72 w-full lg:h-96" : "h-72 w-full"} />
   // 手绘风的线条是转绘出来的，跟不上滑块

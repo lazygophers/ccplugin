@@ -2536,6 +2536,15 @@ test("图里读得出数：横轴写列名、柱端写数值、环形图写占�
   assert.deepEqual(x.m, ["苹果,梨", "桃,李"])
 })
 
+test("长报告不卡：换深浅时不启动过渡、图换成新颜色；第 8 节起离屏幕远时先不排版，跳过去仍停在该节", { skip: !(existsSync(CHROME) && existsSync(ECHARTS_DIST)) && "未找到 Chrome 或 lib-echarts.js" }, async () => {
+  const sb = sandbox(), out = join(sb.root, "long.html"), blocks = Array.from({ length: 12 }, (_, i) => [{ type: "heading", text: "第 " + (i + 1) + " 节" }, { type: "paragraph", text: "这一节的正文。".repeat(60) }, ...(i % 6 ? [] : [LINE_CHART])]).flat()
+  const r = spawnSync(process.execPath, [CLI, "render", writeContent(sb, { blocks }), "--no-open", "--style", "tiles", "--out", out], { cwd: sb.root, env: { ...sb.env, SHOW_ME_LIB_DIR: NM_DIR }, encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+  const x = await probe(sb, out, "async () => { const w = ms => new Promise(r => setTimeout(r, ms)), root = document.documentElement, q = s => document.querySelector(s); root.dataset.motion = 'on'; await w(50); const ink = () => [...document.querySelectorAll('[data-echarts]')].map(e => e.querySelector('svg text').getAttribute('fill')), was = ink(); q('[data-theme-toggle]').click(); getComputedStyle(q('h1')).color; const moving = document.getAnimations().filter(a => a instanceof CSSTransition).length; await w(600); const now = ink(); root.dataset.lazy = ''; await w(100); const cv = i => getComputedStyle(q('#sec-' + i)).contentVisibility; const lazy = [cv(6), cv(7)]; location.hash = '#sec-10'; await w(500); return { moving, redrawn: now.length === 2 && now.every((c, i) => c !== was[i]), off: !('switching' in root.dataset), lazy, top: Math.round(q('#sec-10').getBoundingClientRect().top) } }", "1280,900", 2500, 9000)
+  assert.ok(x.top >= 0 && x.top < 120, "跳转后该节离屏幕顶端 " + x.top)
+  assert.deepEqual({ ...x, top: 0 }, { moving: 0, redrawn: true, off: true, lazy: ["visible", "auto"], top: 0 })
+})
+
 test("公式：转成 MathML、符号按说明标号；行内公式只认成对的 $；写错时指出原文", () => {
   const sb = sandbox()
   const f = writeContent(sb, { blocks: [{ type: "heading", text: "公式" }, { type: "paragraph", text: "起始温度 $T_0$，价格 $5 和 $6，套餐 $5/月,$6/年，变量 `$HOME$`。" },

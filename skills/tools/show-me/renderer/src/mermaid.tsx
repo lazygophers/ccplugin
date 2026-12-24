@@ -49,6 +49,7 @@ export function MermaidView({ block }: { block: MermaidBlock }) {
     if (!el || !window.mermaid || matchMedia("print").matches) return
     let cancelled = false
     mermaidQueue = mermaidQueue.then(async () => {
+      await new Promise(r => setTimeout(r)) // 画完一张先让出，页面能响应点击
       if (cancelled) return
       const m = window.mermaid!
       m.initialize({

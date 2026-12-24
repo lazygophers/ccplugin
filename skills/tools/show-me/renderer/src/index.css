@@ -353,6 +353,11 @@ mark[data-line] { display: block; margin-inline: -0.5rem; padding-inline: 0.5rem
     :is([data-style="reader"], [data-style="tiles"]) [data-content]::before { content: ""; position: fixed; z-index: 60; inset: 0 0 auto; height: 3px; background: var(--primary); transform-origin: left; animation: reader-progress linear both; animation-timeline: scroll(root); }
     @keyframes reader-progress { from { transform: scaleX(0); } }
 }
+/* 长报告：第 8 节起，离屏幕远时先不排版，滚近了再排；高度记住上次的实际值。不支持滚动位置补偿的浏览器往回滚会跳，不启用 */
+@supports (overflow-anchor: auto) {
+    @media screen { [data-lazy] [data-reader] section[id^="sec-"]:nth-of-type(n + 8) { content-visibility: auto; contain-intrinsic-size: auto 56rem; } }
+}
+[data-switching] *, [data-switching] ::before, [data-switching] ::after { transition: none !important; }
 /* 动效关闭：位移、缩放、展开都不做，只留很短的变色，按下与切换仍有反馈 */
 [data-motion="off"]:is([data-style="reader"], [data-style="tiles"]) :is([data-reader], [data-toc], [data-toolbar]) :is(*, ::before) { animation: none !important; transition: color 0.12s, background-color 0.12s, border-color 0.12s, fill 0.12s, stroke 0.12s, opacity 0.12s !important; }
 [data-motion="off"]:is([data-style="reader"], [data-style="tiles"]) :is([data-tools], [data-toc="top"] > nav) { animation: none !important; }

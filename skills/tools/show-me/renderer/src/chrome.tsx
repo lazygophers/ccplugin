@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useReducer, useRef, useState } from "react"
 import { patternUrl, watermarkImage } from "@/watermark"
 import { CopyButton } from "@/figures"
 import { kindName, lang, setLang, t } from "@/lang"
@@ -97,7 +97,7 @@ export function Watermark({ page }: { page: Page }) {
 // 窄屏（<1024px）是固定目录行右端的「工具」按钮，点开才显示各项与「回到开头」；宽屏固定在左侧目录栏底部，两处都不盖住正文与页脚
 // （源数据 = CLI 内嵌在 #source-data 的完整内容 JSON，复制后可再交给 show-me render 重渲染）
 export function Toolbar({ onChange }: { onChange: () => void }) {
-  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
+  const [, tick] = useReducer((n: number) => n + 1, 0), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
     // 按 Esc 关闭时焦点回到「工具」按钮；焦点移到别处就收起
@@ -126,7 +126,7 @@ export function Toolbar({ onChange }: { onChange: () => void }) {
           <button type="button" data-lang-toggle aria-label={t("Switch to English", "切换到中文")} lang={lang() === "zh" ? "en" : "zh-CN"} className={item} onClick={() => { setLang(lang() === "zh" ? "en" : "zh"); onChange() }}>{t("EN", "中文")}</button>
         </div>
         <div className={row}>
-          <button type="button" data-theme-toggle className={item} onClick={() => { setTheme(isDark() ? "light" : "dark"); onChange() }}>{isDark() ? t("切到浅色", "Light theme") : t("切到深色", "Dark theme")}</button>
+          <button type="button" data-theme-toggle className={item} onClick={() => { setTheme(isDark() ? "light" : "dark"); tick() }}>{isDark() ? t("切到浅色", "Light theme") : t("切到深色", "Dark theme")}</button>
           {SOFT && <button type="button" data-motion-toggle className={item} onClick={() => { setMotion(!motionOn()); onChange() }}>{motionOn() ? t("关闭动效", "Turn motion off") : t("打开动效", "Turn motion on")}</button>}
         </div>
         <CopyButton data-copy-source text={source} label={t("复制内容，给 AI 修改", "Copy content for AI")} className={item + " text-left"} />
